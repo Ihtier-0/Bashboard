@@ -11,7 +11,7 @@ Run local scripts from a desktop app or VS Code. Either client works independent
 
 ## First run
 
-1. Open the app or install the VSIX through **Extensions → Install from VSIX…**. In a trusted VS Code window, select Bashboard in the activity bar or run **Bashboard: Open Dashboard**. The sidebar lists scripts. Select a script or **Workflows** to open it in a reusable dashboard tab.
+1. Open the app or install the VSIX through **Extensions → Install from VSIX…**. In a trusted VS Code window, select Bashboard in the activity bar or run **Bashboard: Open Dashboard**. Scripts and workflows share one searchable list. Selecting either opens the dashboard tab. Hiding the Bashboard sidebar moves the list into the tab.
 2. Select **+**, enter a name, choose an installed interpreter and type some code. Try `echo "Hello"` with Bash. Leave **File** blank and save the script to store its source in SQLite. Use **Browse** to work on an existing file in place.
 3. Press **▶**. Output shows stdout and stderr with ANSI colors. Click in the live output, type at the prompt and press Enter to send one line. Ctrl+U clears your draft. Linux checks for processes waiting on stdin through `/proc`, including child processes. Manual input works on every platform.
 
@@ -59,7 +59,9 @@ Open **Log tools** in Output or in a History entry. Filter INFO, WARN, ERROR or 
 
 ## Workflows and categories
 
-Open **Workflows → New workflow**, enter a name and add scripts. New steps wait for the preceding step. For example, put Build and Lint first, remove the dependency on Build from Lint, then select both under **After** for Test. The first two run together. Test starts when both succeed. Only earlier steps can be dependencies. To repeat a script, make the next occurrence depend on its previous one, directly or indirectly.
+Select **+** beside **Workflows** in the library. Name the workflow and choose the first node’s script below the graph. Use **Next node** to wait for the selected node, or **Parallel node** to share its dependencies. To join branches, select both predecessors under **After**. You can also drag from a node’s **+** to a later node, or click the **+** and then the target. Repeat to remove the link. Repeated uses of the same script must run in sequence.
+
+Click a node to see its log below the graph. The log follows live output. For completed runs, use the run selector above the graph and the attempt selector below it. A log removed by the history limit is marked unavailable. Drag the divider to resize the log. Drag the canvas to pan, use **+** and **−** to zoom, and click the percentage to reset the zoom.
 
 - **Retries** allows up to five extra attempts one second apart. **Stop all steps on failure** cancels the other branches after the last failed attempt. With this disabled, independent branches finish and blocked steps are skipped.
 - **Require approval** pauses a step when its dependencies succeed. Approve once per step in any connected client within 30 minutes. Retries reuse that approval.

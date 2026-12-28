@@ -20,7 +20,7 @@ npm run package:desktop
 - The Electron check starts a script from the real renderer, sends stdin from a second client using the extension bundle and checks the output in History. It also exercises inline console input, sidebar navigation, scrolling, search, language, theme, the Monaco editor, favorites and drag and drop.
 - The VS Code check installs the generated VSIX into a disposable profile, opens the dashboard and waits for an authenticated connection to the test Agent. Set `VSCODE_EXECUTABLE_PATH` to an existing VS Code executable or let the test download a stable build. On headless Linux prefix the two smoke commands with `xvfb-run -a`.
 - Run desktop from source with `npm run desktop`. Use a temporary `BASHBOARD_CONFIG` when testing. The fixtures in `tests/scripts.json` require the adjacent `tests/scripts/` folder. Copy both to a scratch directory before changing the library.
-- Install a local extension build with `code --install-extension apps/vscode/bashboard-0.6.2.vsix`. Its Agent uses the host runtime with a Node.js fallback. The runtime must support `node:sqlite`. Install Node.js 24 on PATH if the editor's runtime is too old.
+- Install a local extension build with `code --install-extension apps/vscode/bashboard-0.7.0.vsix`. Its Agent uses the host runtime with a Node.js fallback. The runtime must support `node:sqlite`. Install Node.js 24 on PATH if the editor's runtime is too old.
 - Windows packages are NSIS and portable executables. Linux targets AppImage and deb. macOS targets DMG. Desktop packages go into `release/`. The build script disables automatic publishing. The CI matrix builds and tests both clients on each OS.
 - Use `npm run format` before committing source changes.
 
@@ -30,7 +30,7 @@ npm run package:desktop
 | --- | --- |
 | `npm run desktop:test` | Run Electron from the test bundle |
 | `npm run package:desktop:test` | Build Windows portable, Linux AppImage or macOS DMG under `release/test/` |
-| `npm run package:vscode:test` | Package `dist/test/vscode/bashboard-test-0.6.2.vsix` |
+| `npm run package:vscode:test` | Package `dist/test/vscode/bashboard-test-0.7.0.vsix` |
 | `npm run smoke:editions` | Rebuild both editions, check release isolation and ensure deleted samples stay deleted |
 | `npm run smoke:vscode:test` | Test the packaged test extension with a disposable VS Code profile |
 
@@ -49,7 +49,7 @@ The shared Agent samples root CPU time and peak resident memory every 500 ms whe
 - Run `npm run cli -- --help` after building. The two files `dist/desktop/bashboard.cjs` and `dist/desktop/agent.cjs` form the standalone Node 24 CLI. The corresponding test pair is in `dist/test/desktop`. Keep each pair together.
 - The process monitor requests descendant PIDs and ports while open. Resource sampling remains independent of the monitor. Health is a liveness check. An authenticated desktop or extension host receives notifications by default, with no background notification service.
 - A live output stream keeps a rolling tail. Each run rotates redacted text in memory and stores up to three segments as one SQLite log on completion. Logs are fetched by run ID for comparison.
-- Workflow definitions are revisioned in SQLite. The Agent holds active jobs and 20 recent summaries in memory. Definitions are snapshotted at launch and participating script IDs are reserved until every process exits. Each attempt follows the normal script history and redaction path.
+- Workflow definitions are revisioned in SQLite. The Agent holds active jobs and 20 recent summaries in memory. Definitions are snapshotted at launch and participating script IDs are reserved until every process exits. Each attempt follows the normal script history and redaction path. A node records the run ID for each attempt. The graph reads live output only when the script and run IDs match. Completed nodes use the corresponding run log.
 - Edges use one-based indices of earlier steps. A repeated script must depend on its prior occurrence. At most six steps run concurrently per job. Stop all also cancels approvals and retry timers. During shutdown the Agent waits for running children.
 - Category commands validate the selected members and run IDs together. Scripts reserved by workflows are excluded. Test these behaviors with `tests/typescript/workflow.test.ts`, the shared Agent tests and the renderer smoke test.
 

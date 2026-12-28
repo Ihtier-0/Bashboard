@@ -1,6 +1,6 @@
 # Bashboard for VS Code
 
-Open **Bashboard** in the activity bar or run **Bashboard: Open Dashboard**. Select a script in the compact sidebar to view its output in a reusable tab. The extension includes the local Agent and works without the desktop app. Use a trusted workspace with the interpreters you need installed on the extension host. Older VS Code builds may need Node.js 24 on PATH.
+Open **Bashboard** in the activity bar or run **Bashboard: Open Dashboard**. Select a script or workflow in the sidebar to open it in a reusable tab. The tab includes the library only while the sidebar is hidden. The extension includes the local Agent and works without the desktop app. Use a trusted workspace with the interpreters you need installed on the extension host. Older VS Code builds may need Node.js 24 on PATH.
 
 - Add a name and code with **+**. Leave **File** empty to store the source in SQLite. Choose an existing file to edit it in place.
 - Use the folder search button to review scripts, npm scripts, Make targets and simple VS Code tasks before importing. Importing never runs them.
@@ -12,6 +12,8 @@ Open **Bashboard** in the activity bar or run **Bashboard: Open Dashboard**. Sel
 - Completion, failure and Linux input alerts are enabled by default. Change them in Settings. Desktop has priority when both clients are connected.
 - Filter History by status, date range and exit code. Statistics includes a chart of recent runs, comparison and a duration trend. CPU and memory measurements cover the launched process. A dash means no sample.
 - Use **Open file** for the native VS Code editor. For inline scripts, save the temporary file while the Agent is running.
+
+Select **+** beside **Workflows** to create a graph. Use **Next node** or **Parallel node** to add scripts and **After** to join branches. Click a node to inspect live output or select a previous attempt below the graph.
 
 Use **Edit → Run parameters** to add text, numeric, checkbox, choice, path or secret fields. Click **Run** to review the command. Secrets are sent once through the environment and exact matches are masked in output.
 
