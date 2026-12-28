@@ -1,6 +1,14 @@
 import type { Request } from '../core/model.ts';
 export type Execute = (request: Request) => Promise<unknown>;
 export const ru = {
+  'Category actions': 'Действия с категорией',
+  'Actions cover the whole category, including hidden scripts. Workflow steps are excluded.':
+    'Действие затронет всю категорию, включая скрытые скрипты. Шаги сценариев пропускаются.',
+  'Category changed. Review the scripts and try again.':
+    'Категория изменилась. Откройте её заново и проверьте список.',
+  'Save or discard your script edits before running a category.':
+    'Перед запуском категории сохраните или отмените правки скрипта.',
+  Ready: 'Готов к запуску',
   Workflows: 'Сценарии',
   'Approval needed': 'Нужно подтверждение',
   'Delete workflow?': 'Удалить сценарий?',

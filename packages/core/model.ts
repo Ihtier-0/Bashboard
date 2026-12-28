@@ -96,6 +96,12 @@ export interface ProcessInfo {
 }
 export type Request =
   | WorkflowRequest
+  | {
+      action: 'category';
+      category: string;
+      operation: 'run' | 'stop';
+      targets: { id: string; runId?: string }[];
+    }
   | { action: 'processes' }
   | { action: 'restart'; id: string; startedAt?: number }
   | { action: 'discover' }

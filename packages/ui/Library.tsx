@@ -1,3 +1,4 @@
+import { CategoryActions } from './CategoryActions.tsx';
 import { Workflows } from './Workflows.tsx';
 import { Processes } from './Processes.tsx';
 import { Logo, Glyph, Settings } from './Dialogs.tsx';
@@ -38,6 +39,7 @@ export function Library({
 }: Props) {
   const [filter, setFilter] = useState(''),
     [mode, setMode] = useState<'All' | 'Favorites' | 'Recent'>('All');
+  const [category, setCategory] = useState('');
   const [workflows, setWorkflows] = useState(false);
   const pending = snap.workflowRuns.filter((r) => !r.finishedAt);
   const approval = pending.some((r) => r.steps.some((s) => s.status === 'approval'));
@@ -141,6 +143,16 @@ export function Library({
               }
             >
               {hidden ? '▸' : '▾'} {group}
+            </button>
+          )}
+          {rename !== group && (
+            <button
+              className="category-actions"
+              title={t('Category actions')}
+              aria-label={t('Category actions') + ' · ' + group}
+              onClick={() => setCategory(group)}
+            >
+              ⋯
             </button>
           )}
         </div>,
@@ -305,6 +317,13 @@ export function Library({
             ? t('Running') + ' · ' + pending.length
             : snap.workflows.length || <span aria-hidden="true">›</span>}
       </button>
+      {category && (
+        <CategoryActions
+          {...{ category, execute, t, dirty, error }}
+          scripts={snap.scripts.filter((s) => s.category === category)}
+          close={() => setCategory('')}
+        />
+      )}
       {workflows && (
         <Workflows
           {...{ snap, t, execute, choose, error, dirty }}

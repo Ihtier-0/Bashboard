@@ -98,6 +98,20 @@ function validScript(s: Script): boolean {
 export function validRequest(r: AgentRequest): boolean {
   if (!r || typeof r !== 'object') return false;
   switch (r.action) {
+    case 'category':
+      return (
+        id(r.category) &&
+        (r.operation === 'run' || r.operation === 'stop') &&
+        Array.isArray(r.targets) &&
+        r.targets.length > 0 &&
+        r.targets.length <= 500 &&
+        r.targets.every(
+          (target) =>
+            !!target &&
+            id(target.id) &&
+            (r.operation === 'run' ? target.runId === undefined : id(target.runId)),
+        )
+      );
     case 'saveWorkflow':
       return (
         !!r.plan &&

@@ -248,6 +248,12 @@ async function run() {
    rows[1].dispatchEvent(new DragEvent('dragstart',{dataTransfer:transfer,bubbles:true}));
    rows[0].dispatchEvent(new DragEvent('drop',{dataTransfer:transfer,bubbles:true,clientY:box.top+box.height/2}));`);
   await waitFor("document.querySelector('.group')?.textContent.includes('Новая категория')");
+  await click('.category-actions');
+  await waitFor(
+    "document.querySelectorAll('.category-members > div').length===2 && document.querySelector('.category-run').textContent.includes('2')",
+  );
+  await capture('category-actions');
+  await click('.category-dialog .cancel');
   await click('nav button:last-child');
   await waitFor("document.querySelector('.source .view-lines')?.textContent.includes('hello')");
   await capture('source');

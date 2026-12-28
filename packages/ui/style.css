@@ -1205,3 +1205,54 @@ body[data-follow='vscode'] .status.failed {
   accent-color: var(--accent);
   margin: 0 3px 0 0;
 }
+
+.group-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.group-row .group,
+.group-row form {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.category-actions {
+  background: none;
+  color: var(--muted);
+  padding: 3px 7px;
+  margin-top: 8px;
+  border-color: transparent;
+  font-size: 17px;
+}
+.category-actions:hover {
+  color: var(--text);
+  background: var(--surface);
+}
+.category-dialog h2,
+.category-members span {
+  overflow-wrap: anywhere;
+}
+.category-dialog p {
+  margin: 0;
+}
+.category-members {
+  overflow: auto;
+  min-height: 44px;
+}
+.category-members > div {
+  border-top: 1px solid var(--border);
+  padding: 9px 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+}
+.category-members small {
+  white-space: nowrap;
+  color: var(--muted);
+}
+.category-dialog [role='alert'],
+.category-stop {
+  color: var(--danger);
+}

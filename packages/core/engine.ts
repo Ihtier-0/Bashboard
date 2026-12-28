@@ -467,6 +467,32 @@ export class Engine extends EventEmitter {
       this.stopAll();
       return true;
     }
+    if (req.action === 'category') {
+      const { category, operation, targets } = req;
+      // Only act on the exact members and run IDs reviewed in the dialog.
+      const ids = new Set<string>();
+      for (const { id, runId } of targets) {
+        const active = this.active.get(id);
+        if (
+          this.script(id).category !== category ||
+          ids.has(id) ||
+          this.workflows.owner(id) ||
+          (operation === 'run' ? !!active : !active || active.runId !== runId)
+        )
+          throw Error('Category changed. Review the scripts and try again.');
+        ids.add(id);
+      }
+      const failures: { id: string; error: string }[] = [];
+      for (const id of ids) {
+        try {
+          if (operation === 'run') this.run(id);
+          else this.stop(id);
+        } catch (error) {
+          failures.push({ id, error: String(error) });
+        }
+      }
+      return failures;
+    }
     if (req.action === 'save') {
       if (
         req.previous &&

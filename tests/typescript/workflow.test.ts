@@ -183,3 +183,40 @@ test('cancel and stop all clear pending retries and approvals without affecting 
   assert.equal(engine.snapshot().scripts.find((s) => s.id === 'flaky')!.history.length, 1);
   assert.equal(engine.snapshot().scripts[0].history.length, 0);
 });
+
+test('category actions guard membership, stale run IDs and workflow reservations', async (t) => {
+  const { engine, start } = setup(t);
+  for (const s of engine.snapshot().scripts.filter((s) => s.id !== 'join'))
+    engine.save({ ...s, category: 'Batch' });
+  const category = 'Batch';
+  const launch = (...ids: string[]) =>
+    engine.request({
+      action: 'category',
+      category,
+      operation: 'run',
+      targets: ids.map((id) => ({ id })),
+    });
+  assert.throws(() => launch('slow', 'join'), /Category changed/);
+  assert.throws(() => launch('slow', 'slow'), /Category changed/);
+  assert.ok(!engine.busy);
+  const wf = start(flow(step('b', [], { confirm: true })));
+  assert.throws(() => launch('slow', 'b'), /Category changed/);
+  assert.deepEqual(launch('a', 'slow'), []);
+  const slow = () => engine.snapshot().scripts.find((s) => s.id === 'slow')!;
+  const stop = (runId: string) =>
+    engine.request({
+      action: 'category',
+      category,
+      operation: 'stop',
+      targets: [{ id: 'slow', runId }],
+    });
+  const runId = slow().runId!;
+  assert.ok(runId);
+  assert.throws(() => stop('old'), /Category changed/);
+  assert.equal(slow().runId, runId);
+  assert.deepEqual(stop(runId), []);
+  await until(() => !slow().runId);
+  assert.equal(slow().status, 'cancelled');
+  assert.equal(engine.snapshot().workflowRuns[0].steps[0].status, 'approval');
+  engine.request({ action: 'stopWorkflow', id: wf });
+});
