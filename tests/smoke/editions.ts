@@ -1,13 +1,42 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
 import { AgentClient } from '../../packages/agent/client.ts';
 import { locate } from '../../packages/agent/endpoint.ts';
+import { loadScripts, saveScripts } from '../../packages/core/config.ts';
+import { Storage } from '../../packages/core/storage.ts';
 import type { Snapshot } from '../../packages/core/model.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'bashboard-editions-'));
+// Older test builds stored the six Bash demos inline under random IDs.
+const originals = loadScripts('tests/scripts.json').map((s) => ({
+  ...s,
+  id: randomUUID(),
+  path: '',
+}));
+function createLegacyProfile() {
+  const config = join(dir, 'legacy.json');
+  saveScripts(config, originals);
+  const storage = new Storage(config);
+  try {
+    for (const s of originals) storage.write(s.id, '# edited ' + s.name);
+    storage.record(originals[0].id, {
+      id: randomUUID(),
+      startedAt: 1,
+      finishedAt: 2,
+      status: 'success',
+      exitCode: 0,
+      outputBytes: 6,
+      log: 'before',
+    });
+  } finally {
+    storage.close();
+  }
+}
+
 async function check(entry: string, name: string, expected: number, remove = false) {
   const config = join(dir, name + '.json'),
     runtimeDir = join(dir, 'agents');
@@ -23,6 +52,24 @@ async function check(entry: string, name: string, expected: number, remove = fal
       await assert.rejects(app.request({ action: 'addExamples' }), /only available/);
     }
     assert.equal(scripts.length, expected);
+    if (name === 'legacy') {
+      if (expected === 6) {
+        assert.deepEqual(workflows, []);
+        assert.equal(await app.request({ action: 'addExamples' }), 'added');
+      }
+      assert.equal(await app.request({ action: 'addExamples' }), 'present');
+      const restored = await snapshot();
+      assert.equal(restored.scripts.length, 28);
+      assert.equal(restored.workflows.length, 6);
+      const byId = new Map(restored.scripts.map((s) => [s.id, s]));
+      for (const w of restored.workflows)
+        for (const step of w.steps) assert.ok(byId.has(step.script), w.name);
+      for (const { id, name } of originals) {
+        assert.equal(byId.get(id)?.name, name);
+        assert.equal(await app.request({ action: 'readSource', id }), '# edited ' + name);
+      }
+      assert.equal(byId.get(originals[0].id)?.log, 'before');
+    }
     if (remove) {
       assert.equal(scripts.filter((s) => s.category === 'Quick demos').length, 2);
       assert.equal(workflows.length, 6);
@@ -125,8 +172,11 @@ try {
   await check(extension, 'test', 27);
   writeFileSync(join(dir, 'existing.json'), '[]');
   await check(extension, 'existing', 0);
+  createLegacyProfile();
+  await check(extension, 'legacy', 6);
+  await check(test, 'legacy', 28);
   console.log(
-    'Empty release, all interpreters and project demos, six workflows, explicit restore without overwrite OK',
+    'Empty release, all interpreters and project demos, six workflows, legacy profile restore without overwrite OK',
   );
 } finally {
   rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
