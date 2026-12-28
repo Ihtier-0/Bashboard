@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
-import { closeSync, existsSync, mkdirSync, openSync } from 'node:fs';
+import { closeSync, lstatSync, existsSync, mkdirSync, openSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { readJson } from './config.ts';
 import { MAX_LOG, type Preferences, type Run, type RunSummary } from './model.ts';
@@ -10,6 +10,7 @@ export class Storage {
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     const file = path + '.sqlite';
     if (!existsSync(file)) closeSync(openSync(file, 'wx', 0o600));
+    if (!lstatSync(file).isFile()) throw new Error('Expected a regular SQLite file');
     this.db = new DatabaseSync(file);
     try {
       this.db.exec(`

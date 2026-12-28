@@ -112,6 +112,11 @@ test('file edits resolve against the config and do not overwrite concurrent edit
   writeFileSync(file, 'external');
   assert.throws(() => e.save({ ...s, id }, { value: 'two', original: 'one' }), /changed/);
   assert.equal(e.request({ action: 'readDraft', path: s.path }), 'external');
+  assert.throws(
+    () => e.request({ action: 'writeSource', id, value: 'x\0y', previous: 'external' }),
+    /text file/,
+  );
+  assert.equal(readFileSync(file, 'utf8'), 'external');
   e.request({ action: 'delete', id });
   assert.equal(readFileSync(file, 'utf8'), 'external');
   assert.throws(() => e.save({ ...s, path: 'scripts.json.sqlite' }), /Bashboard/);

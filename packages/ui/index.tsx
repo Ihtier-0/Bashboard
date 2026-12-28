@@ -618,6 +618,7 @@ function App() {
       </article>
       {draft && (
         <ScriptForm
+          platform={snap.platform}
           initial={draft}
           {...{ t, light, execute, error }}
           close={(id) => {

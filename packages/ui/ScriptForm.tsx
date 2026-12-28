@@ -4,6 +4,7 @@ import { joinArgs, splitArgs, type Script } from '../core/model.ts';
 import { describe, type Execute, type T } from './i18n.ts';
 interface Props {
   initial: Script;
+  platform: string;
   light: boolean;
   t: T;
   execute: Execute;
@@ -23,7 +24,7 @@ const shells = [
   'node',
   'direct',
 ];
-export function ScriptForm({ initial, light, t, execute, error, close }: Props) {
+export function ScriptForm({ initial, light, t, execute, error, close, platform }: Props) {
   const [draft, setDraft] = useState(initial),
     [args, setArgs] = useState(joinArgs(initial.args)),
     [env, setEnv] = useState(JSON.stringify(initial.env, null, 2));
@@ -89,7 +90,7 @@ export function ScriptForm({ initial, light, t, execute, error, close }: Props) 
       if (!initial.id && draft.shell === 'bash') {
         const ext = file.split('.').pop()!.toLowerCase();
         const shell: Record<string, string> = {
-          ps1: 'pwsh',
+          ps1: platform === 'win32' ? 'powershell' : 'pwsh',
           cmd: 'cmd',
           bat: 'cmd',
           js: 'node',

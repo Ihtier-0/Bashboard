@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { dirname, resolve, win32 } from 'node:path';
 import type { Script } from './model.ts';
 import { joinArgs } from './model.ts';
@@ -41,6 +42,17 @@ function batchCommand(file: string, args: string[], cwd: string): Invocation {
   };
 }
 
+// The System32 bash launcher is a WSL shim and expects Linux paths.
+// Respect a native Bash (e.g. Git for Windows) when it comes first on PATH.
+function isWslLauncher() {
+  const system = win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
+  for (const entry of (process.env.PATH || '').split(';')) {
+    const dir = entry.trim().replace(/^"|"$/g, '');
+    if (dir && existsSync(win32.join(dir, 'bash.exe'))) return !win32.relative(dir, system);
+  }
+  return false;
+}
+
 export function invocation(
   s: Script,
   file: string,
@@ -51,7 +63,7 @@ export function invocation(
   const shell = s.shell || 'bash',
     key = shell.toLowerCase().replace(/\.exe$/, '');
   const cwd = s.cwd ? paths.resolve(base, s.cwd) : s.path ? paths.dirname(file) : base;
-  if (key === 'wsl') {
+  if (key === 'wsl' || (windows && key === 'bash' && isWslLauncher())) {
     if (!windows) return { executable: 'bash', args: [file, ...s.args], cwd };
     const src = wslPath(file),
       folder = wslPath(s.cwd.startsWith('/') ? s.cwd : cwd);

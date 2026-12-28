@@ -109,10 +109,25 @@ if (win) {
         'printf "%s" "$1"\n',
       );
       assert.match((await run(engine)).log, /a & b/);
+      const oldPath = process.env.PATH;
+      try {
+        process.env.PATH = join(process.env.SystemRoot!, 'System32') + ';' + oldPath;
+        engine.save(
+          { ...sample, path: '', shell: 'bash', args: ['from SQLite'] },
+          { value: 'printf "%s" "$1"\n', original: null },
+        );
+        assert.match((await run(engine)).log, /from SQLite/);
+      } finally {
+        process.env.PATH = oldPath;
+      }
     });
 }
 test('references stay unresolved in metadata and exact values are removed from live and saved output', async (t) => {
   const secret = 'Demo-Secret-77';
+  const overlap = redact(['abcd', 'abcdef']);
+  assert.equal(overlap('first abcd'), 'first ');
+  assert.equal(overlap('ef abcd'), '[redacted] ');
+  assert.equal(overlap('', true), '[redacted]');
   const filter = redact([secret]);
   assert.equal(filter('first Demo-Se'), 'first ');
   assert.equal(filter('cret-77!'), '[redacted]!');

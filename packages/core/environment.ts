@@ -41,39 +41,37 @@ export function resolveEnvironment(input: Script['env']) {
 // Retain just an incomplete suffix between writes, so prompts and unrelated
 // output are displayed immediately. stdout and stderr use separate buffers.
 export function redact(secrets: string[]) {
+  const candidates = new Map<string, string[]>();
+  for (const secret of secrets) {
+    if (!secret) continue;
+    const list = candidates.get(secret[0]) ?? [];
+    list.push(secret);
+    candidates.set(secret[0], list);
+  }
+  for (const list of candidates.values()) list.sort((a, b) => b.length - a.length);
   let pending = '';
   return (chunk: string, final = false) => {
-    if (!secrets.length) return chunk;
+    if (!candidates.size) return chunk;
     const text = pending + chunk;
     pending = '';
     let output = '',
       start = 0;
-    while (start < text.length) {
-      let next = text.length;
-      for (const value of secrets) {
-        const i = text.indexOf(value[0], start);
-        if (i !== -1) next = Math.min(next, i);
-      }
-      output += text.slice(start, next);
-      if (next === text.length) break;
-      const match = secrets.find((value) => text.startsWith(value, next));
-      if (match) {
-        output += '[redacted]';
-        start = next + match.length;
-        continue;
-      }
-      if (
-        !final &&
-        secrets.some(
-          (value) => value.length > text.length - next && value.startsWith(text.slice(next)),
-        )
-      ) {
-        pending = text.slice(next);
+    for (let i = 0; i < text.length; i++) {
+      const list = candidates.get(text[i]);
+      if (!list) continue;
+      for (const value of list) {
+        // Wait for a possible longer match even if a shorter one already fits.
+        if (!final && value.length > text.length - i && value.startsWith(text.slice(i))) {
+          pending = text.slice(i);
+          return output + text.slice(start, i);
+        }
+        if (!text.startsWith(value, i)) continue;
+        output += text.slice(start, i) + '[redacted]';
+        start = i + value.length;
+        i = start - 1;
         break;
       }
-      output += text[next];
-      start = next + 1;
     }
-    return output;
+    return output + text.slice(start);
   };
 }

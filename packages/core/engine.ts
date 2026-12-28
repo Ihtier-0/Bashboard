@@ -4,14 +4,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { isDeepStrictEqual } from 'node:util';
 import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
-import {
-  readFileSync,
-  readlinkSync,
-  existsSync,
-  copyFileSync,
-  writeFileSync,
-  realpathSync,
-} from 'node:fs';
+import { readFileSync, readlinkSync, existsSync, writeFileSync, realpathSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { configPath, loadScripts, saveScripts } from './config.ts';
@@ -161,7 +154,7 @@ export class Engine extends EventEmitter {
   }
   private persist(next: Script[]) {
     if (existsSync(this.path) && !existsSync(this.path + '.bak'))
-      copyFileSync(this.path, this.path + '.bak');
+      writeFileSync(this.path + '.bak', readFileSync(this.path), { flag: 'wx', mode: 0o600 });
     next = ordered(next);
     saveScripts(this.path, next);
     this.scripts = next;
@@ -416,9 +409,14 @@ export class Engine extends EventEmitter {
         if (req.previous !== undefined && before !== req.previous)
           throw new Error('File changed since it was opened. Reload the source before saving.');
         if (s.path) {
-          const file = this.file(s.path);
-          this.writable(file);
-          writeFileSync(file, req.value, 'utf8');
+          saveContent(
+            this.path,
+            s,
+            { value: req.value, original: before },
+            this.writable,
+            () => {},
+            this.privateDir,
+          );
         } else {
           checkContent(req.value);
           this.storage.write(id, req.value);
