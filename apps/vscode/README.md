@@ -5,7 +5,11 @@ Open **Bashboard** in the activity bar or run **Bashboard: Open Dashboard**. The
 - Add a name and code with **+**. Leave **File** empty to store the source in SQLite. Choose an existing file to edit it in place.
 - Use the folder search button to review scripts, npm scripts, Make targets and simple VS Code tasks before importing. Importing never runs them.
 - Use **Run** and **Stop** in the list. Open **…** to copy, edit or remove a script. Search output with Ctrl+F. History and statistics refer to the selected script.
+- New libraries start in English with a dark theme. Open Settings to change language, appearance or how many runs to keep per script. Older runs above the limit are removed when that script next finishes.
+- Filter History by status, date range and exit code. Statistics includes a chart of recent runs, comparison and a duration trend. CPU and memory measurements cover the launched process. A dash means no sample.
 - Use **Open file** for the native VS Code editor. For inline scripts, save the temporary file while the Agent is running.
+
+This release contains no samples. The separate **Bashboard Test** extension starts with six editable Bash scripts and connects to the test desktop library.
 
 To share processes with desktop, set `bashboard.configPath` to the same absolute local path and reload VS Code. Otherwise the extension uses `BASHBOARD_CONFIG` or the platform default. The first client supplies the process environment. A remote extension host has its own files and processes.
 

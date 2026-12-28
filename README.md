@@ -4,13 +4,18 @@
 
 Run local scripts from a desktop app or VS Code. Either client works independently. Open the same configuration on the same host to share one Agent. Start a script in desktop, answer a prompt in VS Code and see the result in both windows.
 
+## Choose a build
+
+- **Bashboard** starts with an empty library on a fresh install and keeps existing libraries intact.
+- **Bashboard Test** has a separate library in the `Bashboard Test` folder. On first launch it adds six editable Bash examples from the original application, including an interactive prompt, a loop and ANSI colors. Install Bash or configure WSL on Windows. The desktop and VS Code test builds share this library. Use **Bashboard Test: Open Dashboard** in the editor. Deleting a sample is permanent.
+
 ## First run
 
 1. Open the app or install the VSIX through **Extensions → Install from VSIX…**. In a trusted VS Code window, select Bashboard in the activity bar or run **Bashboard: Open Dashboard**.
 2. Select **+**, enter a name, choose an installed interpreter and type some code. Try `echo "Hello"` with Bash. Leave **File** blank and save the script to store its source in SQLite. Use **Browse** to work on an existing file in place.
 3. Press **▶**. Output shows stdout and stderr with ANSI colors. Send a line to the running process from the bottom input field. Linux checks for processes waiting on stdin through `/proc`, including child processes. Manual input works on every platform.
 
-Use the gear button to select English or Russian and the light, dark or system theme. In VS Code, System follows the editor window.
+New libraries default to English and the dark theme. Open **Settings** with the gear button to change the language, theme or run history limit. Existing preferences are preserved. In VS Code, System follows the editor window.
 
 ## Working with scripts
 
@@ -18,8 +23,16 @@ Use the gear button to select English or Russian and the light, dark or system t
 - **Discovery.** Use the folder search button to scan a directory, filter the preview and select entries. Supported sources include Bash, PowerShell, CMD, Python, Node.js, npm scripts from `package.json`, Makefile targets and simple `tasks.json` tasks. Scanning never runs commands. Dependencies, dynamic tasks and some complex definitions are skipped. Review code before running it.
 - **Editing.** The **…** menu includes Copy command, Edit and Delete. Use Monaco in the form or on the Source tab. Open file uses the native VS Code editor or a desktop editor honoring `VISUAL` and `EDITOR`. Editing from Bashboard is disabled while a script is running. Deleting a running script prompts for confirmation and stops it first. Deleting a library entry keeps an external file and removes an inline script's stored source.
 - **Output.** Ctrl+F opens search, Enter and Shift+Enter navigate matches and Esc closes search. Local echo of sent lines is off by default. Clear resets the shared output view and preserves history. The Agent restores the latest completed log on restart.
-- **History and statistics** cover only the selected script. Bashboard records start and finish times, status, output size, exit code and log. It retains up to 100 runs per script and 500,000 characters per log.
+- **History and statistics** cover only the selected script. Filter by period, status or exit code. Choose a chart metric and click a bar to see that run's log. Compare two runs in the table below the chart.
 - **Execution.** Different scripts can run concurrently. A second run of the same script is blocked. Closing a window leaves processes running. **Stop all** asks for confirmation and affects all clients sharing the configuration. The Agent exits after five minutes without clients or active scripts.
+
+## Reading the statistics
+
+The summary covers all filtered runs. Success rate counts successful runs divided by all attempts, including failures and cancellations. Duration includes time waiting for input. The chart shows up to 30 recent results. The trend compares the latest successful run with the median of the previous five successful runs in the filter. A slowdown is highlighted if the increase is at least 25% and at least 100 ms.
+
+CPU time and peak resident memory are sampled for the launched process. A shell or WSL launcher can delegate work to other processes outside these measurements. Linux also estimates time spent waiting for input. A dash indicates missing data, including older runs and processes that exit before sampling.
+
+**Runs per script** defaults to 100. Choose 25, 50, 100 or 250 in Settings. Each script's next completion removes its oldest records and logs above the limit. Individual logs retain up to 500,000 characters.
 
 ## Configuration and migration
 
@@ -34,7 +47,7 @@ Set `BASHBOARD_CONFIG` or pass `-c PATH` or `--config PATH` to desktop to use a 
 **Back up `scripts.json` and `scripts.json.sqlite` together.** Stop your scripts, close the clients and wait for the Agent to exit before copying them. JSON holds IDs, order, categories and launch options. SQLite holds inline source, run history and preferences. Copy external files separately, including the old `scripts/` directory, preserving relative paths.
 
 - Bashboard reads legacy categories and argument strings. The first library change backs up an existing configuration to `.bak` unless one already exists. Arguments are saved as arrays. Use the original copy to return to the Python client, available in Git at `bde3a06`.
-- On database initialization the Agent imports existing sibling `scripts.json.runs.json` and `settings.json` files once. Both remain on disk. When upgrading from 0.1.0, close older clients and wait for their Agent to exit.
+- On database initialization the Agent imports existing sibling `scripts.json.runs.json` and `settings.json` files once. Both remain on disk. When upgrading from 0.1 or 0.2, close older clients and wait for their Agent to exit.
 - Relative paths and working directories resolve from the configuration directory. The default working directory is the file's parent or the configuration directory for inline scripts. Running, copying a command or externally editing an inline script creates a temporary file. Save changes while the Agent is running. Normal shutdown removes the temporary file.
 - Copy command targets PowerShell on Windows and POSIX shells on Linux and macOS. It omits per-script environment values. Select `wsl` for Bash on Windows. The System32 `bash.exe` launcher uses WSL automatically. CMD rejects arguments containing double quotes or newlines.
 
