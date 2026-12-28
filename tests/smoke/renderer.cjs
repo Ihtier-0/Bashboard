@@ -43,7 +43,21 @@ async function run() {
       await delay(50);
     }
   }
+  await waitFor(
+    "document.querySelector('.connecting [role=alert]')?.textContent.includes('сценарии')",
+  );
+  await waitFor("document.querySelector('.connecting button')?.textContent==='Переподключиться'");
+  await capture('agent-busy');
+  await click('.connecting button');
+  await waitFor(
+    "document.querySelector('.connecting [role=alert]')?.textContent.includes('сценарии')",
+  );
+  const folder = dirname(process.env.BASHBOARD_CONFIG);
+  require('node:fs').writeFileSync(join(folder, 'upgrade-blocked'), 'ok');
+  while (!require('node:fs').existsSync(join(folder, 'upgrade-ready'))) await delay(50);
+  await click('.connecting button');
   await waitFor("document.querySelector('.controls .primary')?.textContent.includes('Run')");
+  console.log('Busy Agent → Russian reconnect prompt → new Agent OK');
   await waitFor("document.documentElement.lang==='en' && document.body.dataset.theme==='dark'");
   await click('.controls .delete-action');
   await waitFor("document.querySelector('dialog.deletion')?.textContent.includes('stay on disk')");

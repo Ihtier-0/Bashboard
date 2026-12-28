@@ -18,6 +18,7 @@ import { Editor } from './Editor.tsx';
 import { translate, describe, type T } from './i18n.ts';
 import { applyChange, definition } from '../core/model.ts';
 import type {
+  AgentUpdate,
   DeletePrompt,
   Change,
   Request,
@@ -256,6 +257,8 @@ function App() {
     [echo, setEcho] = useState<{ value: string } | undefined>(),
     [width, setWidth] = useState(300);
   const [launch, setLaunch] = useState<{ script: Script; action: 'run' | 'copy' }>();
+  const [update, setUpdate] = useState<AgentUpdate>();
+  const [retrying, setRetrying] = useState(false);
   const [deletion, setDeletion] = useState<DeletePrompt | null>(null);
   useEffect(() => {
     if (window.bashboard) return window.bashboard.onDelete(setDeletion);
@@ -272,7 +275,7 @@ function App() {
     else api?.postMessage({ decision: { token, choice } });
     setDeletion(null);
   }
-  const pref = snap?.preferences ?? { theme: 'dark', language: 'en' };
+  const pref = snap?.preferences ?? { theme: 'dark', language: update?.language ?? 'en' };
   const t = translate(pref.language);
   const [discovery, setDiscovery] = useState<Discovery | null>(null);
   const [scanning, setScanning] = useState(false);
@@ -296,7 +299,14 @@ function App() {
     return () => clearTimeout(timeout);
   }, [notice]);
   useEffect(() => {
-    const onChange = (change: Change) => setSnap((value) => applyChange(value, change));
+    const onChange = (change: Change) => {
+      if (change.kind === 'disconnected') setUpdate(change.update);
+      if (change.kind === 'snapshot') {
+        setUpdate(undefined);
+        setError('');
+      }
+      setSnap((value) => applyChange(value, change));
+    };
     const unsub = subscribe(onChange);
     void execute({ action: 'snapshot' });
     const timer = setInterval(() => setClock(Date.now()), 1000);
@@ -406,20 +416,51 @@ function App() {
     if (action === 'copy' && result) setNotice(t('Copied'));
     if (action === 'clear') setEcho(undefined);
   }
-  if (!snap)
+  async function reconnect() {
+    setRetrying(true);
+    setUpdate(undefined);
+    try {
+      await execute({ action: 'snapshot' });
+    } finally {
+      setRetrying(false);
+    }
+  }
+  if (!snap) {
+    const message =
+      update?.reason === 'busy'
+        ? t(
+            'Scripts or workflows are still active in the previous version. Wait for them to finish or stop them there, then reconnect.',
+          )
+        : update?.reason === 'waiting'
+          ? t(
+              'Close older Bashboard windows and extensions. The old Agent exits after five idle minutes. Bashboard will reconnect automatically.',
+            )
+          : update?.reason === 'newer'
+            ? t('A newer Agent is running. Update Bashboard and reconnect.')
+            : error;
     return (
       <main className="welcome connecting">
-        <h1>Bashboard</h1>
-        {error ? (
+        <Logo big />
+        <h1>
+          {update?.reason === 'busy'
+            ? t('Agent update paused')
+            : update?.reason === 'waiting'
+              ? t('Waiting for the previous Agent')
+              : 'Bashboard'}
+        </h1>
+        {message ? (
           <>
-            <p role="alert">{error}</p>
-            <button onClick={() => execute({ action: 'snapshot' })}>{t('Reconnect')}</button>
+            <p role={update?.reason === 'waiting' ? 'status' : 'alert'}>{message}</p>
+            <button className="primary" disabled={retrying} onClick={reconnect}>
+              {t('Reconnect')}
+            </button>
           </>
         ) : (
-          <p>{t('Connecting to local agent…')}</p>
+          <p role="status">{t('Connecting to local agent…')}</p>
         )}
       </main>
     );
+  }
   const last = current?.history[0];
   const started = current?.startedAt ?? last?.startedAt;
   return (

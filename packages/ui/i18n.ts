@@ -319,6 +319,14 @@ export const ru = {
   Copied: 'Скопировано',
   Saved: 'Сохранено',
   Reconnect: 'Переподключиться',
+  'Agent update paused': 'Обновление Agent приостановлено',
+  'Waiting for the previous Agent': 'Ожидание завершения Agent',
+  'Scripts or workflows are still active in the previous version. Wait for them to finish or stop them there, then reconnect.':
+    'В старой версии ещё выполняются скрипты или сценарии. Дождитесь их завершения или остановите их в том окне, затем переподключитесь.',
+  'Close older Bashboard windows and extensions. The old Agent exits after five idle minutes. Bashboard will reconnect automatically.':
+    'Закройте старые окна Bashboard и расширения в VS Code. Через пять минут бездействия прежний Agent завершит работу, и Bashboard подключится автоматически.',
+  'A newer Agent is running. Update Bashboard and reconnect.':
+    'Уже запущен более новый Agent. Обновите Bashboard и переподключитесь.',
   'Connecting to local agent…': 'Подключение к локальному агенту…',
   'Specify a file path or type the script content.': 'Укажите файл или введите текст скрипта.',
   'Unclosed quote in arguments': 'Незакрытая кавычка в аргументах',

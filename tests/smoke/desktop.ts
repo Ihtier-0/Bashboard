@@ -7,6 +7,9 @@ import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createRequire } from 'node:module';
 import { AgentClient } from '../../packages/agent/client.ts';
+import { locate } from '../../packages/agent/endpoint.ts';
+import { newStep } from '../../packages/core/workflow.ts';
+import { peer } from '../support/peer.ts';
 import type { Snapshot } from '../../packages/core/model.ts';
 
 const electron: string = createRequire(import.meta.url)('electron');
@@ -53,8 +56,23 @@ const client = new AgentClient({
   idleMs: 600,
 });
 let ui: ChildProcess | undefined;
+const old = await peer(dir);
+const previous = await old.startAgent(locate(config));
+assert(previous);
+const owner = new old.AgentClient({ config, entry: resolve('dist/desktop/agent.cjs') });
 try {
-  await client.connect();
+  await owner.request({ action: 'preferences', change: { language: 'ru' } });
+  const gate = String(
+    await owner.request({
+      action: 'saveWorkflow',
+      plan: {
+        name: 'Upgrade check',
+        failFast: true,
+        steps: [{ ...newStep('smoke', 0), confirm: true }],
+      },
+    }),
+  );
+  const run = String(await owner.request({ action: 'runWorkflow', id: gate, revision: 1 }));
   ui = spawn(electron, ['tests/smoke/renderer.cjs'], {
     env: { ...process.env, BASHBOARD_CONFIG: config },
     windowsHide: true,
@@ -65,6 +83,16 @@ try {
   const current = async () =>
     ((await client.request({ action: 'snapshot' })) as Snapshot).scripts[0];
   const deadline = Date.now() + 25000;
+  while (!existsSync(join(dir, 'upgrade-blocked'))) {
+    if (ui.exitCode !== null || Date.now() > deadline) throw Error('Missing busy Agent screen');
+    await delay(50);
+  }
+  await owner.request({ action: 'stopWorkflow', id: run });
+  await owner.request({ action: 'deleteWorkflow', id: gate, revision: 1 });
+  await owner.request({ action: 'preferences', change: { language: 'en' } });
+  owner.close();
+  await client.connect();
+  writeFileSync(join(dir, 'upgrade-ready'), 'ok');
   while (!(await current()).log.includes('waiting for input')) {
     if (ui.exitCode !== null || Date.now() > deadline)
       throw new Error('Desktop did not start the sample');
@@ -84,6 +112,8 @@ try {
   assert.equal(preferences.vscodeTheme, 'system');
   console.log('Desktop Run → extension client input → desktop history OK');
 } finally {
+  owner.close();
+  previous.shutdown();
   if (ui && ui.exitCode === null && ui.signalCode === null) {
     ui.kill();
     await once(ui, 'exit');

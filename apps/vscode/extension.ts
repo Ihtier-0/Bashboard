@@ -86,7 +86,12 @@ export function activate(context: vscode.ExtensionContext) {
   }
   // A hidden webview can miss deltas while the host stays connected.
   function refresh(view: vscode.Webview) {
-    if (!client?.pid || !vscode.workspace.isTrusted) return;
+    if (!client || !vscode.workspace.isTrusted) return;
+    if (client.update) {
+      void view.postMessage({ change: { kind: 'disconnected', update: client.update } });
+      return;
+    }
+    if (!client.pid) return;
     void client.request({ action: 'snapshot' }).then(
       (snapshot) => {
         if (views.has(view)) void view.postMessage({ change: { kind: 'snapshot', snapshot } });

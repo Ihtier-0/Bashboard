@@ -477,8 +477,25 @@ body[data-theme='light'] .script.selected {
 
 .connecting {
   height: 100vh;
+  min-height: min-content;
   justify-content: center;
   padding: 20px;
+}
+.connecting h1 {
+  margin: 6px 0 0;
+  font-size: 21px;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+.connecting p {
+  margin: 0 0 6px;
+  max-width: 46ch;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.connecting .primary {
+  padding: 9px 18px;
 }
 footer button {
   padding: 3px 8px;
