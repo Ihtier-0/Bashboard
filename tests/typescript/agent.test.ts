@@ -274,3 +274,45 @@ test('native confirmation gates stopping scripts across both hosts', async (t) =
   assert.deepEqual(await handle(a, native, { action: 'stopAll' }), { ok: true, value: true });
   await until(async () => (await snapshot(b)).scripts.every((s) => s.status === 'cancelled'));
 });
+
+test('deleting a running script confirms first, protects a new run and preserves its file', async (t) => {
+  const { handle } = await import('../../packages/agent/host.ts');
+  const f = fixture(t);
+  const a = f.client(),
+    b = f.client(extension);
+  await a.request({ action: 'run', id: 'a' });
+  await until(async () => (await first(b)).log.includes('ready'));
+  const remove = (confirm: (message: string) => Promise<boolean>) =>
+    handle(
+      b,
+      {
+        confirm,
+        copy() {},
+        async open() {},
+        async pickFile() {
+          return undefined;
+        },
+      },
+      { action: 'delete', id: 'a' },
+    );
+  assert.deepEqual(
+    await remove(async (msg) => {
+      assert.match(msg, /Stop and remove.*First/);
+      return false;
+    }),
+    { ok: true, value: false },
+  );
+  assert.ok((await first(a)).pid);
+  const stale = await remove(async () => {
+    await a.request({ action: 'stop', id: 'a' });
+    await until(async () => !(await first(a)).pid);
+    await a.request({ action: 'run', id: 'a' });
+    await until(async () => !!(await first(b)).pid);
+    return true;
+  });
+  assert.equal(stale.ok, false);
+  assert.ok((await first(a)).pid);
+  assert.deepEqual(await remove(async () => true), { ok: true, value: true });
+  await until(async () => !(await snapshot(a)).scripts.length);
+  assert.equal(readFileSync(join(f.dir, sample.path), 'utf8'), source);
+});

@@ -194,9 +194,7 @@ export function Library({
             <button disabled={active} onClick={() => edit(s)}>
               {t('Edit')}
             </button>
-            <button disabled={active} onClick={() => command('delete', s.id)}>
-              {t('Delete')}
-            </button>
+            <button onClick={() => command('delete', s.id)}>{t('Delete')}</button>
           </div>
         )}
       </div>,

@@ -138,8 +138,9 @@ export function validRequest(r: AgentRequest): boolean {
     );
   if (!id(r.id)) return false;
   switch (r.action) {
-    case 'run':
     case 'stop':
+      return r.startedAt === undefined || Number.isSafeInteger(r.startedAt);
+    case 'run':
     case 'delete':
     case 'clear':
     case 'copy':

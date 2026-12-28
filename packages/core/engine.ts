@@ -365,6 +365,8 @@ export class Engine extends EventEmitter {
         this.run(id);
         break;
       case 'stop':
+        if (req.startedAt !== undefined && this.active.get(id)?.startedAt !== req.startedAt)
+          throw new Error('The run changed. Try again.');
         this.stop(id);
         break;
       case 'favorite':

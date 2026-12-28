@@ -305,6 +305,10 @@ function App() {
   }
   const scripts = snap?.scripts || [],
     current = scripts.find((s) => s.id === selected) || scripts[0];
+  useEffect(() => {
+    setInput('');
+    setEcho(undefined);
+  }, [current?.id]);
   const selectedRun = current?.history.find((r) => r.id === past);
 
   const original = useRef<string | undefined>(undefined);
@@ -459,9 +463,7 @@ function App() {
               <button disabled={isRunning(current)} onClick={() => command('open')}>
                 {t('Open file')}
               </button>
-              <button disabled={isRunning(current)} onClick={() => command('delete')}>
-                {t('Delete')}
-              </button>
+              <button onClick={() => command('delete')}>{t('Delete')}</button>
             </div>
             <nav>
               {(['Output', 'Statistics', 'History', 'Source'] as const).map((item) => (

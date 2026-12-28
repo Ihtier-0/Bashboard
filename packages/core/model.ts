@@ -60,7 +60,8 @@ export type Request =
   | { action: 'openDraft'; path: string }
   | { action: 'pickDirectory' }
   | { action: 'discard' }
-  | { action: 'delete' | 'run' | 'stop' | 'clear' | 'copy' | 'open'; id: string }
+  | { action: 'stop'; id: string; startedAt?: number }
+  | { action: 'delete' | 'run' | 'clear' | 'copy' | 'open'; id: string }
   | { action: 'input'; id: string; value: string }
   | { action: 'readSource'; id: string }
   | { action: 'writeSource'; id: string; value: string; previous?: string }
