@@ -1,0 +1,71 @@
+import {
+  downloadAndUnzipVSCode,
+  resolveCliPathFromVSCodeExecutablePath,
+  runTests,
+} from '@vscode/test-electron';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import assert from 'node:assert/strict';
+import { locate } from '../../packages/agent/endpoint.ts';
+import { startAgent } from '../../packages/agent/server.ts';
+
+const vscodeExecutablePath = process.env.VSCODE_EXECUTABLE_PATH || (await downloadAndUnzipVSCode());
+const cli = resolveCliPathFromVSCodeExecutablePath(vscodeExecutablePath);
+const { version } = JSON.parse(readFileSync('apps/vscode/package.json', 'utf8'));
+const vsix = resolve('apps/vscode/bashboard-' + version + '.vsix');
+assert(existsSync(vsix), 'Run npm run package:vscode before this test');
+const dir = mkdtempSync(join(tmpdir(), 'bashboard-vsix-'));
+const profile = [
+  '--user-data-dir=' + join(dir, 'profile'),
+  '--extensions-dir=' + join(dir, 'extensions'),
+];
+const config = join(dir, 'scripts.json'),
+  ready = join(dir, 'connected');
+const win = process.platform === 'win32';
+if (win) process.env.LOCALAPPDATA = join(dir, 'local');
+else process.env.HOME = dir;
+writeFileSync(config, '[]');
+let agent, timer;
+try {
+  // Use VS Code's bundled CLI directly on Windows to avoid cmd.exe parsing paths.
+  const args = [...profile, '--install-extension', vsix, '--force'];
+  const cliEntry = win && /"%~dp0([^"]+cli\.js)"/i.exec(readFileSync(cli, 'utf8'))?.[1];
+  if (win) assert(cliEntry, 'VS Code CLI entry not found');
+  const install = win
+    ? spawnSync(vscodeExecutablePath, [resolve(cli, '..', cliEntry), ...args], {
+        env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+        windowsHide: true,
+        stdio: 'inherit',
+      })
+    : spawnSync(cli, args, { stdio: 'inherit' });
+  if (install.error) throw install.error;
+  assert.equal(install.status, 0, 'VSIX installation failed');
+  agent = await startAgent(locate(config));
+  assert(agent);
+  timer = setInterval(() => {
+    if (agent.clientCount === 1) {
+      writeFileSync(ready, 'ok');
+      clearInterval(timer);
+    }
+  }, 50);
+  await runTests({
+    vscodeExecutablePath,
+    enableWorkspaceTrust: true,
+    extensionDevelopmentPath: resolve('tests/smoke/probe'),
+    extensionTestsPath: resolve('tests/smoke/probe/test.cjs'),
+    extensionTestsEnv: {
+      BASHBOARD_CONFIG: config,
+      BASHBOARD_TEST_READY: ready,
+      BASHBOARD_TEST_VERSION: version,
+    },
+    launchArgs: [...profile, '--new-window', '--disable-gpu'],
+  });
+  assert(existsSync(ready));
+  console.log('Installed VSIX → dashboard webview → shared Agent OK');
+} finally {
+  clearInterval(timer);
+  agent?.shutdown();
+  rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+}

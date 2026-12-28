@@ -10,3 +10,4 @@ release/
 *.sqlite-*
 *.runs.json
 *.json.bak
+.vscode-test/

@@ -168,4 +168,10 @@ export async function startAgent(location: Location, idleMs = 300_000) {
     );
   });
   scheduleIdle();
+  return {
+    shutdown,
+    get clientCount() {
+      return clients.size;
+    },
+  };
 }

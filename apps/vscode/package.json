@@ -2,7 +2,7 @@
   "name": "bashboard",
   "displayName": "Bashboard",
   "description": "Run, monitor and manage your scripts",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "Ihtier-0",
   "license": "MIT",
   "engines": {
@@ -54,7 +54,8 @@
         "bashboard.configPath": {
           "type": "string",
           "default": "",
-          "description": "Absolute scripts.json path on the extension host. Reload the window after changing this setting."
+          "description": "Absolute scripts.json path on the extension host. Reload the window after changing this setting.",
+          "scope": "machine"
         }
       }
     }

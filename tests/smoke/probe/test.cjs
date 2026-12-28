@@ -1,0 +1,17 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vscode = require('vscode');
+const { setTimeout: pause } = require('node:timers/promises');
+exports.run = async () => {
+  assert(vscode.workspace.isTrusted, 'Expected a trusted empty window');
+  const ext = vscode.extensions.getExtension('Ihtier-0.bashboard');
+  assert(ext, 'VSIX not installed');
+  assert.equal(ext.packageJSON.version, process.env.BASHBOARD_TEST_VERSION);
+  await ext.activate();
+  await vscode.commands.executeCommand('bashboard.open');
+  for (let i = 0; i < 150; i++) {
+    if (fs.existsSync(process.env.BASHBOARD_TEST_READY)) return;
+    await pause(100);
+  }
+  assert.fail('Webview did not connect to the shared Agent');
+};
