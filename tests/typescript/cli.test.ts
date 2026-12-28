@@ -1,3 +1,5 @@
+import { AgentClient } from '../../packages/agent/client.ts';
+import { newStep } from '../../packages/core/workflow.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -62,6 +64,30 @@ test('CLI controls the existing Agent, reads one history and stops a workflow on
     assert.notEqual((await cli('restart', 'Long')).runId, start.runId);
     assert.equal((await cli('stop', 'Long')).status, 'cancelled');
     assert.deepEqual(await cli('status'), []);
+    const c = new AgentClient({ config, runtimeDir, entry: resolve('dist/desktop/agent.cjs') });
+    try {
+      await c.request({
+        action: 'saveWorkflow',
+        plan: { name: 'Check', failFast: true, steps: [{ ...newStep('s0', 0), confirm: true }] },
+      });
+      const [saved] = await cli('workflow', '--list');
+      assert.equal(saved.name, 'Check');
+      const { runId } = await cli('workflow', '--name', 'Check', '--detach');
+      const pending = await cli('workflow', '--status', runId);
+      assert.equal(pending.steps[0].status, 'approval');
+      await cli('workflow', '--approve', runId, '1');
+      for (let i = 0; i < 20; i++) {
+        const state = await cli('workflow', '--status', runId);
+        if (state.status === 'success') break;
+        assert.notEqual(i, 19);
+      }
+      const next = await cli('workflow', '--name', saved.id, '--detach');
+      assert.equal((await cli('workflow', '--stop', next.runId)).status, 'cancelled');
+      assert.equal((await cli('stats', 'Good')).count, 3);
+      await assert.rejects(cli('workflow', '--approve', runId, '0'));
+    } finally {
+      c.close();
+    }
   } finally {
     agent.shutdown();
     rmSync(dir, { force: true, recursive: true, maxRetries: 5 });
