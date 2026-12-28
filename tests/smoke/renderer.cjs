@@ -78,12 +78,55 @@ async function run() {
   await waitFor("document.activeElement?.getAttribute('aria-label')==='Search log'");
   await click('.settings-button');
   await capture('settings');
-  await contents.executeJavaScript("choose('#retention','50')");
-  await waitFor("document.querySelector('#retention').value==='50'");
+  await waitFor(`document.querySelector('#retention').type === 'number' &&
+    document.querySelector('#retention').value === '100' &&
+    document.querySelector('label[for=retention]').textContent === 'Run history limit' &&
+    document.querySelector('#retention-hint').textContent.includes('each script')`);
+  await contents.executeJavaScript(`
+    const enterLimit = (text) => {
+      const field = document.querySelector('#retention');
+      field.focus();
+      field.select();
+      document.execCommand('insertText',false,text);
+    };`);
+  for (const value of ['0', '251', '1.5']) {
+    await contents.executeJavaScript(`enterLimit('${value}')`);
+    await waitFor(
+      "document.querySelector('#retention').getAttribute('aria-invalid') === 'true' && document.querySelector('.settings .primary').disabled",
+    );
+  }
+  await contents.executeJavaScript("enterLimit('1')");
+  await click('.settings .bare');
+  await click('.settings-button');
+  await waitFor("document.querySelector('#retention').value==='100'");
+  await contents.executeJavaScript("enterLimit('136')");
+  await waitFor(
+    "document.querySelector('#retention').value==='136' && !document.querySelector('.settings .primary').disabled",
+  );
+  contents.sendInputEvent({ type: 'keyDown', keyCode: 'Up' });
+  contents.sendInputEvent({ type: 'keyUp', keyCode: 'Up' });
+  await waitFor("document.querySelector('#retention').value==='137'");
+  await click('.settings .primary');
+  await click('.settings-button');
+  await waitFor("document.querySelector('#retention').value==='137'");
   await contents.executeJavaScript(
     `const lang=document.querySelector('#language');lang.value='ru';lang.dispatchEvent(new Event('change',{bubbles:true}));`,
   );
   await waitFor("document.documentElement.lang==='ru'");
+  await waitFor(
+    "document.querySelector('label[for=retention]').textContent==='Лимит истории запусков'",
+  );
+  await capture('settings-ru');
+  await contents.executeJavaScript("enterLimit('138')");
+  contents.sendInputEvent({ type: 'keyDown', keyCode: 'Down' });
+  contents.sendInputEvent({ type: 'keyUp', keyCode: 'Down' });
+  await waitFor("document.querySelector('#retention').value==='137'");
+  await contents.executeJavaScript("enterLimit('38')");
+  contents.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });
+  contents.sendInputEvent({ type: 'keyUp', keyCode: 'Enter' });
+  await waitFor("!document.querySelector('.settings')");
+  await click('.settings-button');
+  await waitFor("document.querySelector('#retention').value==='38'");
   await click('.theme-option.light');
   await waitFor("document.documentElement.lang==='ru'&&document.body.dataset.theme==='light'");
   await click('.settings .primary');
@@ -93,11 +136,16 @@ async function run() {
     `const nameInput=document.querySelector('input[name=name]');nameInput.focus();document.execCommand('insertText',false,'Inline test');`,
   );
   await contents.executeJavaScript(
-    "document.querySelector('.monaco-editor textarea').focus();document.execCommand('insertText',false,'echo hello')",
+    "document.querySelector('dialog[open] .monaco-editor textarea.inputarea').focus()",
   );
-  await delay(350);
+  await waitFor(
+    "document.activeElement?.matches('dialog[open] .monaco-editor textarea.inputarea:read-write')",
+  );
+  await contents.insertText('echo hello');
+  await waitFor(
+    "document.querySelector('dialog[open] .view-lines')?.textContent.includes('hello')",
+  );
   await capture('form');
-  await waitFor("document.querySelector('.view-lines')?.textContent.includes('hello')");
   await click('dialog button[type=submit]');
   await waitFor(
     "document.querySelector('h1')?.textContent==='Inline test'&&document.querySelector('.path').textContent.includes('SQLite')",

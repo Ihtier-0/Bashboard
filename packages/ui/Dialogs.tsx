@@ -1,5 +1,5 @@
-import { retentionOptions } from '../core/model.ts';
-import React, { useEffect, useRef } from 'react';
+import { historyLimit, validRetention } from '../core/model.ts';
+import React, { useEffect, useRef, useState } from 'react';
 import type { DeletePrompt, Preferences } from '../core/model.ts';
 import type { Execute, T } from './i18n.ts';
 
@@ -74,6 +74,32 @@ export function Settings({
   close: () => void;
 }) {
   const { theme, language } = prefs;
+  // A partial number must never prune history while the user is still typing.
+  const [draft, setDraft] = useState<string | null>(null);
+  const [status, setStatus] = useState<'idle' | 'saving' | 'failed'>('idle');
+  const saving = status === 'saving';
+  const retention = draft === null ? prefs.retention : Number(draft);
+  const valid = validRetention(retention);
+  const range = `${historyLimit.min}–${historyLimit.max}`;
+  const hint = t('This only limits saved history. You can run a script as often as you like.');
+  let note = t(
+    'Runs to keep for each script ({range}). When a script finishes, older runs and their logs are deleted.',
+  );
+  if (!valid) note = t('Enter a whole number in the range {range}.');
+  else if (status === 'failed') note = t('Could not save the history limit. Try again.');
+
+  async function done() {
+    if (!valid || saving) return;
+    if (retention !== prefs.retention) {
+      setStatus('saving');
+      const saved = await execute({ action: 'preferences', change: { retention } });
+      if (!saved) {
+        setStatus('failed');
+        return;
+      }
+    }
+    close();
+  }
   const ref = useModal();
   return (
     <dialog
@@ -129,27 +155,42 @@ export function Settings({
       </fieldset>
       <div>
         <div className="pref-line">
-          <label htmlFor="retention">{t('Runs per script')}</label>
-          <select
+          <label htmlFor="retention" title={hint}>
+            {t('Run history limit')}
+          </label>
+          <input
             id="retention"
-            value={prefs.retention}
-            onChange={(e) =>
-              execute({ action: 'preferences', change: { retention: Number(e.target.value) } })
-            }
-          >
-            {retentionOptions.map((n) => (
-              <option key={n} value={n}>
-                {n}
-              </option>
-            ))}
-          </select>
+            type="number"
+            inputMode="numeric"
+            min={historyLimit.min}
+            max={historyLimit.max}
+            step={1}
+            required
+            disabled={saving}
+            value={draft ?? prefs.retention}
+            title={hint}
+            aria-describedby="retention-hint"
+            aria-invalid={!valid}
+            onChange={(e) => {
+              setDraft(e.target.value);
+              setStatus('idle');
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') void done();
+            }}
+          />
         </div>
-        <p className="muted limit-note">
-          {t('Older runs and logs are removed when that script next finishes.')}
+        <p
+          id="retention-hint"
+          className="muted limit-note"
+          aria-live="polite"
+          data-error={!valid || status === 'failed'}
+        >
+          {note.replace('{range}', range)}
         </p>
       </div>
       <div className="dialog-actions">
-        <button className="primary" onClick={close}>
+        <button className="primary" disabled={!valid || saving} onClick={done}>
           {t('Done')}
         </button>
       </div>

@@ -32,7 +32,7 @@ The summary covers all filtered runs. Success rate counts successful runs divide
 
 CPU time and peak resident memory are sampled for the launched process. A shell or WSL launcher can delegate work to other processes outside these measurements. Linux also estimates time spent waiting for input. A dash indicates missing data, including older runs and processes that exit before sampling.
 
-**Runs per script** defaults to 100. Choose 25, 50, 100 or 250 in Settings. Each script's next completion removes its oldest records and logs above the limit. Individual logs retain up to 500,000 characters.
+In Settings, **Run history limit** controls how many recent runs to keep for each script. Enter a whole number from 1 to 250 or use the arrows, then press Enter or click **Done**. The default is 100. When a script next finishes, Bashboard removes that script’s oldest records and logs above the limit. Individual logs retain up to 500,000 characters.
 
 ## Configuration and migration
 

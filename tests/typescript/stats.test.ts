@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { stats, durationTrend, type Run } from '../../packages/core/model.ts';
+import { validRequest } from '../../packages/agent/protocol.ts';
 import { Storage } from '../../packages/core/storage.ts';
 import { parsePsTime } from '../../packages/core/resources.ts';
 
@@ -49,6 +50,13 @@ test('duration alert uses five successful baselines and suppresses tiny changes'
   });
   assert.equal(durationTrend([75, 50, 50, 50, 50, 50].map(run))?.regression, false);
 });
+test('the Agent accepts any whole history limit from 1 to 250', () => {
+  const accepts = (retention: number) =>
+    validRequest({ action: 'preferences', change: { retention } });
+  for (const n of [1, 25, 37, 50, 100, 137, 250]) assert.equal(accepts(n), true);
+  for (const n of [-1, 0, 1.5, 251, NaN, Infinity, '37' as unknown as number])
+    assert.equal(accepts(n), false);
+});
 test('old SQLite rows remain readable, pruning only affects the completing script', () => {
   const root = mkdtempSync(join(tmpdir(), 'bashboard-retention-'));
   const file = join(root, 'config.json');
@@ -61,19 +69,28 @@ test('old SQLite rows remain readable, pruning only affects the completing scrip
     assert.equal(db.history('legacy')[0].cpuMs, null);
     assert.equal(db.log('legacy', 'a'), 'old');
     assert.equal(db.preferences().retention, 100);
-    assert.throws(() => db.preferences({ retention: 0 }));
+    for (const retention of [0, 1.5, 251]) assert.throws(() => db.preferences({ retention }));
     db.preferences({ retention: 250 });
     for (let n = 1; n < 104; n++) db.record('one', run(n));
     assert.equal(db.history('one').length, 103);
-    db.preferences({ retention: 25 });
+    db.preferences({ retention: 37 });
     db.record('other', run(1));
     assert.equal(db.history('one').length, 103);
     db.record('one', run(104));
     db.close();
     db = new Storage(file);
-    assert.equal(db.preferences().retention, 25);
-    assert.equal(db.history('one').length, 25);
-    assert.equal(db.log('other', '1'), 'record 1');
+    assert.equal(db.preferences().retention, 37);
+    assert.equal(db.history('one').length, 37);
+    assert.equal(db.log('one', '68'), 'record 68');
+    assert.throws(() => db.log('one', '67'));
+    db.preferences({ retention: 1 });
+    db.record('other', run(2));
+    assert.deepEqual(
+      db.history('other').map((r) => r.id),
+      ['2'],
+    );
+    assert.equal(db.history('one').length, 37);
+    assert.throws(() => db.log('other', '1'));
     assert.throws(() => db.log('one', '1'));
     assert.equal(db.log('legacy', 'a'), 'old');
   } finally {

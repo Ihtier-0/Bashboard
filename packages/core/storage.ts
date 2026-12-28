@@ -2,7 +2,14 @@ import { DatabaseSync } from 'node:sqlite';
 import { closeSync, lstatSync, existsSync, mkdirSync, openSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { readJson } from './config.ts';
-import { retentionOptions, MAX_LOG, type Preferences, type Run, type RunSummary } from './model.ts';
+import {
+  historyLimit,
+  validRetention,
+  MAX_LOG,
+  type Preferences,
+  type Run,
+  type RunSummary,
+} from './model.ts';
 
 export class Storage {
   private db: DatabaseSync;
@@ -38,7 +45,7 @@ export class Storage {
           const old = readJson(path + '.runs.json', {});
           for (const [id, runs] of Object.entries(old)) {
             if (!Array.isArray(runs)) throw new Error('Invalid run history');
-            for (const run of runs.slice(0, 100).reverse()) this.insert(id, run);
+            for (const run of runs.slice(0, historyLimit.default).reverse()) this.insert(id, run);
           }
           const settings = join(dirname(path), 'settings.json');
           if (settings !== path) {
@@ -82,8 +89,7 @@ export class Storage {
   }
   preferences(change: Partial<Preferences> = {}): Preferences {
     if (change.retention !== undefined) {
-      if (!retentionOptions.includes(change.retention))
-        throw new Error('Unsupported history limit');
+      if (!validRetention(change.retention)) throw new Error('Unsupported history limit');
       this.set('retention', String(change.retention));
     }
     const limit = Number(this.get('retention'));
@@ -91,7 +97,7 @@ export class Storage {
     if (change.theme) this.set('theme', change.theme);
     const theme = this.get('theme');
     return {
-      retention: retentionOptions.includes(limit) ? limit : 100,
+      retention: validRetention(limit) ? limit : historyLimit.default,
       language: this.get('language') === 'ru' ? 'ru' : 'en',
       theme: theme === 'system' || theme === 'light' ? theme : 'dark',
     };
@@ -140,9 +146,9 @@ export class Storage {
   history(script: string) {
     return this.db
       .prepare(
-        'SELECT id,startedAt,finishedAt,exitCode,status,outputBytes,cpuMs,peakRssBytes,waitMs FROM runs WHERE script=? ORDER BY finishedAt DESC,rowid DESC LIMIT 250',
+        'SELECT id,startedAt,finishedAt,exitCode,status,outputBytes,cpuMs,peakRssBytes,waitMs FROM runs WHERE script=? ORDER BY finishedAt DESC,rowid DESC LIMIT ?',
       )
-      .all(script)
+      .all(script, historyLimit.max)
       .map((row) => ({ ...row }) as unknown as RunSummary);
   }
   log(script: string, run: string) {

@@ -33,7 +33,17 @@ export interface ScriptView extends Script {
   log: string;
   history: RunSummary[];
 }
-export const retentionOptions = [25, 50, 100, 250];
+export const historyLimit = { min: 1, max: 250, default: 100 } as const;
+
+export function validRetention(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= historyLimit.min &&
+    value <= historyLimit.max
+  );
+}
+
 export interface Preferences {
   retention: number;
   theme: 'system' | 'light' | 'dark';

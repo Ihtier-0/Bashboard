@@ -952,9 +952,25 @@ select:focus-visible {
   font-weight: 550;
   padding: 0;
 }
-.settings select {
-  min-width: 118px;
+.settings select,
+.settings #retention {
+  width: 118px;
+  flex: none;
   padding: 7px 10px;
+}
+#retention {
+  font-variant-numeric: tabular-nums;
+}
+#retention::-webkit-inner-spin-button {
+  opacity: 1;
+  cursor: pointer;
+}
+#retention[aria-invalid='true'] {
+  border-color: var(--danger);
+  outline-color: var(--danger);
+}
+.limit-note[data-error='true'] {
+  color: var(--danger);
 }
 .settings fieldset {
   border: 0;

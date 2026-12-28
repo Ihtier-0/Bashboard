@@ -29,9 +29,14 @@ export const ru = {
   Baseline: 'Базовый',
   'CPU and RAM are sampled for the launched process. Input wait is estimated on Linux. A dash means no sample.':
     'Время CPU и память измеряются у запущенного процесса. Ожидание ввода оценивается в Linux. Прочерк означает отсутствие замера.',
-  'Runs per script': 'Запусков на скрипт',
-  'Older runs and logs are removed when that script next finishes.':
-    'При следующем завершении каждого скрипта старые записи и логи сверх лимита удалятся.',
+  'Run history limit': 'Лимит истории запусков',
+  'This only limits saved history. You can run a script as often as you like.':
+    'Лимит касается только истории. Запускать скрипт можно сколько угодно раз.',
+  'Runs to keep for each script ({range}). When a script finishes, older runs and their logs are deleted.':
+    'Сколько последних запусков хранить для каждого скрипта ({range}). Когда скрипт завершится, записи и логи сверх лимита удалятся.',
+  'Enter a whole number in the range {range}.': 'Введите целое число в диапазоне {range}.',
+  'Could not save the history limit. Try again.':
+    'Не удалось сохранить лимит истории. Попробуйте ещё раз.',
   Done: 'Готово',
   'Delete script?': 'Удалить скрипт?',
   'Stop and delete script?': 'Остановить и удалить скрипт?',
