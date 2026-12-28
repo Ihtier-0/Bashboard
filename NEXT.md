@@ -20,7 +20,7 @@ npm run package:desktop
 - The Electron check starts a script from the real renderer, sends stdin from a second client using the extension bundle and checks the output in History. It also exercises search, language, theme, the Monaco editor, favorites and drag and drop.
 - The VS Code check installs the generated VSIX into a disposable profile, opens the dashboard and waits for an authenticated connection to the test Agent. Set `VSCODE_EXECUTABLE_PATH` to an existing VS Code executable or let the test download a stable build. On headless Linux prefix the two smoke commands with `xvfb-run -a`.
 - Run desktop from source with `npm run desktop`. Use a temporary `BASHBOARD_CONFIG` when testing. The fixtures in `tests/scripts.json` require the adjacent `tests/scripts/` folder. Copy both to a scratch directory before changing the library.
-- Install a local extension build with `code --install-extension apps/vscode/bashboard-0.4.0.vsix`. Its Agent uses the host runtime with a Node.js fallback. The runtime must support `node:sqlite`. Install Node.js 24 on PATH if the editor's runtime is too old.
+- Install a local extension build with `code --install-extension apps/vscode/bashboard-0.5.0.vsix`. Its Agent uses the host runtime with a Node.js fallback. The runtime must support `node:sqlite`. Install Node.js 24 on PATH if the editor's runtime is too old.
 - Windows packages are NSIS and portable executables. Linux targets AppImage and deb. macOS targets DMG. Desktop packages go into `release/`. The build script disables automatic publishing. The CI matrix builds and tests both clients on each OS.
 - Use `npm run format` before committing source changes.
 
@@ -30,7 +30,7 @@ npm run package:desktop
 | --- | --- |
 | `npm run desktop:test` | Run Electron from the test bundle |
 | `npm run package:desktop:test` | Build Windows portable, Linux AppImage or macOS DMG under `release/test/` |
-| `npm run package:vscode:test` | Package `dist/test/vscode/bashboard-test-0.4.0.vsix` |
+| `npm run package:vscode:test` | Package `dist/test/vscode/bashboard-test-0.5.0.vsix` |
 | `npm run smoke:editions` | Rebuild both editions, check release isolation and ensure deleted samples stay deleted |
 | `npm run smoke:vscode:test` | Test the packaged test extension with a disposable VS Code profile |
 
@@ -43,14 +43,16 @@ The shared Agent samples root CPU time and peak resident memory every 500 ms whe
 - Run `npm run cli -- --help` after building. The two files `dist/desktop/bashboard.cjs` and `dist/desktop/agent.cjs` form the standalone Node 24 CLI. The corresponding test pair is in `dist/test/desktop`. Keep each pair together.
 - The process monitor requests descendant PIDs and ports while open. Resource sampling remains independent of the monitor. Health is a liveness check. An authenticated desktop or extension host receives opt-in notifications, with no background notification service.
 - A live output stream keeps a rolling tail. Each run rotates redacted text in memory and stores up to three segments as one SQLite log on completion. Logs are fetched by run ID for comparison.
-- CLI workflow execution is sequential and stops on failure. Dependency graphs, retry policies, result passing and the visual workflow editor are separate roadmap items.
+- Workflow definitions are revisioned in SQLite. The Agent holds active jobs and 20 recent summaries in memory. Definitions are snapshotted at launch and participating script IDs are reserved until every process exits. Each attempt follows the normal script history and redaction path.
+- Edges use one-based indices of earlier steps. A repeated script must depend on its prior occurrence. At most six steps run concurrently per job. Stop all also cancels approvals and retry timers. During shutdown the Agent waits for running children.
+- Category commands validate the selected members and run IDs together. Scripts reserved by workflows are excluded. Test these behaviors with `tests/typescript/workflow.test.ts`, the shared Agent tests and the renderer smoke test.
 
 ## Agent ownership and IPC
 
 - `packages/agent` owns the lifecycle and transport. Only the server constructs an Engine. Dialogs, clipboard and opening a file stay in the native hosts. The desktop build places `agent.cjs` outside ASAR, and the VSIX carries its own copy in `dist/`.
 - Discovery uses the canonical configuration path, case-folded on Windows. A private endpoint file stores the loopback port and a random key. It lives under `%LOCALAPPDATA%/Bashboard/agents`, `~/Library/Application Support/Bashboard/agents`, or `~/.local/state/bashboard/agents`. Use a local filesystem with hard-link support. POSIX directory and file permissions are restricted to the owner. Windows uses the user profile's inherited ACLs.
 - On first start, candidates bind to `127.0.0.1` and atomically publish a complete endpoint using a hard link. Only the winner opens the configuration. After a crash, a candidate must rebind the recorded port and verify ownership before opening the Engine. An occupied port or a failed identity check prevents takeover. Never delete an endpoint while its owner is active.
-- The protocol v4 handshake checks both parties with fresh nonces and HMAC-SHA256. The key stays in the hosts and Agent. Requests use correlation IDs, a 4 MiB limit and a 10-second reply deadline. Updates carry status, history summaries and coalesced output deltas. Historical logs load when selected.
+- The protocol v5 handshake checks both parties with fresh nonces and HMAC-SHA256. The key stays in the hosts and Agent. Requests use correlation IDs, a 4 MiB limit and a 10-second reply deadline. Updates carry status, history summaries and coalesced output deltas. Historical logs load when selected.
 - Clients reconnect and resync after losing a connection. Interrupted mutations are never replayed automatically. After an Agent crash, check for orphan processes before rerunning a script. There is no recovery of live subprocess handles.
 
 ## Migration from the Python app

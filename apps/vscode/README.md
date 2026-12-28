@@ -17,6 +17,8 @@ This release contains no samples. The separate **Bashboard Test** extension star
 
 To share processes with desktop, set `bashboard.configPath` to the same absolute local path and reload VS Code. Otherwise the extension uses `BASHBOARD_CONFIG` or the platform default. The first client supplies the process environment. A remote extension host has its own files and processes.
 
-Closing a window leaves scripts running. **Stop all** asks for confirmation and affects all clients of this configuration. A disconnected Agent exits after five minutes without active scripts.
+Open **Workflows** to save sequences or parallel branches, choose retries, pass redacted stdout to dependent steps, and approve or stop a run started from any client. Use the menu beside a category to start idle scripts or stop running ones. Steps reserved by a workflow are excluded.
 
-Back up `scripts.json` and `scripts.json.sqlite` together after the Agent exits. The database holds inline scripts, settings and per-script run logs in plain text. The first library change backs up an existing config to `.bak` and converts legacy argument strings to arrays. Reference sensitive environment values with `${env:NAME}`. Avoid secrets in code, arguments and logs.
+Closing a window leaves scripts and workflows running. **Stop all** asks for confirmation and affects all clients of this configuration. A disconnected Agent exits after five minutes without active scripts.
+
+Back up `scripts.json` and `scripts.json.sqlite` together after the Agent exits. The database holds workflow definitions, inline scripts, settings and per-script run logs in plain text. The first library change backs up an existing config to `.bak` and converts legacy argument strings to arrays. Reference sensitive environment values with `${env:NAME}`. Avoid secrets in code, arguments and logs.

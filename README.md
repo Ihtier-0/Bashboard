@@ -46,6 +46,16 @@ Open **Log tools** in Output or in a History entry. Filter INFO, WARN, ERROR or 
 
 **Combine output** starts with recent text grouped by script and appends updates in Agent delivery order. **Compare logs** freezes the displayed output and compares it with an earlier run in Monaco. Select two completed runs via History for a stable comparison.
 
+## Workflows and categories
+
+Open **Workflows → New workflow**, enter a name and add scripts. New steps wait for the preceding step. For example, put Build and Lint first, remove the dependency on Build from Lint, then select both under **After** for Test. The first two run together. Test starts when both succeed. Only earlier steps can be dependencies. To repeat a script, make the next occurrence depend on its previous one, directly or indirectly.
+
+- **Retries** allows up to five extra attempts one second apart. **Stop all steps on failure** cancels the other branches after the last failed attempt. With this disabled, independent branches finish and blocked steps are skipped.
+- **Require approval** pauses a step when its dependencies succeed. Approve once per step in any connected client within 30 minutes. Retries reuse that approval.
+- **Pass output** gives a step the redacted stdout of each direct dependency in `BASHBOARD_STEP_1`, `BASHBOARD_STEP_2`, etc. Numbers match the editor. The Agent strips one trailing line break. Limits are 4 KiB per result and 16 KiB combined. Oversized values or null bytes fail the receiving step before launch. Read values as data and keep secrets out of stdout.
+- The Agent reserves all scripts in the plan until the workflow ends. Close a window or CLI without stopping it. Use **Stop workflow** to cancel all its steps. A workflow supports up to 64 steps, six running at once. **This session** shows the last 20 completed workflows. Each attempt also goes into that script's history. Restarting the Agent preserves definitions and script history. Interrupted work does not resume automatically.
+- The **⋯** menu beside a category previews all its scripts, including hidden ones. **Run** starts idle scripts and **Stop** targets the listed active runs. Both skip scripts reserved by workflows.
+
 ## Command line
 
 Use Node.js 24. Keep `bashboard.cjs` and `agent.cjs` together in the extracted CLI folder or in desktop resources. From a built checkout, use `npm run cli -- list`. Commands share the same Agent and library as the graphical clients.
@@ -59,9 +69,14 @@ node bashboard.cjs restart "Build"
 node bashboard.cjs stop "Build"
 node bashboard.cjs stats "Build" --json
 node bashboard.cjs workflow "Build" "Test"
+node bashboard.cjs workflow --list
+node bashboard.cjs workflow --name "Release" --detach
+node bashboard.cjs workflow --status
+node bashboard.cjs workflow --approve RUN_ID 3
+node bashboard.cjs workflow --stop RUN_ID
 ```
 
-Identify scripts by ID or unique exact name. Use `--config FILE` for another library. Add `--wait` to run for the exit status, or `--run RUN_ID` to logs for saved output. A workflow validates every name first and runs steps sequentially until a failure or cancellation. The CLI coordinates the sequence. Closing it leaves the current script running and skips the remaining steps.
+Identify scripts by ID or unique exact name. Use `--config FILE` for another library. Add `--wait` to run for the exit status, or `--run RUN_ID` to logs for saved output. An inline sequence checks all names and stops on the first failure. Use `--name` for the dependencies of a saved workflow. With `--detach`, the command prints a run ID and exits. Use the run ID for approval and cancellation.
 
 ## Configuration and migration
 
@@ -73,10 +88,10 @@ Identify scripts by ID or unique exact name. Use `--config FILE` for another lib
 
 Set `BASHBOARD_CONFIG` or pass `-c PATH` or `--config PATH` to desktop to use a different library. In VS Code user settings, set `bashboard.configPath` to the same absolute path and reload the window. A remote extension host has its own files and processes. The first client to launch the Agent supplies its environment.
 
-**Back up `scripts.json` and `scripts.json.sqlite` together.** Stop your scripts, close the clients and wait for the Agent to exit before copying them. JSON holds IDs, order, categories and launch options. SQLite holds inline source, run history and preferences. Copy external files separately, including the old `scripts/` directory, preserving relative paths.
+**Back up `scripts.json` and `scripts.json.sqlite` together.** Stop your scripts, close the clients and wait for the Agent to exit before copying them. JSON holds IDs, order, categories and launch options. SQLite holds workflow definitions, inline source, run history and preferences. Copy external files separately, including the old `scripts/` directory, preserving relative paths.
 
 - Bashboard reads legacy categories and argument strings. The first library change backs up an existing configuration to `.bak` unless one already exists. Arguments are saved as arrays. Use the original copy to return to the Python client, available in Git at `bde3a06`.
-- On database initialization the Agent imports existing sibling `scripts.json.runs.json` and `settings.json` files once. Both remain on disk. Version 0.4 uses Agent protocol v4. Finish active scripts, close older clients, and allow up to five minutes for an idle older Agent to exit before opening the new clients.
+- On database initialization the Agent imports existing sibling `scripts.json.runs.json` and `settings.json` files once. Both remain on disk. Version 0.5 uses Agent protocol v5. Finish active scripts, close older clients, and allow up to five minutes for an idle older Agent to exit before opening the new clients.
 - Relative paths and working directories resolve from the configuration directory. The default working directory is the file's parent or the configuration directory for inline scripts. Running, copying a command or externally editing an inline script creates a temporary file. Save changes while the Agent is running. Normal shutdown removes the temporary file.
 - Copy command targets PowerShell on Windows and POSIX shells on Linux and macOS. It omits per-script environment values. Select `wsl` for Bash on Windows. The System32 `bash.exe` launcher uses WSL automatically. CMD rejects arguments containing double quotes or newlines.
 
