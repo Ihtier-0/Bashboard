@@ -7,6 +7,17 @@ import { deletionDialog, handle, type NativeActions } from '../../packages/agent
 import type { Change, Request, RunAlert } from '../../packages/core/model.ts';
 
 const native: NativeActions = {
+  async saveLog() {
+    const uri = await vscode.window.showSaveDialog({ filters: { Log: ['log', 'txt'] } });
+    if (uri && uri.scheme !== 'file' && uri.scheme !== 'vscode-remote')
+      throw new Error('Invalid local path');
+    return uri?.fsPath;
+  },
+  async reveal(path, line) {
+    const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(path));
+    const pos = new vscode.Position(Math.min(line, doc.lineCount) - 1, 0);
+    await vscode.window.showTextDocument(doc, { selection: new vscode.Range(pos, pos) });
+  },
   async confirm(message, ru) {
     const yes = ru ? 'Подтвердить' : 'Confirm';
     return (await vscode.window.showWarningMessage(message, { modal: true }, yes)) === yes;

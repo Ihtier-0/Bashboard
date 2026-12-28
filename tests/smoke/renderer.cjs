@@ -1,4 +1,4 @@
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, dialog } = require('electron');
 const { join, dirname } = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 require('node:fs').mkdirSync(join(dirname(process.env.BASHBOARD_CONFIG), 'profile'), {
@@ -10,6 +10,8 @@ app.on('browser-window-created', (_, win) => {
   win.webContents.setBackgroundThrottling(false);
   win.hide();
 });
+const exportPath = join(dirname(process.env.BASHBOARD_CONFIG), 'result.log');
+dialog.showSaveDialog = async () => ({ canceled: false, filePath: exportPath });
 require('../../dist/desktop/main.cjs');
 
 async function run() {
@@ -75,6 +77,21 @@ async function run() {
   await waitFor(
     "document.querySelector('.past-console .xterm-rows')?.textContent.includes('received:from-extension')",
   );
+  await click('.past-console .log-tools');
+  await waitFor(
+    "document.querySelector('.log-rows')?.textContent.includes('received:from-extension')",
+  );
+  await click('.log-save');
+  await waitFor("document.querySelector('.log-viewer')?.textContent.includes('Log saved')");
+  if (!require('node:fs').readFileSync(exportPath, 'utf8').includes('received:from-extension'))
+    throw Error('Missing log content');
+  await contents.executeJavaScript("choose('.log-compare','past-1')");
+  await waitFor("!!document.querySelector('.log-diff .monaco-diff-editor .view-line')");
+  await waitFor("document.querySelector('.log-diff')?.textContent.includes('fixture')");
+  await waitFor("!!document.querySelector('.log-diff .line-insert,.log-diff .char-insert')");
+  await delay(120);
+  await capture('log-diff');
+  await click('.log-viewer .bare');
   await contents.executeJavaScript(
     "window.dispatchEvent(new KeyboardEvent('keydown',{key:'f',ctrlKey:true}))",
   );
@@ -177,6 +194,11 @@ async function run() {
   await waitFor(
     "document.querySelector('h1')?.textContent==='Inline test'&&document.querySelector('.path').textContent.includes('SQLite')",
   );
+  await click('.log-tools');
+  await click('.combine summary');
+  await click('.combine input:not(:disabled)');
+  await waitFor("document.querySelector('.log-rows')?.textContent.includes('[Smoke]')");
+  await click('.log-viewer .bare');
   await click('.script.selected .favorite');
   await waitFor("!!document.querySelector('.favorite.pinned')");
   await contents.executeJavaScript(`const rows=document.querySelectorAll('.script'),transfer=new DataTransfer(),box=rows[0].getBoundingClientRect();

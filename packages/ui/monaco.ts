@@ -62,3 +62,27 @@ window.createBashboardEditor = (element, value, onChange) => {
     },
   };
 };
+
+window.createLogDiff = (mount, before, after, appearance) => {
+  applyTheme(appearance);
+  const original = editor.createModel(before, 'plaintext'),
+    modified = editor.createModel(after, 'plaintext');
+  const diff = editor.createDiffEditor(mount, {
+    automaticLayout: true,
+    readOnly: true,
+    originalEditable: false,
+    ignoreTrimWhitespace: false,
+    renderSideBySide: mount.clientWidth >= 650,
+    wordWrap: 'on',
+    maxComputationTime: 2000,
+    minimap: { enabled: false },
+    scrollBeyondLastLine: false,
+    renderOverviewRuler: false,
+  });
+  diff.setModel({ original, modified });
+  return () => {
+    diff.dispose();
+    original.dispose();
+    modified.dispose();
+  };
+};

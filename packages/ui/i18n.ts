@@ -1,6 +1,19 @@
 import type { Request } from '../core/model.ts';
 export type Execute = (request: Request) => Promise<unknown>;
 export const ru = {
+  'Log tools': 'Работа с логами',
+  'Log level': 'Уровень лога',
+  'Combine output': 'Объединить вывод',
+  'Log saved': 'Лог сохранён',
+  'Could not save log. Choose a .log or .txt file.':
+    'Не удалось сохранить лог. Выберите файл .log или .txt.',
+  'Could not open this local file.': 'Не удалось открыть локальный файл.',
+  'Format JSON': 'Форматировать JSON',
+  Export: 'Экспорт',
+  'Compare logs': 'Сравнить логи',
+  Older: 'Раньше',
+  Newer: 'Позже',
+  'Run not found': 'Запуск не найден',
   Notifications: 'Уведомления',
   Failures: 'Ошибки',
   'Completed runs': 'Успешные запуски',

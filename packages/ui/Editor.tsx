@@ -6,6 +6,12 @@ interface Instance {
 }
 declare global {
   interface Window {
+    createLogDiff: (
+      mount: HTMLElement,
+      before: string,
+      after: string,
+      appearance: Appearance,
+    ) => () => void;
     createBashboardEditor: (
       element: HTMLElement,
       value: string,
@@ -85,4 +91,41 @@ export function Editor(props: Props) {
       />
     );
   return <div className="code-editor" ref={mount} />;
+}
+
+export function LogDiff({
+  before,
+  after,
+  appearance,
+}: {
+  before: string;
+  after: string;
+  appearance: Appearance;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true,
+      dispose: (() => void) | undefined;
+    void load()
+      .then(() => {
+        if (active) dispose = window.createLogDiff(ref.current!, before, after, appearance);
+      })
+      .catch(() => {
+        if (active) setFailed(true);
+      });
+    return () => {
+      active = false;
+      dispose?.();
+    };
+  }, [before, after, appearance]);
+  return failed ? (
+    <div className="log-rows">
+      <pre>{before}</pre>
+      <hr />
+      <pre>{after}</pre>
+    </div>
+  ) : (
+    <div className="log-diff" ref={ref} />
+  );
 }

@@ -236,6 +236,8 @@ export class AgentClient extends EventEmitter {
   }
   async request(request: Request): Promise<unknown> {
     if (
+      request.action === 'exportLog' ||
+      request.action === 'openLogPath' ||
       request.action === 'pickFile' ||
       request.action === 'pickDirectory' ||
       request.action === 'discover' ||

@@ -1,0 +1,85 @@
+.dialog.popover.log-viewer {
+  width: min(980px, calc(100vw - 20px));
+  height: min(740px, 92vh);
+  gap: 10px;
+}
+.log-viewer h2 {
+  overflow-wrap: anywhere;
+}
+.log-viewer .log-options,
+.combine > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.log-viewer label {
+  flex-direction: row;
+  align-items: center;
+}
+.log-options select {
+  max-width: 100%;
+}
+.log-compare {
+  margin-left: auto;
+}
+.combine > div {
+  max-height: 88px;
+  overflow: auto;
+  padding: 6px 0;
+}
+.log-rows,
+.log-diff {
+  min-height: 180px;
+  flex: 1;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.log-rows {
+  padding: 10px;
+  overflow: auto;
+  font:
+    13px/1.6 ui-monospace,
+    Consolas,
+    monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.log-rows > div {
+  min-height: 1.6em;
+}
+.log-rows [data-level='ERROR'] {
+  color: var(--danger);
+}
+.log-rows [data-level='WARN'] {
+  color: #eab64d;
+}
+body[data-theme='light'] .log-rows [data-level='WARN'] {
+  color: #885800;
+}
+.log-rows [data-level='INFO'] {
+  color: var(--accent);
+}
+.log-rows .log-path {
+  border: 0;
+  background: transparent;
+  color: var(--blue);
+  text-decoration: underline;
+  padding: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.log-label {
+  color: var(--muted);
+}
+.log-search .log-tools {
+  margin-right: auto;
+  white-space: nowrap;
+}
+.log-diff textarea {
+  padding: 0 !important;
+  border: 0 !important;
+  outline: 0 !important;
+}

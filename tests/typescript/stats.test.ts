@@ -1,3 +1,5 @@
+import { parseLine, mergeOutput, plain, location } from '../../packages/ui/logs.ts';
+import { LogBuffer } from '../../packages/core/log-buffer.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -97,4 +99,30 @@ test('old SQLite rows remain readable, pruning only affects the completing scrip
     db.close();
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('log tools rotate complete segments and preserve split Unicode characters', () => {
+  const log = new LogBuffer();
+  log.append('a'.repeat(499999) + '🚀');
+  log.append('b'.repeat(500000));
+  assert.equal(log.text().slice(499999, 500001), '🚀');
+  log.append('c'.repeat(500000));
+  assert.equal(log.text().includes('a'), false);
+  assert.ok(log.text().startsWith('🚀'));
+  assert.ok(log.text().endsWith('cc'));
+  assert.ok(log.text().length <= 1500000);
+});
+test('log tools handle levels, JSON, safe file locations, resets and combined limits', () => {
+  assert.equal(parseLine(plain('\x1b[33m[WARNING]\x1b[0m test'), false).level, 'WARN');
+  assert.equal(parseLine('{"level":50,"msg":"test"}', true).level, 'ERROR');
+  assert.equal(parseLine('{"message":"no error"}', true).level, undefined);
+  assert.equal(parseLine('{"level":"INFO"}', true).json, true);
+  assert.equal(location('at C:\\temp\\test.ts:14:2')?.line, 14);
+  assert.equal(location('at ./src/main.py:3')?.path, './src/main.py');
+  assert.equal(location('https://example.org/a.js'), undefined);
+  const a = { id: 'a', text: '123' },
+    b = { id: 'b', text: '456' };
+  const entries = mergeOutput([a], b, false, 5);
+  assert.deepEqual(entries, [{ ...a, text: '23' }, b]);
+  assert.deepEqual(mergeOutput(entries, { id: 'b', text: '' }, true, 5), [{ ...a, text: '23' }]);
 });

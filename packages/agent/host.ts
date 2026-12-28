@@ -1,3 +1,5 @@
+import { dirname, resolve } from 'node:path';
+import { stat, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { discover } from '../core/discover.ts';
@@ -5,6 +7,8 @@ import type { Request, Reply, Snapshot, DeletePrompt } from '../core/model.ts';
 import type { AgentClient } from './client.ts';
 
 export interface NativeActions {
+  saveLog?: () => Promise<string | undefined>;
+  reveal?: (path: string, line: number) => PromiseLike<unknown> | void;
   confirmDelete?: (script: Omit<DeletePrompt, 'token'>) => Promise<boolean>;
   confirm(message: string, ru?: boolean): Promise<boolean>;
   pickFile(directory?: boolean): Promise<string | undefined>;
@@ -18,6 +22,41 @@ export async function handle(
   request: Request,
 ): Promise<Reply> {
   try {
+    if (request.action === 'exportLog') {
+      if (!native.saveLog || typeof request.text !== 'string') throw new Error('Cannot export log');
+      const path = await native.saveLog();
+      if (!path) return { ok: true, value: false };
+      if (!/\.(log|txt)$/i.test(path)) throw new Error('Choose a .log or .txt file');
+      await writeFile(path, request.text, { encoding: 'utf8', mode: 0o600 });
+      return { ok: true, value: true };
+    }
+    if (request.action === 'openLogPath') {
+      const { path, line = 1 } = request;
+      if (
+        !native.reveal ||
+        typeof path !== 'string' ||
+        !path ||
+        path.length > 4096 ||
+        /[\x00-\x1f]|^[\\/]{2}|^[a-z][a-z0-9+.-]+:/i.test(path) ||
+        !Number.isSafeInteger(line) ||
+        line < 1
+      )
+        throw new Error('Invalid local path');
+      const state = (await client.request({ action: 'snapshot' })) as Snapshot;
+      const script = state.scripts.find((s) => s.id === request.id);
+      if (!script) throw new Error('Script not found');
+      const base = dirname(state.configPath);
+      const cwd = script.cwd
+        ? resolve(base, script.cwd)
+        : script.path
+          ? dirname(resolve(base, script.path))
+          : base;
+      const target = resolve(cwd, path);
+      if (/^[\\/]{2}/.test(target) || !(await stat(target)).isFile())
+        throw new Error('Invalid local path');
+      await native.reveal(target, line);
+      return { ok: true, value: true };
+    }
     if (request.action === 'discover') {
       const folder = await native.pickFile(true);
       return { ok: true, value: folder ? await discover(folder) : undefined };

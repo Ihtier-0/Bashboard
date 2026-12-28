@@ -112,10 +112,21 @@ export type Request =
   | { action: 'readSource'; id: string }
   | { action: 'writeSource'; id: string; value: string; previous?: string }
   | { action: 'runLog'; id: string; runId: string }
+  | { action: 'exportLog'; text: string }
+  | { action: 'openLogPath'; id: string; path: string; line?: number }
   | { action: 'pickFile' };
 export type AgentRequest = Exclude<
   Request,
-  { action: 'pickFile' | 'snapshot' | 'discard' | 'pickDirectory' | 'discover' }
+  {
+    action:
+      | 'exportLog'
+      | 'openLogPath'
+      | 'pickFile'
+      | 'snapshot'
+      | 'discard'
+      | 'pickDirectory'
+      | 'discover';
+  }
 >;
 export type Change =
   | { kind: 'snapshot'; snapshot: Snapshot }

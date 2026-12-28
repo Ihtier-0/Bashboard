@@ -12,7 +12,7 @@
   background: transparent;
   border-color: transparent;
 }
-.dialog.processes {
+.dialog.popover.processes {
   width: min(590px, calc(100vw - 20px));
   gap: 12px;
 }

@@ -1,3 +1,4 @@
+import { MAX_ARCHIVE } from './log-buffer.ts';
 import { DatabaseSync } from 'node:sqlite';
 import { closeSync, lstatSync, existsSync, mkdirSync, openSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -6,7 +7,6 @@ import {
   historyLimit,
   notificationKeys,
   validRetention,
-  MAX_LOG,
   type Preferences,
   type Run,
   type RunSummary,
@@ -138,7 +138,7 @@ export class Storage {
         r.exitCode,
         r.status,
         r.outputBytes,
-        r.log.slice(-MAX_LOG),
+        r.log.slice(-MAX_ARCHIVE),
         r.cpuMs ?? null,
         r.peakRssBytes ?? null,
         r.waitMs ?? null,

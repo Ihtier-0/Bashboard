@@ -1,3 +1,4 @@
+import { LogTools } from './LogTools.tsx';
 import { Runs, duration } from './Runs.tsx';
 import { Logo, DeleteDialog, Glyph } from './Dialogs.tsx';
 import { DiscoveryDialog } from './Discovery.tsx';
@@ -73,13 +74,22 @@ const empty = (): Script => ({
   category: '',
   env: {},
 });
+function subscribe(listener: (change: Change) => void) {
+  if (window.bashboard) return window.bashboard.subscribe(listener);
+  subscribers.add(listener);
+  return () => {
+    subscribers.delete(listener);
+  };
+}
 function Console({
+  tools,
   log,
   t,
   echo,
   appearance,
 }: {
   log: string;
+  tools: React.ReactNode;
   t: T;
   echo?: { value: string };
   appearance: Appearance;
@@ -185,6 +195,7 @@ function Console({
   return (
     <div className="console-wrap">
       <div className="log-search">
+        {!finding && tools}
         {finding ? (
           <>
             <input
@@ -284,13 +295,11 @@ function App() {
   }, [notice]);
   useEffect(() => {
     const onChange = (change: Change) => setSnap((value) => applyChange(value, change));
-    const unsub = window.bashboard?.subscribe(onChange);
-    subscribers.add(onChange);
+    const unsub = subscribe(onChange);
     void execute({ action: 'snapshot' });
     const timer = setInterval(() => setClock(Date.now()), 1000);
     return () => {
-      unsub?.();
-      subscribers.delete(onChange);
+      unsub();
       clearInterval(timer);
     };
   }, []);
@@ -515,6 +524,12 @@ function App() {
                 </div>
                 <Console
                   key={current.id}
+                  tools={
+                    <LogTools
+                      {...{ scripts, current, execute, t, appearance, subscribe }}
+                      log={current.log}
+                    />
+                  }
                   t={t}
                   appearance={appearance}
                   log={current.log}
@@ -570,6 +585,15 @@ function App() {
                   selectedRun && (
                     <Console
                       key={selectedRun.id}
+                      tools={
+                        pastLog !== null && (
+                          <LogTools
+                            {...{ scripts, current, execute, t, appearance, subscribe }}
+                            runId={selectedRun.id}
+                            log={pastLog}
+                          />
+                        )
+                      }
                       t={t}
                       appearance={appearance}
                       log={pastLog ?? t('Loading…')}

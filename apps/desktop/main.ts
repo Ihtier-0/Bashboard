@@ -14,6 +14,16 @@ if (process.platform === 'win32')
 const deletion = deletionDialog((prompt) => win?.webContents.send('bashboard:delete', prompt));
 const native: NativeActions = {
   confirmDelete: deletion.confirmDelete,
+  async saveLog() {
+    const result = await dialog.showSaveDialog({
+      defaultPath: 'bashboard.log',
+      filters: [{ name: 'Log', extensions: ['log', 'txt'] }],
+    });
+    return result.canceled ? undefined : result.filePath;
+  },
+  reveal(path) {
+    shell.showItemInFolder(path);
+  },
   async confirm(message, ru) {
     const { response } = await dialog.showMessageBox({
       type: 'warning',

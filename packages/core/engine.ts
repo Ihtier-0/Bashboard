@@ -1,3 +1,4 @@
+import { LogBuffer } from './log-buffer.ts';
 import { inspectProcesses } from './processes.ts';
 import { ResourceMonitor, type Resources } from './resources.ts';
 import { invocation, copyCommand } from './command.ts';
@@ -30,7 +31,7 @@ declare const __DEMO_SCRIPTS__: { name: string; category: string; source: string
 type Active = {
   child: ChildProcessWithoutNullStreams;
   startedAt: number;
-  log: string;
+  log: LogBuffer;
   bytes: number;
   status: Status;
   cancelled: boolean;
@@ -81,7 +82,7 @@ export class Engine extends EventEmitter {
     this.working = new WorkingFiles(this.storage, (error) => this.emit('warning', error));
     for (const s of this.scripts) {
       const h = (this.histories[s.id] = this.storage.history(s.id));
-      if (h.length) this.logs.set(s.id, this.storage.log(s.id, h[0].id));
+      if (h.length) this.logs.set(s.id, this.storage.log(s.id, h[0].id).slice(-MAX_LOG));
     }
   }
   close() {
@@ -207,7 +208,7 @@ export class Engine extends EventEmitter {
   }
   private append(id: string, a: Active, chunk: string) {
     if (!chunk) return;
-    a.log = (a.log + chunk).slice(-MAX_LOG);
+    a.log.append(chunk);
     this.logs.set(id, ((this.logs.get(id) || '') + chunk).slice(-MAX_LOG));
     this.emit('output', id, chunk, false, a.bytes);
   }
@@ -239,7 +240,7 @@ export class Engine extends EventEmitter {
       child,
       runId: randomUUID(),
       startedAt: Date.now(),
-      log: '',
+      log: new LogBuffer(),
       bytes: 0,
       status: 'running',
       waitMs: 0,
@@ -292,7 +293,7 @@ export class Engine extends EventEmitter {
         exitCode: code,
         status: a.cancelled ? 'cancelled' : code === 0 && !a.error ? 'success' : 'failed',
         outputBytes: a.bytes,
-        log: a.log,
+        log: a.log.text(),
       };
       this.active.delete(id);
       const { log, ...summary } = run;
@@ -487,6 +488,8 @@ export class Engine extends EventEmitter {
         readText(file);
         return file;
       }
+      case 'exportLog':
+      case 'openLogPath':
       case 'pickFile':
       case 'pickDirectory':
       case 'discard':
