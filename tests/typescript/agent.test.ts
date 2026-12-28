@@ -125,7 +125,11 @@ test('simultaneous startup, shared PID, stdin, live deltas and history on demand
   assert.ok(events.some((e) => e.kind === 'output' && e.text.includes('ready')));
   await assert.rejects(b.request({ action: 'writeSource', id: 'a', value: 'bad' }), /Stop/);
   await assert.rejects(b.request({ action: 'delete', id: 'a' }), /Stop/);
-  await b.request({ action: 'input', id: 'a', value: 'hello' });
+  await assert.rejects(
+    b.request({ action: 'input', id: 'a', runId: 'previous-run', value: 'stale' }),
+    /run changed/,
+  );
+  await b.request({ action: 'input', id: 'a', runId: (await first(b)).runId, value: 'hello' });
   await until(
     async () => (await first(a)).status === 'success' && (await first(b)).status === 'success',
   );

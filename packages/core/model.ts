@@ -126,7 +126,7 @@ export type Request =
   | { action: 'delete' | 'clear' | 'open'; id: string }
   | { action: 'run' | 'copy'; id: string; values?: Values; previous?: Script }
   | { action: 'preview'; id: string; previous: Script }
-  | { action: 'input'; id: string; value: string }
+  | { action: 'input'; id: string; value: string; runId?: string }
   | { action: 'readSource'; id: string }
   | { action: 'writeSource'; id: string; value: string; previous?: string }
   | { action: 'runLog'; id: string; runId: string }

@@ -227,7 +227,7 @@ export function validRequest(r: AgentRequest): boolean {
     case 'runLog':
       return id(r.runId);
     case 'input':
-      return typeof r.value === 'string';
+      return typeof r.value === 'string' && (r.runId === undefined || id(r.runId));
     case 'writeSource':
       return (
         typeof r.value === 'string' && (r.previous === undefined || typeof r.previous === 'string')

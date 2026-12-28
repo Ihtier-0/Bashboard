@@ -2,6 +2,20 @@
 body[data-view='sidebar'] {
   font: var(--vscode-font-size, 13px)/1.4 var(--vscode-font-family, system-ui);
 }
+body.vscode :is(.tree, .xterm-viewport)::-webkit-scrollbar {
+  width: 7px;
+  background: transparent;
+}
+body.vscode :is(.tree, .xterm-viewport)::-webkit-scrollbar-thumb {
+  background: var(
+    --vscode-scrollbarSlider-background,
+    color-mix(in srgb, var(--muted) 40%, transparent)
+  );
+  border-radius: 6px;
+}
+body.vscode :is(.tree, .xterm-viewport)::-webkit-scrollbar-thumb:hover {
+  background: var(--vscode-scrollbarSlider-hoverBackground, var(--muted));
+}
 [data-view='sidebar'] .app {
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 }
@@ -12,7 +26,6 @@ body[data-view='sidebar'] {
 [data-view='sidebar'] .app aside .tree {
   flex: 1 1 0;
   padding: 2px 4px;
-  scrollbar-width: thin;
 }
 [data-view='sidebar'] .brand {
   padding: 6px 8px;
@@ -98,11 +111,12 @@ body[data-view='sidebar'] {
 [data-view='sidebar'] .script .icon {
   background: none;
   font-size: 11px;
+  order: 1;
 }
-[data-view='sidebar'] .script:not(:hover, :focus-within) .favorite:not(.pinned) {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
+[data-view='sidebar'] .script:not(:hover, :focus-within) :is(.favorite:not(.pinned), .more),
+[data-view='sidebar'] .group-row:not(:hover, :focus-within) .category-actions {
+  width: 0;
+  overflow: hidden;
 }
 [data-view='sidebar']
   :is(

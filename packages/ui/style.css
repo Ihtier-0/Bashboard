@@ -295,12 +295,10 @@ nav button.active {
   border: 1px solid var(--border);
   border-radius: 7px;
 }
-.stdin,
 .field-row {
   display: flex;
   gap: 8px;
 }
-.stdin input,
 .field-row input {
   flex: 1;
 }
@@ -683,8 +681,7 @@ select {
   border: 1px solid transparent;
   font-size: 12px;
 }
-.modes button[aria-pressed='true'],
-.echo[aria-pressed='true'] {
+.modes button[aria-pressed='true'] {
   color: var(--accent);
   background: var(--surface);
   border-color: var(--border);
@@ -1316,7 +1313,8 @@ body[data-follow='vscode'] .script.selected {
 body[data-follow='vscode'] .script.selected :is(small, .more, .favorite:not(.pinned)) {
   color: inherit;
 }
-body[data-follow='vscode'] :is(input, select, textarea):not(.monaco-editor *) {
+body[data-follow='vscode']
+  :is(input, select, textarea):not(.monaco-editor *, .terminal-line, .xterm-helper-textarea) {
   background: var(--vscode-input-background, var(--bg));
   color: var(--vscode-input-foreground, var(--text));
   border-color: var(--vscode-input-border, var(--border));
@@ -1334,6 +1332,48 @@ body[data-follow='vscode'] .primary:hover {
 }
 body[data-follow='vscode'] .console {
   background: var(--vscode-terminal-background, var(--bg));
+}
+.terminal-surface,
+.terminal-host {
+  height: 100%;
+}
+.terminal-surface {
+  position: relative;
+  overflow: hidden;
+}
+.console .terminal-line {
+  position: absolute;
+  z-index: 4;
+  background: transparent;
+  color: var(--text);
+  caret-color: var(--accent);
+  font:
+    13px/1 Consolas,
+    monospace;
+  border: 0;
+  outline: none;
+  padding: 0;
+  border-radius: 0;
+}
+.terminal-line::placeholder {
+  color: var(--muted);
+  opacity: 0.75;
+}
+body[data-follow='vscode'] .terminal-line {
+  color: var(--vscode-terminal-foreground, var(--text));
+}
+.console:has(.terminal-line:focus) {
+  border-color: var(--accent);
+}
+.log-search {
+  flex-wrap: wrap;
+}
+.log-search .echo {
+  cursor: pointer;
+  margin-right: auto;
+}
+.echo input {
+  accent-color: var(--accent);
 }
 body[data-follow='vscode'] .status.waiting {
   color: var(--vscode-editorWarning-foreground, var(--text));

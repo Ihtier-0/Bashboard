@@ -8,6 +8,7 @@ import type { Discovery } from '../core/model.ts';
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Terminal } from '@xterm/xterm';
+import { attachLine } from './terminal-input.ts';
 import { FitAddon } from '@xterm/addon-fit';
 import { SearchAddon } from '@xterm/addon-search';
 import '@xterm/xterm/css/xterm.css';
@@ -91,17 +92,19 @@ function Console({
   tools,
   log,
   t,
-  echo,
+  live,
   appearance,
 }: {
   log: string;
   tools: React.ReactNode;
   t: T;
-  echo?: { value: string };
+  live?: { runId: string; send: (value: string) => Promise<unknown> };
   appearance: Appearance;
 }) {
   const [finding, setFinding] = useState(false),
-    input = useRef<HTMLInputElement>(null);
+    input = useRef<HTMLInputElement>(null),
+    line = useRef<HTMLInputElement>(null),
+    [echo, setEcho] = useState(false);
   const mount = useRef<HTMLDivElement>(null),
     term = useRef<Terminal | null>(null),
     last = useRef(''),
@@ -112,6 +115,8 @@ function Console({
     const t = new Terminal({
       convertEol: true,
       disableStdin: true,
+      cursorInactiveStyle: 'none',
+      fontFamily: 'Consolas, monospace',
       fontSize: 13,
       scrollback: 12000,
       theme: appearance.terminal,
@@ -171,8 +176,47 @@ function Console({
     if (term.current) term.current.options.theme = appearance.terminal;
   }, [appearance]);
   useEffect(() => {
-    if (echo) term.current?.writeln('> ' + echo.value.replace(/[\x00-\x1f]/g, ''));
-  }, [echo]);
+    const field = line.current;
+    const terminal = term.current;
+    if (!field || !terminal) return;
+    const dispose = attachLine(terminal, field);
+    const active = document.activeElement;
+    if (
+      !document.querySelector('dialog[open]') &&
+      (!active || active === document.body || active.matches('button, .xterm-helper-textarea'))
+    )
+      field.focus({ preventScroll: true });
+    return dispose;
+  }, [live?.runId]);
+  async function typeLine(event: React.KeyboardEvent<HTMLInputElement>) {
+    if (!live || event.nativeEvent.isComposing) return;
+    const field = event.currentTarget;
+    if (event.ctrlKey && event.key.toLowerCase() === 'u') {
+      event.preventDefault();
+      field.value = '';
+      return;
+    }
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    if (field.readOnly || event.repeat) return;
+    const value = field.value;
+    const terminal = term.current!;
+    terminal.scrollToBottom();
+    field.readOnly = true;
+    try {
+      // Only a deliberate Enter sends a line. Terminal escape replies never reach stdin.
+      if ((await live.send(value)) && field === line.current) {
+        field.value = '';
+        if (echo) terminal.writeln(value.replace(/[\x00-\x1f\x7f-\x9f]/g, ''));
+      }
+    } finally {
+      field.readOnly = false;
+    }
+  }
+  function closeSearch() {
+    setFinding(false);
+    line.current?.focus({ preventScroll: true });
+  }
   function find(back = false, incremental = false) {
     if (!query || !finding) {
       search.current?.clearDecorations();
@@ -201,6 +245,19 @@ function Console({
   return (
     <div className="console-wrap">
       <div className="log-search">
+        {!finding && live && (
+          <label className="echo" title={t('Show input locally')}>
+            <input
+              type="checkbox"
+              checked={echo}
+              onChange={(e) => {
+                setEcho(e.target.checked);
+                line.current?.focus({ preventScroll: true });
+              }}
+            />
+            {t('Local echo')}
+          </label>
+        )}
         {!finding && tools}
         {finding ? (
           <>
@@ -211,7 +268,7 @@ function Console({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Escape') setFinding(false);
+                if (e.key === 'Escape') closeSearch();
                 if (e.key === 'Enter') find(e.shiftKey);
               }}
             />
@@ -225,7 +282,7 @@ function Console({
             <button title={t('Next match')} onClick={() => find()}>
               ↓
             </button>
-            <button title={t('Close')} onClick={() => setFinding(false)}>
+            <button title={t('Close')} onClick={closeSearch}>
               ×
             </button>
           </>
@@ -241,7 +298,33 @@ function Console({
           </button>
         )}
       </div>
-      <div className="console" ref={mount} />
+      <div
+        className="console"
+        onClick={(event) => {
+          if (live && event.target !== line.current && !term.current?.hasSelection()) {
+            term.current?.scrollToBottom();
+            line.current?.focus({ preventScroll: true });
+          }
+        }}
+      >
+        <div className="terminal-surface">
+          <div className="terminal-host" ref={mount} />
+          {live && (
+            <input
+              key={live.runId}
+              className="terminal-line"
+              ref={line}
+              aria-label={t('Process input')}
+              placeholder={t('Type here · Enter to send')}
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              onKeyDown={typeLine}
+            />
+          )}
+        </div>
+      </div>
     </div>
   );
 }
@@ -250,15 +333,12 @@ function App() {
   const [snap, setSnap] = useState<Snapshot | null>(null),
     [selected, setSelected] = useState(''),
     [tab, setTab] = useState('Output'),
-    [input, setInput] = useState(''),
     [error, setError] = useState(''),
     [notice, setNotice] = useState(''),
     [draft, setDraft] = useState<Script | null>(null),
     [source, setSource] = useState<string | null>(null),
     [past, setPast] = useState(''),
     [clock, setClock] = useState(Date.now()),
-    [showInput, setShowInput] = useState(false),
-    [echo, setEcho] = useState<{ value: string } | undefined>(),
     [width, setWidth] = useState(300);
   const [launch, setLaunch] = useState<{ script: Script; action: 'run' | 'copy' }>();
   const [update, setUpdate] = useState<AgentUpdate>();
@@ -345,10 +425,6 @@ function App() {
   }
   const scripts = snap?.scripts || [],
     current = scripts.find((s) => s.id === selected) || scripts[0];
-  useEffect(() => {
-    setInput('');
-    setEcho(undefined);
-  }, [current?.id]);
   const selectedRun = current?.history.find((r) => r.id === past);
 
   const original = useRef<string | undefined>(undefined);
@@ -394,8 +470,6 @@ function App() {
     setPast('');
     setSource(null);
     setTab('Output');
-    setInput('');
-    setEcho(undefined);
     return true;
   }
   async function edit(s?: ScriptView) {
@@ -409,10 +483,12 @@ function App() {
   async function command(
     action: 'run' | 'stop' | 'clear' | 'copy' | 'open' | 'delete',
     id = current?.id,
+    checkedDraft = false,
   ) {
     if (!id) return;
     if (
       (action === 'delete' || action === 'open' || action === 'run') &&
+      !checkedDraft &&
       id === current?.id &&
       dirty
     ) {
@@ -425,10 +501,13 @@ function App() {
       setLaunch({ script: definition(selectedScript), action });
       return;
     }
+    if (action === 'run') {
+      setTab('Output');
+      setPast('');
+    }
     const result = await execute({ action, id });
     if (action === 'delete') setDeletion(null);
     if (action === 'copy' && result) setNotice(t('Copied'));
-    if (action === 'clear') setEcho(undefined);
   }
   async function navigate(target: Destination) {
     if (sidebar) {
@@ -449,7 +528,7 @@ function App() {
         )
           return;
       }
-      return command(target.view, script.id);
+      return command(target.view, script.id, target.view === 'run');
     }
     switch (target.view) {
       case 'add':
@@ -696,39 +775,21 @@ function App() {
                     t={t}
                     appearance={appearance}
                     log={current.log}
-                    echo={echo}
+                    live={
+                      isRunning(current) && current.runId
+                        ? {
+                            runId: current.runId,
+                            send: (value) =>
+                              execute({
+                                action: 'input',
+                                id: current.id,
+                                runId: current.runId,
+                                value,
+                              }),
+                          }
+                        : undefined
+                    }
                   />
-                  <form
-                    className="stdin"
-                    onSubmit={async (e) => {
-                      e.preventDefault();
-                      const value = input;
-                      if (await execute({ action: 'input', id: current.id, value })) {
-                        if (showInput) setEcho({ value });
-                        setInput('');
-                      }
-                    }}
-                  >
-                    <input
-                      aria-label={t('Process input')}
-                      disabled={!isRunning(current)}
-                      value={input}
-                      onChange={(e) => setInput(e.target.value)}
-                      placeholder={t('Send input to running process…')}
-                    />
-                    <button
-                      type="button"
-                      className="echo"
-                      aria-pressed={showInput}
-                      title={t('Show input locally')}
-                      onClick={() => setShowInput((v) => !v)}
-                    >
-                      {showInput ? '◉' : '○'}
-                    </button>
-                    <button disabled={!isRunning(current)} type="submit">
-                      {t('Send')}
-                    </button>
-                  </form>
                 </>
               )}
               {(tab === 'Statistics' || tab === 'History') && (
@@ -846,8 +907,6 @@ function App() {
               setPast('');
               setSource(null);
               setTab('Output');
-              setInput('');
-              setEcho(undefined);
             }
           }}
         />

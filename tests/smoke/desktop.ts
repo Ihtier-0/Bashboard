@@ -45,7 +45,12 @@ writeFileSync(
   join(dir, 'sample.cjs'),
   `
   console.log('waiting for input');
-  process.stdin.once('data',d=>{console.log('received:'+d.toString().trim());process.exit(0)});
+  process.stdin.on('data',d=>{
+    const text=d.toString().trim();
+    if(text==='Привет'){process.stdout.write('Second reply? ');return;}
+    console.log('received:'+text);
+    process.exit(0);
+  });
   setTimeout(()=>process.exit(2),15000);`,
 );
 

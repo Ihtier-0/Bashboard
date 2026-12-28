@@ -117,6 +117,7 @@ async function run() {
     'ok',
   );
   await waitFor("!!document.querySelector('.status.success')");
+  await waitFor("!document.querySelector('.terminal-line,.stdin')");
   await click('.workflow-toggle');
   await waitFor("!!document.querySelector('.wf-run.success')");
   await click('.wf-delete');
@@ -292,6 +293,41 @@ async function run() {
     "document.querySelectorAll('.script').length===1 && !document.querySelector('.deletion')",
   );
   console.log('Stats, filters, comparison, log, settings, Monaco, drag-and-drop and delete OK');
+  async function checkConsole() {
+    await click('.controls .primary');
+    await waitFor(
+      "document.querySelector('.console .xterm-rows')?.textContent.includes('waiting for input') && !!document.querySelector('.terminal-line')",
+    );
+    await click('.console');
+    await waitFor("document.activeElement?.matches('.terminal-line')");
+    const enter = () => {
+      contents.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });
+      contents.sendInputEvent({ type: 'keyUp', keyCode: 'Enter' });
+    };
+    await contents.insertText('Привет');
+    await waitFor("document.querySelector('.terminal-line').value==='Привет'");
+    enter();
+    await waitFor(
+      "document.querySelector('.xterm-rows')?.textContent.includes('Second reply?') && document.querySelector('.terminal-line').offsetLeft>50",
+    );
+    await waitFor("!document.querySelector('.xterm-rows').textContent.includes('Привет')");
+    await click('.echo input');
+    await contents.insertText('test reply');
+    enter();
+    await waitFor(
+      "document.querySelector('.xterm-rows')?.textContent.includes('received:test reply') && !document.querySelector('.terminal-line')",
+    );
+    await waitFor(
+      "document.querySelector('.xterm-rows').textContent.includes('Second reply? test reply')",
+    );
+    const { value } = await contents.executeJavaScript(
+      "window.bashboard.request({action:'snapshot'})",
+    );
+    if (value.scripts.find((s) => s.id === 'smoke').log.includes('Second reply? test reply'))
+      throw Error('Local echo leaked into the log');
+    console.log('Inline console input, Unicode, prompt positioning and local-only echo OK');
+  }
+  await checkConsole();
 
   const params = [
     {
@@ -462,6 +498,8 @@ async function run() {
   );
   await click('.theme-option.vscode');
   await waitFor("document.body.dataset.follow==='vscode'");
+  await click('.settings .primary');
+  await checkConsole();
   console.log(
     'VS Code custom palette, live terminal and editor changes and fixed theme overrides OK',
   );
@@ -501,7 +539,7 @@ async function checkWebviews(snapshot) {
     await evaluate("document.querySelector('.tree').scrollTop=100000");
     await check(`(() => {
       const tree=document.querySelector('.tree'), footer=document.querySelector('footer');
-      return tree.scrollTop>0 && tree.scrollWidth<=tree.clientWidth &&
+      return tree.scrollTop>0 && tree.scrollWidth<=tree.clientWidth && document.documentElement.scrollHeight<=innerHeight+1 &&
         document.querySelectorAll('.script')[49].getBoundingClientRect().bottom<=tree.getBoundingClientRect().bottom &&
         footer.getBoundingClientRect().bottom<=innerHeight+1;
     })()`);

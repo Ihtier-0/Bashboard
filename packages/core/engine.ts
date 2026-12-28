@@ -642,6 +642,8 @@ export class Engine extends EventEmitter {
         break;
       case 'input': {
         const a = this.active.get(id);
+        if (req.runId !== undefined && req.runId !== a?.runId)
+          throw new Error('The run changed. Try again.');
         if (!a || !a.child.stdin.writable) throw new Error('Not running');
         if (a.child.stdin.writableNeedDrain) throw new Error('Input buffer is full');
         a.child.stdin.write(req.value.endsWith('\n') ? req.value : req.value + '\n');
