@@ -334,6 +334,7 @@ export class Engine extends EventEmitter {
         }
       }, 500);
     this.update();
+    return a.runId;
   }
   private processes() {
     if (this.inspection) return this.inspection;
@@ -499,8 +500,7 @@ export class Engine extends EventEmitter {
     this.script(id);
     switch (req.action) {
       case 'run':
-        this.run(id);
-        break;
+        return this.run(id);
       case 'restart':
       case 'stop':
         if (req.startedAt !== undefined && this.active.get(id)?.startedAt !== req.startedAt)

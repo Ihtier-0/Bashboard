@@ -37,6 +37,8 @@ jobs:
         with:
           name: bashboard-${{ runner.os }}
           path: |
+            dist/desktop/agent.cjs
+            dist/desktop/bashboard.cjs
             release/*.exe
             release/*.dmg
             release/*.AppImage

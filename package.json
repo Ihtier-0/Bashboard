@@ -8,6 +8,7 @@
   "main": "dist/desktop/main.cjs",
   "scripts": {
     "build": "node scripts/build.mjs",
+    "cli": "node dist/desktop/bashboard.cjs",
     "desktop": "npm run build && electron .",
     "test": "npm run build && node --experimental-strip-types --test tests/typescript/*.test.ts",
     "package:desktop": "npm run build && electron-builder --publish never",
@@ -51,7 +52,8 @@
     "files": [
       "dist/desktop/**/*",
       "package.json",
-      "!dist/desktop/agent.cjs"
+      "!dist/desktop/agent.cjs",
+      "!dist/desktop/bashboard.cjs"
     ],
     "directories": {
       "output": "release"
@@ -77,6 +79,7 @@
       ]
     },
     "extraResources": [
+      { "from": "dist/desktop/bashboard.cjs", "to": "bashboard.cjs" },
       {
         "from": "dist/desktop/agent.cjs",
         "to": "agent.cjs"

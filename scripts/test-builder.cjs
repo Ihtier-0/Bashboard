@@ -4,8 +4,16 @@ module.exports = {
   appId: 'io.bashboard.test',
   productName: 'Bashboard Test',
   directories: { output: 'release/test' },
-  files: ['dist/test/desktop/**/*', 'package.json', '!dist/test/desktop/agent.cjs'],
-  extraResources: [{ from: 'dist/test/desktop/agent.cjs', to: 'agent.cjs' }],
+  files: [
+    'dist/test/desktop/**/*',
+    'package.json',
+    '!dist/test/desktop/agent.cjs',
+    '!dist/test/desktop/bashboard.cjs',
+  ],
+  extraResources: [
+    { from: 'dist/test/desktop/bashboard.cjs', to: 'bashboard.cjs' },
+    { from: 'dist/test/desktop/agent.cjs', to: 'agent.cjs' },
+  ],
   extraMetadata: {
     main: 'dist/test/desktop/main.cjs',
     name: 'bashboard-test',

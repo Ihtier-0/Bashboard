@@ -38,6 +38,15 @@ await Promise.all([
     outfile: `${desktop}/editor.js`,
   }),
   build({
+    entryPoints: ['apps/cli/main.ts'],
+    platform: 'node',
+    bundle: true,
+    format: 'cjs',
+    define,
+    banner: { js: '#!/usr/bin/env node' },
+    outfile: desktop + '/bashboard.cjs',
+  }),
+  build({
     entryPoints: ['packages/agent/main.ts'],
     define: { ...define, __DEMO_SCRIPTS__: JSON.stringify(demos) },
     bundle: true,
