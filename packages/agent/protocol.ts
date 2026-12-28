@@ -1,3 +1,4 @@
+import { retentionOptions } from '../core/model.ts';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Socket } from 'node:net';
 import type { AgentRequest, Change, Reply, Script } from '../core/model.ts';
@@ -113,7 +114,8 @@ export function validRequest(r: AgentRequest): boolean {
       !!r.change &&
       typeof r.change === 'object' &&
       [undefined, 'system', 'light', 'dark'].includes(r.change.theme) &&
-      [undefined, 'en', 'ru'].includes(r.change.language)
+      [undefined, 'en', 'ru'].includes(r.change.language) &&
+      (r.change.retention === undefined || retentionOptions.includes(r.change.retention))
     );
   if (r.action === 'favorite') return id(r.id) && typeof r.value === 'boolean';
   if (r.action === 'rename') return id(r.category) && id(r.name);

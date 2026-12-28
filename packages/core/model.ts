@@ -18,6 +18,9 @@ export interface RunSummary {
   exitCode: number | null;
   status: Status;
   outputBytes: number;
+  cpuMs?: number | null;
+  peakRssBytes?: number | null;
+  waitMs?: number | null;
 }
 export interface Run extends RunSummary {
   log: string;
@@ -30,7 +33,9 @@ export interface ScriptView extends Script {
   log: string;
   history: RunSummary[];
 }
+export const retentionOptions = [25, 50, 100, 250];
 export interface Preferences {
+  retention: number;
   theme: 'system' | 'light' | 'dark';
   language: 'en' | 'ru';
 }
@@ -167,10 +172,33 @@ export function splitArgs(text: string): string[] {
   if (started) result.push(token);
   return result;
 }
+export const elapsed = (run: RunSummary) => Math.max(0, run.finishedAt - run.startedAt);
+export function median(values: number[]) {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return !sorted.length ? 0 : sorted.length % 2 ? sorted[mid] : (sorted[mid] + sorted[mid - 1]) / 2;
+}
+// Newest first. Compare like outcomes, excluding cancelled and failed attempts.
+export function durationTrend(runs: RunSummary[]) {
+  const successful = runs.filter((r) => r.status === 'success');
+  if (successful.length < 6) return;
+  const baseline = median(successful.slice(1, 6).map(elapsed));
+  if (!baseline) return;
+  const delta = elapsed(successful[0]) - baseline;
+  return {
+    baseline,
+    change: delta / baseline,
+    regression: delta >= 100 && delta / baseline >= 0.25,
+  };
+}
 export function stats(runs: RunSummary[]) {
-  const durations = runs.map((r) => Math.max(0, r.finishedAt - r.startedAt)).sort((a, b) => a - b);
+  const durations = runs.map(elapsed).sort((a, b) => a - b);
   return {
     count: runs.length,
+    median: median(durations),
+    outputBytes: runs.reduce((n, r) => n + r.outputBytes, 0),
+    failed: runs.filter((r) => r.status === 'failed').length,
+    cancelled: runs.filter((r) => r.status === 'cancelled').length,
     success: runs.length ? runs.filter((r) => r.status === 'success').length / runs.length : 0,
     average: durations.length ? durations.reduce((a, b) => a + b, 0) / durations.length : 0,
     p95: durations.length ? durations[Math.ceil(durations.length * 0.95) - 1] : 0,

@@ -1,3 +1,4 @@
+import { retentionOptions } from '../core/model.ts';
 import React, { useEffect, useRef } from 'react';
 import type { DeletePrompt, Preferences } from '../core/model.ts';
 import type { Execute, T } from './i18n.ts';
@@ -126,6 +127,27 @@ export function Settings({
           ))}
         </div>
       </fieldset>
+      <div>
+        <div className="pref-line">
+          <label htmlFor="retention">{t('Runs per script')}</label>
+          <select
+            id="retention"
+            value={prefs.retention}
+            onChange={(e) =>
+              execute({ action: 'preferences', change: { retention: Number(e.target.value) } })
+            }
+          >
+            {retentionOptions.map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </div>
+        <p className="muted limit-note">
+          {t('Older runs and logs are removed when that script next finishes.')}
+        </p>
+      </div>
       <div className="dialog-actions">
         <button className="primary" onClick={close}>
           {t('Done')}

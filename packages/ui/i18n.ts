@@ -1,6 +1,9 @@
 import type { Request } from '../core/model.ts';
 export type Execute = (request: Request) => Promise<unknown>;
 export const ru = {
+  'Runs per script': 'Запусков на скрипт',
+  'Older runs and logs are removed when that script next finishes.':
+    'При следующем завершении каждого скрипта старые записи и логи сверх лимита удалятся.',
   Done: 'Готово',
   'Delete script?': 'Удалить скрипт?',
   'Stop and delete script?': 'Остановить и удалить скрипт?',

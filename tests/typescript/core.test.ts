@@ -145,12 +145,33 @@ if (process.platform === 'linux')
       );
       engine.run('test');
       await wait(() => engine.snapshot().scripts[0].status === 'waiting');
+      await new Promise((resolve) => setTimeout(resolve, 150));
       engine.request({ action: 'input', id: 'test', value: 'yes' });
       await wait(() => !engine.busy);
       assert.match(engine.snapshot().scripts[0].log, /reply=yes/);
+      assert.ok(engine.snapshot().scripts[0].history[0].waitMs! >= 100);
     } finally {
       engine.stopAll();
       await wait(() => !engine.busy);
       f.clean();
     }
   });
+
+test('root CPU time and high water mark survive restart for a long enough run', async () => {
+  const f = fixture();
+  try {
+    writeFileSync(
+      join(f.dir, 'sample.js'),
+      'const end=Date.now()+250;while(Date.now()<end){};setTimeout(()=>{},2500)',
+    );
+    const engine = f.create();
+    engine.run('test');
+    await wait(() => !engine.busy);
+    const run = f.create().snapshot().scripts[0].history[0];
+    assert.ok(run.cpuMs! > 0, JSON.stringify(run));
+    assert.ok(run.peakRssBytes! > 0);
+    assert.equal(run.waitMs, process.platform === 'linux' ? 0 : null);
+  } finally {
+    f.clean();
+  }
+});

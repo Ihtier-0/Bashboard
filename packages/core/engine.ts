@@ -1,3 +1,4 @@
+import { ResourceMonitor, type Resources } from './resources.ts';
 import { invocation, copyCommand } from './command.ts';
 import { resolveEnvironment, publicScript, savedEnvironment, redact } from './environment.ts';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
@@ -32,11 +33,14 @@ type Active = {
   cancelled: boolean;
   error: boolean;
   timer?: ReturnType<typeof setInterval>;
+  waitSince?: number;
+  waitMs: number;
+  sample?: Resources;
 };
-const MAX_HISTORY = 100;
 export class Engine extends EventEmitter {
   readonly path: string;
   private scripts: Script[];
+  private monitor = new ResourceMonitor();
   private active = new Map<string, Active>();
   private histories: Record<string, RunSummary[]> = Object.create(null);
   private logs = new Map<string, string>();
@@ -73,6 +77,7 @@ export class Engine extends EventEmitter {
     }
   }
   close() {
+    this.monitor.close();
     this.working.close();
     this.storage.close();
   }
@@ -212,10 +217,19 @@ export class Engine extends EventEmitter {
       log: '',
       bytes: 0,
       status: 'running',
+      waitMs: 0,
       cancelled: false,
       error: false,
     };
     this.active.set(id, a);
+    const unwatch = child.pid
+      ? this.monitor.watch(child.pid, (sample) => {
+          a.sample = {
+            cpuMs: sample.cpuMs,
+            peakRssBytes: Math.max(a.sample?.peakRssBytes ?? 0, sample.peakRssBytes),
+          };
+        })
+      : undefined;
     this.append(id, a, `\n--- Run ${new Date(a.startedAt).toISOString()} ---\n`);
     const decoders = [new StringDecoder('utf8'), new StringDecoder('utf8')];
     [child.stdout, child.stderr].forEach((stream, i) =>
@@ -231,12 +245,18 @@ export class Engine extends EventEmitter {
     });
     child.once('close', (code) => {
       clearInterval(a.timer);
+      unwatch?.();
+      const finishedAt = Date.now();
+      if (a.waitSince !== undefined) a.waitMs += Math.max(0, finishedAt - a.waitSince);
       decoders.forEach((d, i) => this.append(id, a, filters[i](d.end(), true)));
       this.append(id, a, `\n[exit code: ${code ?? 'none'}]\n`);
       const run: Run = {
         id: randomUUID(),
         startedAt: a.startedAt,
-        finishedAt: Date.now(),
+        finishedAt,
+        waitMs: process.platform === 'linux' ? a.waitMs : null,
+        cpuMs: a.sample?.cpuMs ?? null,
+        peakRssBytes: a.sample?.peakRssBytes ?? null,
         exitCode: code,
         status: a.cancelled ? 'cancelled' : code === 0 && !a.error ? 'success' : 'failed',
         outputBytes: a.bytes,
@@ -244,7 +264,10 @@ export class Engine extends EventEmitter {
       };
       this.active.delete(id);
       const { log, ...summary } = run;
-      this.histories[id] = [summary, ...(this.histories[id] || [])].slice(0, MAX_HISTORY);
+      this.histories[id] = [summary, ...(this.histories[id] || [])].slice(
+        0,
+        this.preferences.retention,
+      );
       try {
         this.storage.record(id, run);
       } catch (e) {
@@ -256,6 +279,12 @@ export class Engine extends EventEmitter {
       a.timer = setInterval(() => {
         const status = child.pid && waiting(child.pid) ? 'waiting' : 'running';
         if (a.status !== status) {
+          const now = Date.now();
+          if (status === 'waiting') a.waitSince = now;
+          else if (a.waitSince !== undefined) {
+            a.waitMs += Math.max(0, now - a.waitSince);
+            a.waitSince = undefined;
+          }
           a.status = status;
           this.update();
         }

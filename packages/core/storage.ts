@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { closeSync, lstatSync, existsSync, mkdirSync, openSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { readJson } from './config.ts';
-import { MAX_LOG, type Preferences, type Run, type RunSummary } from './model.ts';
+import { retentionOptions, MAX_LOG, type Preferences, type Run, type RunSummary } from './model.ts';
 
 export class Storage {
   private db: DatabaseSync;
@@ -24,6 +24,15 @@ export class Storage {
          outputBytes INTEGER NOT NULL, log TEXT NOT NULL, PRIMARY KEY(script,id));
        CREATE INDEX IF NOT EXISTS by_script ON runs(script,finishedAt DESC);
      `);
+      const fields = new Set(
+        this.db
+          .prepare('PRAGMA table_info(runs)')
+          .all()
+          .map((row) => row.name),
+      );
+      for (const name of ['cpuMs', 'peakRssBytes', 'waitMs']) {
+        if (!fields.has(name)) this.db.exec('ALTER TABLE runs ADD COLUMN ' + name + ' INTEGER');
+      }
       if (!this.get('migrated')) {
         this.transaction(() => {
           const old = readJson(path + '.runs.json', {});
@@ -72,10 +81,17 @@ export class Storage {
     this.db.prepare('INSERT OR REPLACE INTO settings VALUES(?,?)').run(k, value);
   }
   preferences(change: Partial<Preferences> = {}): Preferences {
+    if (change.retention !== undefined) {
+      if (!retentionOptions.includes(change.retention))
+        throw new Error('Unsupported history limit');
+      this.set('retention', String(change.retention));
+    }
+    const limit = Number(this.get('retention'));
     if (change.language) this.set('language', change.language);
     if (change.theme) this.set('theme', change.theme);
     const theme = this.get('theme');
     return {
+      retention: retentionOptions.includes(limit) ? limit : 100,
       language: this.get('language') === 'ru' ? 'ru' : 'en',
       theme: theme === 'system' || theme === 'light' ? theme : 'dark',
     };
@@ -94,7 +110,9 @@ export class Storage {
   }
   private insert(script: string, r: Run) {
     this.db
-      .prepare('INSERT INTO runs VALUES(?,?,?,?,?,?,?,?)')
+      .prepare(
+        'INSERT INTO runs(script,id,startedAt,finishedAt,exitCode,status,outputBytes,log,cpuMs,peakRssBytes,waitMs) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+      )
       .run(
         script,
         r.id,
@@ -104,6 +122,9 @@ export class Storage {
         r.status,
         r.outputBytes,
         r.log.slice(-MAX_LOG),
+        r.cpuMs ?? null,
+        r.peakRssBytes ?? null,
+        r.waitMs ?? null,
       );
   }
   record(script: string, r: Run) {
@@ -111,15 +132,15 @@ export class Storage {
       this.insert(script, r);
       this.db
         .prepare(
-          'DELETE FROM runs WHERE rowid IN (SELECT rowid FROM runs WHERE script=? ORDER BY finishedAt DESC,rowid DESC LIMIT -1 OFFSET 100)',
+          'DELETE FROM runs WHERE rowid IN (SELECT rowid FROM runs WHERE script=? ORDER BY finishedAt DESC,rowid DESC LIMIT -1 OFFSET ?)',
         )
-        .run(script);
+        .run(script, this.preferences().retention);
     });
   }
   history(script: string) {
     return this.db
       .prepare(
-        'SELECT id,startedAt,finishedAt,exitCode,status,outputBytes FROM runs WHERE script=? ORDER BY finishedAt DESC,rowid DESC LIMIT 100',
+        'SELECT id,startedAt,finishedAt,exitCode,status,outputBytes,cpuMs,peakRssBytes,waitMs FROM runs WHERE script=? ORDER BY finishedAt DESC,rowid DESC LIMIT 250',
       )
       .all(script)
       .map((row) => ({ ...row }) as unknown as RunSummary);
