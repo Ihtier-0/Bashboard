@@ -19,6 +19,7 @@ export interface StepExecution {
 interface Host {
   name: (id: string) => string;
   active: (id: string) => boolean;
+  preflight: (id: string) => void;
   launch: (id: string, step: StepExecution) => string;
   stop: (id: string) => void;
   update: () => void;
@@ -138,6 +139,7 @@ export class WorkflowRunner {
     // Acquire the entire set before launching anything. No partial starts or interleaved retries.
     for (const s of plan.steps) {
       this.available(s.script);
+      this.host.preflight(s.script);
       if (this.host.active(s.script)) throw Error('Already running');
     }
     const view: WorkflowRun = {

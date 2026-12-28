@@ -1,3 +1,4 @@
+import { definitions } from './parameters.ts';
 import {
   readFileSync,
   writeFileSync,
@@ -72,7 +73,13 @@ export function loadScripts(path: string): Script[] {
         (!Array.isArray(row.args) || row.args.some((v: unknown) => typeof v !== 'string')))
     )
       throw new Error('Invalid script at ' + index);
+    const parameters = definitions(row.parameters, {
+      shell: row.shell || 'bash',
+      path: row.path,
+      env: row.env || {},
+    });
     output.push({
+      ...(parameters.length ? { parameters } : {}),
       id,
       name: row.name,
       path: row.path,

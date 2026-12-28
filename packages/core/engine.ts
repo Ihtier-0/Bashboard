@@ -1,3 +1,4 @@
+import { bind, definitions, type Values } from './parameters.ts';
 import { WorkflowRunner, type StepExecution } from './workflow-runner.ts';
 import { LogBuffer } from './log-buffer.ts';
 import { inspectProcesses } from './processes.ts';
@@ -75,6 +76,7 @@ export class Engine extends EventEmitter {
       {
         name: (id) => this.script(id).name,
         active: (id) => this.active.has(id),
+        preflight: (id) => this.checkDefaults(id),
         launch: (id, step) => this.launch(id, step),
         stop: (id) => this.stopProcess(id),
         update: () => this.update(),
@@ -175,6 +177,9 @@ export class Engine extends EventEmitter {
     if (this.active.has(s.id)) throw new Error('Stop the script first');
     const before = this.scripts.find((old) => old.id === s.id);
     s.env = savedEnvironment(s.env, before?.env);
+    const parameters = definitions(script.parameters, s);
+    if (parameters.length) s.parameters = parameters;
+    else delete s.parameters;
     const store = (item: Script) => {
       const next = this.scripts.slice();
       if (before) next[next.indexOf(before)] = item;
@@ -219,17 +224,28 @@ export class Engine extends EventEmitter {
     this.logs.set(id, ((this.logs.get(id) || '') + chunk).slice(-MAX_LOG));
     this.emit('output', id, chunk, false, a.bytes);
   }
-  private invocation(id: string) {
-    return invocation(this.script(id), this.source(id), dirname(this.path));
+  private checkDefaults(id: string) {
+    try {
+      bind(this.script(id));
+    } catch {
+      throw Error('Provide defaults or run this script separately.');
+    }
   }
-  run(id: string) {
+  private invocation(id: string, args = this.script(id).args) {
+    return invocation({ ...this.script(id), args }, this.source(id), dirname(this.path));
+  }
+  run(id: string, values?: Values) {
     this.workflows.available(id);
-    return this.launch(id);
+    return this.launch(id, undefined, values);
   }
-  private launch(id: string, step?: StepExecution) {
+  private launch(id: string, step?: StepExecution, values?: Values) {
     if (this.active.has(id)) throw new Error('Already running');
-    const { executable, args, cwd, batch, wsl } = this.invocation(id);
+    const input = bind(this.script(id), values);
+    const { executable, args, cwd, batch, wsl } = this.invocation(id, input.args);
     const { env, secrets } = resolveEnvironment(this.script(id).env);
+    Object.assign(env, input.env);
+    secrets.push(...input.secrets);
+    secrets.sort((a, b) => b.length - a.length);
     if (step) Object.assign(env, step.env);
     const filters = [redact(secrets), redact(secrets)];
     if (wsl && Object.keys(env).length) {
@@ -481,6 +497,7 @@ export class Engine extends EventEmitter {
           (operation === 'run' ? !!active : !active || active.runId !== runId)
         )
           throw Error('Category changed. Review the scripts and try again.');
+        if (operation === 'run') this.checkDefaults(id);
         ids.add(id);
       }
       const failures: { id: string; error: string }[] = [];
@@ -571,14 +588,35 @@ export class Engine extends EventEmitter {
         throw new Error('Unsupported request');
     }
     const { id } = req;
-    this.script(id);
+    const script = this.script(id);
+    if (
+      (req.action === 'preview' || req.action === 'run' || req.action === 'copy') &&
+      req.previous &&
+      !isDeepStrictEqual(publicScript(script), definition(req.previous))
+    )
+      throw Error('Run settings changed. Reopen the form.');
     switch (req.action) {
+      case 'preview': {
+        // Only the static command comes back. Typed values stay in the form until submission.
+        const { executable, args, cwd, batch } = this.invocation(id);
+        return {
+          executable,
+          cwd,
+          args: batch
+            ? args.map((arg) =>
+                arg.replace(/%(BASHBOARD_BATCH_\d+)%/g, (_match, key) => batch[key]),
+              )
+            : args,
+        };
+      }
       case 'run':
-        return this.run(id);
+        return this.run(id, req.values);
       case 'restart':
       case 'stop':
         if (req.startedAt !== undefined && this.active.get(id)?.startedAt !== req.startedAt)
           throw new Error('The run changed. Try again.');
+        if (req.action === 'restart' && script.parameters?.length)
+          throw Error('Stop and run again to enter parameters.');
         if (req.action === 'restart' && !this.active.has(id)) this.run(id);
         else this.stop(id, req.action === 'restart');
         break;
@@ -614,7 +652,7 @@ export class Engine extends EventEmitter {
       case 'runLog':
         return this.storage.log(id, req.runId);
       case 'copy':
-        return copyCommand(this.invocation(id));
+        return copyCommand(this.invocation(id, bind(script, req.values, true).args));
       case 'open': {
         this.workflows.available(id);
         if (this.active.has(id)) throw new Error('Stop before editing');

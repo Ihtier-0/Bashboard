@@ -1,3 +1,4 @@
+import type { Parameter, Values } from './parameters.ts';
 import type { Workflow, WorkflowRun, WorkflowRequest } from './workflow.ts';
 export type Status = 'idle' | 'running' | 'waiting' | 'success' | 'failed' | 'cancelled';
 export interface Script {
@@ -10,6 +11,7 @@ export interface Script {
   category: string;
   env: Record<string, string>;
   favorite?: boolean;
+  parameters?: Parameter[];
 }
 export const MAX_LOG = 500_000;
 export interface RunSummary {
@@ -119,7 +121,9 @@ export type Request =
   | { action: 'pickDirectory' }
   | { action: 'discard' }
   | { action: 'stop'; id: string; startedAt?: number }
-  | { action: 'delete' | 'run' | 'clear' | 'copy' | 'open'; id: string }
+  | { action: 'delete' | 'clear' | 'open'; id: string }
+  | { action: 'run' | 'copy'; id: string; values?: Values; previous?: Script }
+  | { action: 'preview'; id: string; previous: Script }
   | { action: 'input'; id: string; value: string }
   | { action: 'readSource'; id: string }
   | { action: 'writeSource'; id: string; value: string; previous?: string }
@@ -182,6 +186,7 @@ export function definition({
   category,
   env,
   favorite,
+  parameters,
 }: Script): Script {
   return {
     id,
@@ -193,6 +198,7 @@ export function definition({
     category,
     env,
     ...(favorite ? { favorite: true } : {}),
+    ...(parameters?.length ? { parameters } : {}),
   };
 }
 

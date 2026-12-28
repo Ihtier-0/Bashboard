@@ -4,8 +4,8 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Socket } from 'node:net';
 import type { AgentRequest, Change, Reply, Script } from '../core/model.ts';
 
-// v5 adds Agent-owned workflow definitions, runs and approval requests.
-export const VERSION = 5;
+// v6 carries typed launch definitions and one-shot run values.
+export const VERSION = 6;
 export const HOST = '127.0.0.1';
 export const REQUEST_LIMIT = 4 * 1024 * 1024;
 const FRAME_LIMIT = 16 * 1024 * 1024;
@@ -84,6 +84,7 @@ function id(value: unknown) {
 function validScript(s: Script): boolean {
   return (
     !!s &&
+    (s.parameters === undefined || Array.isArray(s.parameters)) &&
     (s.favorite === undefined || typeof s.favorite === 'boolean') &&
     (s.id === '' || id(s.id)) &&
     [s.name, s.path, s.cwd, s.category, s.shell].every(field) &&
@@ -144,6 +145,7 @@ export function validRequest(r: AgentRequest): boolean {
       r.scripts.every(
         (s) =>
           validScript(s) &&
+          !s.parameters &&
           !s.id &&
           !!s.path.trim() &&
           !!s.name.trim() &&
@@ -190,10 +192,22 @@ export function validRequest(r: AgentRequest): boolean {
     case 'restart':
     case 'stop':
       return r.startedAt === undefined || Number.isSafeInteger(r.startedAt);
+    case 'preview':
+      return validScript(r.previous);
     case 'run':
+    case 'copy':
+      return (
+        (r.previous === undefined || validScript(r.previous)) &&
+        (r.values === undefined ||
+          (!!r.previous &&
+            !!r.values &&
+            !Array.isArray(r.values) &&
+            typeof r.values === 'object' &&
+            Object.keys(r.values).length <= 32 &&
+            Object.values(r.values).every(field)))
+      );
     case 'delete':
     case 'clear':
-    case 'copy':
     case 'readSource':
     case 'open':
       return true;

@@ -1,6 +1,5 @@
 import type { Script } from './model.ts';
-const sensitive =
-  /(token|password|passwd|secret|api[_-]?key|private[_-]?key|credential|authorization)/i;
+import { sensitive } from './parameters.ts';
 const ref = /^\$\{env:([A-Za-z_][A-Za-z0-9_]*)\}$/;
 const hidden = '[hidden]';
 
