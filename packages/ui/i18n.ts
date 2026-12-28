@@ -1,6 +1,34 @@
 import type { Request } from '../core/model.ts';
 export type Execute = (request: Request) => Promise<unknown>;
 export const ru = {
+  'Output size': 'Объём вывода',
+  'CPU time': 'Время CPU',
+  'Peak RAM': 'Пик памяти',
+  'Input wait': 'Ожидание ввода',
+  Period: 'Период',
+  'All time': 'Всё время',
+  'Last 24 hours': 'Последние сутки',
+  'Last 7 days': 'За 7 дней',
+  'Last 30 days': 'За 30 дней',
+  Status: 'Статус',
+  'All statuses': 'Все статусы',
+  'All exit codes': 'Все коды',
+  Reset: 'Сбросить',
+  'No matching runs.': 'Нет запусков с такими параметрами.',
+  Median: 'Медиана',
+  Metric: 'Показатель',
+  'Latest runs': 'Последние запуски',
+  'No samples for these runs.': 'По этим запускам нет замеров.',
+  'Total output': 'Всего выведено',
+  Slowdown: 'Замедление',
+  'Duration trend': 'Динамика времени',
+  'Latest success vs median of previous five':
+    'Последний успешный запуск к медиане пяти предыдущих',
+  'Compare runs': 'Сравнение запусков',
+  Compare: 'Сравнение',
+  Baseline: 'Базовый',
+  'CPU and RAM are sampled for the launched process. Input wait is estimated on Linux. A dash means no sample.':
+    'Время CPU и память измеряются у запущенного процесса. Ожидание ввода оценивается в Linux. Прочерк означает отсутствие замера.',
   'Runs per script': 'Запусков на скрипт',
   'Older runs and logs are removed when that script next finishes.':
     'При следующем завершении каждого скрипта старые записи и логи сверх лимита удалятся.',

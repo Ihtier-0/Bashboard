@@ -16,6 +16,28 @@ writeFileSync(
   config,
   JSON.stringify([{ id: 'smoke', name: 'Smoke', path: 'sample.cjs', shell: process.execPath }]),
 );
+// Seed the disposable profile with older results to exercise history filters and comparison.
+writeFileSync(
+  config + '.runs.json',
+  JSON.stringify({
+    smoke: Array.from({ length: 16 }, (_, i) => {
+      const finishedAt = Date.now() - (i + 1) * 3600000;
+      const failed = i === 2 || i === 11;
+      return {
+        id: 'past-' + i,
+        startedAt: finishedAt - 1200 - ((i * 137) % 720),
+        finishedAt,
+        status: failed ? 'failed' : 'success',
+        exitCode: failed ? 7 : 0,
+        log: 'fixture ' + i,
+        outputBytes: 1024 * (i + 4),
+        cpuMs: 180 + i * 10,
+        peakRssBytes: 1024 * 1024 * (23 + i),
+        waitMs: null,
+      };
+    }),
+  }),
+);
 writeFileSync(
   join(dir, 'sample.cjs'),
   `

@@ -50,9 +50,25 @@ async function run() {
   await waitFor("!document.querySelector('dialog.deletion')");
   await contents.executeJavaScript("document.querySelector('.controls .primary').click()");
   await waitFor("!!document.querySelector('.status.success')");
-  await contents.executeJavaScript("document.querySelectorAll('nav button')[2].click()");
+  await click('nav button:nth-child(2)');
+  await waitFor("document.querySelectorAll('.bar-slot').length===17");
+  await capture('statistics');
+  await contents.executeJavaScript(`document.querySelector('.compare').scrollIntoView()`);
+  await delay(80);
+  await capture('comparison');
+  await contents.executeJavaScript(
+    `const choose=(sel,value)=>{const el=document.querySelector(sel);el.value=value;el.dispatchEvent(new Event('change',{bubbles:true}))};choose('.compare-picks select','past-1')`,
+  );
+  await waitFor("document.querySelector('.compare-table').textContent.includes('190 ms')");
+  await contents.executeJavaScript("choose('.chart-head select','Peak RAM')");
+  await waitFor("document.querySelector('.scale')?.textContent.includes('MiB')");
+  await contents.executeJavaScript("choose('.run-filters select:nth-child(2)','failed')");
+  await waitFor("document.querySelectorAll('.bar-slot').length===2");
+  await click('.run-filters .reset');
+  await waitFor("document.querySelectorAll('.bar-slot').length===17");
+  await click('.bar-slot:last-child');
   await waitFor("!!document.querySelector('.history-row')");
-  await contents.executeJavaScript("document.querySelector('.history-row').click()");
+
   await waitFor(
     "document.querySelector('.past-console .xterm-rows')?.textContent.includes('received:from-extension')",
   );
@@ -62,6 +78,8 @@ async function run() {
   await waitFor("document.activeElement?.getAttribute('aria-label')==='Search log'");
   await click('.settings-button');
   await capture('settings');
+  await contents.executeJavaScript("choose('#retention','50')");
+  await waitFor("document.querySelector('#retention').value==='50'");
   await contents.executeJavaScript(
     `const lang=document.querySelector('#language');lang.value='ru';lang.dispatchEvent(new Event('change',{bubbles:true}));`,
   );
@@ -100,7 +118,7 @@ async function run() {
   await waitFor(
     "document.querySelectorAll('.script').length===1 && !document.querySelector('.deletion')",
   );
-  console.log('Search, Russian, light theme, Monaco, inline save, favorite and drag-and-drop OK');
+  console.log('Stats, filters, comparison, log, settings, Monaco, drag-and-drop and delete OK');
 }
 run().then(
   () => app.exit(0),

@@ -1,3 +1,4 @@
+import { Runs, duration } from './Runs.tsx';
 import { Logo, DeleteDialog, Glyph } from './Dialogs.tsx';
 import { DiscoveryDialog } from './Discovery.tsx';
 import type { Discovery } from '../core/model.ts';
@@ -12,7 +13,7 @@ import { Library } from './Library.tsx';
 import { ScriptForm } from './ScriptForm.tsx';
 import { Editor } from './Editor.tsx';
 import { translate, describe, type T } from './i18n.ts';
-import { applyChange, definition, stats } from '../core/model.ts';
+import { applyChange, definition } from '../core/model.ts';
 import type {
   DeletePrompt,
   Change,
@@ -60,8 +61,6 @@ function request(r: Request): Promise<Reply> {
     }, 60000);
   });
 }
-const duration = (ms: number) =>
-  ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
 const isRunning = (s: ScriptView) => s.status === 'running' || s.status === 'waiting';
 const empty = (): Script => ({
   id: '',
@@ -569,36 +568,30 @@ function App() {
                 </form>
               </>
             )}
-            {tab === 'Statistics' && <Statistics t={t} script={current} />}
-            {tab === 'History' && (
-              <div className="scroll">
-                <h2>{t('Run history')}</h2>
-                {current.history.map((r) => (
-                  <button
-                    key={r.id}
-                    className={'history-row ' + (past === r.id ? 'chosen' : '')}
-                    onClick={() => setPast(r.id)}
-                  >
-                    <span className={'dot ' + r.status} />
-                    <span>{new Date(r.startedAt).toLocaleString()}</span>
-                    <strong>{duration(r.finishedAt - r.startedAt)}</strong>
-                    <small>
-                      {t('exit')} {r.exitCode ?? '—'}
-                    </small>
-                  </button>
-                ))}
-                {!current.history.length && <p className="muted">{t('No completed runs yet.')}</p>}
-                {selectedRun && (
-                  <div className="past-console">
+            {(tab === 'Statistics' || tab === 'History') && (
+              <Runs
+                key={current.id}
+                t={t}
+                history={current.history}
+                language={pref.language}
+                showHistory={tab === 'History'}
+                selected={past}
+                select={setPast}
+                open={(id) => {
+                  setPast(id);
+                  setTab('History');
+                }}
+                log={
+                  selectedRun && (
                     <Console
                       key={selectedRun.id}
                       t={t}
                       light={light}
                       log={pastLog ?? t('Loading…')}
                     />
-                  </div>
-                )}
-              </div>
+                  )
+                }
+              />
             )}
             {tab === 'Source' && (
               <div className="source">
@@ -672,60 +665,6 @@ function App() {
         />
       )}
     </main>
-  );
-}
-function Statistics({ script, t }: { script: ScriptView; t: T }) {
-  const s = stats(script.history);
-  const runs = [...script.history].reverse().slice(-20);
-  const max = Math.max(1, ...runs.map((r) => r.finishedAt - r.startedAt));
-  return (
-    <div className="scroll">
-      <h2>{t('Execution statistics')}</h2>
-      <p className="muted">
-        {script.name} · {t('Runs')} {s.count}
-      </p>
-      <div className="metrics">
-        {[
-          [t('Runs'), s.count],
-          [t('Success'), s.count ? `${Math.round(s.success * 100)}%` : '—'],
-          [t('Mean'), s.count ? duration(s.average) : '—'],
-          ['P95', s.count ? duration(s.p95) : '—'],
-          [t('Fastest'), s.count ? duration(s.min) : '—'],
-          [t('Slowest'), s.count ? duration(s.max) : '—'],
-        ].map(([label, value]) => (
-          <div className="metric" key={label}>
-            <small>{label}</small>
-            <strong>{value}</strong>
-          </div>
-        ))}
-      </div>
-      <h2>{t('Run duration')}</h2>
-      {runs.length ? (
-        <div className="chart">
-          {runs.map((r) => (
-            <div
-              className="bar-slot"
-              key={r.id}
-              title={`${new Date(r.startedAt).toLocaleString()} · ${duration(r.finishedAt - r.startedAt)}`}
-            >
-              <div
-                className={`bar ${r.status}`}
-                style={{ height: `${Math.max(3, ((r.finishedAt - r.startedAt) / max) * 100)}%` }}
-              />
-            </div>
-          ))}
-        </div>
-      ) : (
-        <p className="muted">{t('Run this script to collect statistics.')}</p>
-      )}
-      <h2>{t('Last run')}</h2>
-      {script.history[0] && (
-        <p className="muted">
-          {t('Exit code')} {script.history[0].exitCode ?? '—'} ·{' '}
-          {(script.history[0].outputBytes / 1024).toFixed(1)} {t('KB output')}
-        </p>
-      )}
-    </div>
   );
 }
 createRoot(document.getElementById('root')!).render(<App />);
