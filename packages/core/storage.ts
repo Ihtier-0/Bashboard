@@ -106,9 +106,9 @@ export class Storage {
     const theme = this.get('theme');
     const vscodeTheme = this.get('vscodeTheme');
     return {
-      notifySuccess: this.get('notifySuccess') === '1',
-      notifyFailure: this.get('notifyFailure') === '1',
-      notifyWaiting: this.get('notifyWaiting') === '1',
+      notifySuccess: this.get('notifySuccess') !== '0',
+      notifyFailure: this.get('notifyFailure') !== '0',
+      notifyWaiting: this.get('notifyWaiting') !== '0',
       retention: validRetention(limit) ? limit : historyLimit.default,
       language: this.get('language') === 'ru' ? 'ru' : 'en',
       theme: theme === 'dark' || theme === 'light' ? theme : 'system',

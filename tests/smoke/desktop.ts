@@ -134,6 +134,9 @@ try {
   assert.equal(preferences.retention, 38);
   assert.equal(preferences.theme, 'light');
   assert.equal(preferences.vscodeTheme, 'system');
+  assert.equal(preferences.notifyFailure, false);
+  assert.equal(preferences.notifySuccess, true);
+  assert.equal(preferences.notifyWaiting, true);
   console.log('Desktop Run → extension client input → desktop history OK');
 } finally {
   owner.close();

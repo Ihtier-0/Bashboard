@@ -580,7 +580,7 @@ test('monitor reports only owned descendants and sockets, restart and stop guard
   assert.deepEqual(await a.request({ action: 'processes' }), []);
 });
 
-test('opt-in alerts go to one authenticated host and never include logs', async (t) => {
+test('alerts default on, respect opt-outs and reach one authenticated host without logs', async (t) => {
   const f = fixture(t),
     ext = f.client(extension, f.config, 'vscode'),
     app = f.client(desktop, f.config, 'desktop');
@@ -590,12 +590,17 @@ test('opt-in alerts go to one authenticated host and never include logs', async 
   app.on('alert', (a) => notices.push(a.message));
   ext.on('alert', (a) => other.push(a.message));
   await ext.connect();
+  const { preferences } = await snapshot(ext);
+  assert.equal(preferences.notifySuccess, true);
+  assert.equal(preferences.notifyFailure, true);
+  assert.equal(preferences.notifyWaiting, true);
+  await ext.request({ action: 'preferences', change: { notifySuccess: false } });
   await app.request({ action: 'run', id: 'a' });
   await until(async () => !!(await first(app)).history.length);
   assert.deepEqual(notices, []);
   await ext.request({
     action: 'preferences',
-    change: { notifySuccess: true, notifyFailure: true },
+    change: { notifySuccess: true },
   });
   await ext.request({ action: 'run', id: 'a' });
   await until(() => notices.length > 0);

@@ -47,7 +47,7 @@ The shared Agent samples root CPU time and peak resident memory every 500 ms whe
 ## CLI and operations
 
 - Run `npm run cli -- --help` after building. The two files `dist/desktop/bashboard.cjs` and `dist/desktop/agent.cjs` form the standalone Node 24 CLI. The corresponding test pair is in `dist/test/desktop`. Keep each pair together.
-- The process monitor requests descendant PIDs and ports while open. Resource sampling remains independent of the monitor. Health is a liveness check. An authenticated desktop or extension host receives opt-in notifications, with no background notification service.
+- The process monitor requests descendant PIDs and ports while open. Resource sampling remains independent of the monitor. Health is a liveness check. An authenticated desktop or extension host receives notifications by default, with no background notification service.
 - A live output stream keeps a rolling tail. Each run rotates redacted text in memory and stores up to three segments as one SQLite log on completion. Logs are fetched by run ID for comparison.
 - Workflow definitions are revisioned in SQLite. The Agent holds active jobs and 20 recent summaries in memory. Definitions are snapshotted at launch and participating script IDs are reserved until every process exits. Each attempt follows the normal script history and redaction path.
 - Edges use one-based indices of earlier steps. A repeated script must depend on its prior occurrence. At most six steps run concurrently per job. Stop all also cancels approvals and retry timers. During shutdown the Agent waits for running children.

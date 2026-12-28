@@ -49,7 +49,7 @@ In Settings, **Run history limit** controls how many recent runs to keep for eac
 
 Open **Processes** below the library to see active scripts, elapsed time, PID, CPU use and resident memory. CPU measures the root process and can exceed 100% across multiple cores. Health indicates whether the process is alive or waiting for input. Child PIDs and listening TCP and bound UDP ports are collected on demand. Permissions, detached children and WSL boundaries may limit visibility. Select a name to open its output. **Restart** waits for the old run to close. **Stop tree** targets the process group on POSIX and uses Windows tree termination on Windows.
 
-Enable failure, successful completion and Linux input alerts separately under **Settings → Notifications**. All start off. The Agent sends each event once, preferring desktop notifications and otherwise using one connected VS Code host. A client must be connected. Alerts contain the script name and status.
+Alerts for failures, successful completion and waiting for input (Linux) are on by default. Turn individual alerts off under **Settings → Notifications**. The Agent sends each event once, preferring desktop notifications and otherwise using one connected VS Code host. A client must be connected. Alerts contain the script name and status.
 
 ## Working with logs
 
