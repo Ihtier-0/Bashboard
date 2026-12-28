@@ -3,7 +3,8 @@ import type { ITheme } from '@xterm/xterm';
 import type { Preferences } from '../core/model.ts';
 
 export const isVSCode = 'acquireVsCodeApi' in window;
-export const themeKey = (prefs: Preferences) =>
+type Themes = Pick<Preferences, 'theme' | 'vscodeTheme'>;
+export const themeKey = (prefs: Themes) =>
   isVSCode && prefs.vscodeTheme !== undefined ? 'vscodeTheme' : 'theme';
 
 export interface Appearance {
@@ -87,7 +88,7 @@ function editorPalette() {
   };
 }
 
-export function useAppearance(prefs: Preferences | undefined): Appearance {
+export function useAppearance(prefs: Themes | undefined): Appearance {
   const mode = prefs?.[themeKey(prefs)] ?? 'system';
   const [revision, setRevision] = useState(0);
   const follow = isVSCode && mode === 'system';

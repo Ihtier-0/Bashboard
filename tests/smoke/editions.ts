@@ -14,7 +14,10 @@ async function check(entry: string, name: string, expected: number, remove = fal
   const app = new AgentClient({ config, entry: resolve(entry), runtimeDir, idleMs: 150 });
   try {
     const snapshot = async () => (await app.request({ action: 'snapshot' })) as Snapshot;
-    const { scripts, workflows } = await snapshot();
+    const { scripts, workflows, preferences } = await snapshot();
+    assert.equal(preferences.theme, 'system');
+    assert.equal(preferences.vscodeTheme, 'system');
+    if (name === 'extension') assert.equal(workflows.length, 6);
     if (name === 'release') {
       assert.deepEqual(workflows, []);
       await assert.rejects(app.request({ action: 'addExamples' }), /only available/);
@@ -117,6 +120,7 @@ try {
   assert(!readFileSync(release, 'utf8').includes('Retry and recover'));
   assert.deepEqual(readFileSync(test), readFileSync(extension));
   await check(release, 'release', 0);
+  await check(extension, 'extension', 28);
   await check(test, 'test', 28, true);
   await check(extension, 'test', 27);
   writeFileSync(join(dir, 'existing.json'), '[]');

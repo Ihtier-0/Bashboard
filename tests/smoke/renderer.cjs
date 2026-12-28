@@ -43,21 +43,33 @@ async function run() {
       await delay(50);
     }
   }
+  await waitFor("document.querySelectorAll('.upgrade-list button').length===2");
+  await waitFor("document.querySelector('.upgrade-stop')?.textContent==='Остановить и обновить'");
   await waitFor(
-    "document.querySelector('.connecting [role=alert]')?.textContent.includes('сценарии')",
+    "document.querySelector('.upgrade-output .xterm-rows')?.textContent.includes('waiting for input')",
   );
-  await waitFor("document.querySelector('.connecting button')?.textContent==='Переподключиться'");
   await capture('agent-busy');
-  await click('.connecting button');
+  await click('.upgrade-actions button:first-child');
   await waitFor(
-    "document.querySelector('.connecting [role=alert]')?.textContent.includes('сценарии')",
+    "document.querySelector('.upgrade-output .xterm-rows')?.textContent.includes('waiting for input')",
   );
+  await click('.upgrade-list button:last-child');
+  await waitFor(
+    "document.querySelector('.upgrade-output')?.textContent.includes('Нужно подтверждение')",
+  );
+  await click('.upgrade-stop');
+  await click('.upgrade-actions button:first-child');
+  await click('.upgrade-list button:first-child');
+  await click('.upgrade-stop');
+  await waitFor(
+    "document.querySelector('.upgrade .danger')?.textContent==='Подтвердить остановку'",
+  );
+  await capture('agent-confirm');
   const folder = dirname(process.env.BASHBOARD_CONFIG);
   require('node:fs').writeFileSync(join(folder, 'upgrade-blocked'), 'ok');
-  while (!require('node:fs').existsSync(join(folder, 'upgrade-ready'))) await delay(50);
-  await click('.connecting button');
+  await click('.upgrade .danger');
   await waitFor("document.querySelector('.controls .primary')?.textContent.includes('Run')");
-  console.log('Busy Agent → Russian reconnect prompt → new Agent OK');
+  console.log('Busy Agent → active log, approval, cancel and confirm → automatic upgrade OK');
   await waitFor(
     "document.documentElement.lang==='en' && document.body.dataset.theme===(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark')",
   );

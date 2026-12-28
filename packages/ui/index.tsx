@@ -1,4 +1,5 @@
 import { RunForm } from './Parameters.tsx';
+import { Upgrade } from './Upgrade.tsx';
 import { LogTools } from './LogTools.tsx';
 import { Runs, duration } from './Runs.tsx';
 import { Logo, DeleteDialog, Glyph } from './Dialogs.tsx';
@@ -16,7 +17,7 @@ import { ScriptForm } from './ScriptForm.tsx';
 import { useAppearance, type Appearance } from './theme.ts';
 import { Editor } from './Editor.tsx';
 import { translate, describe, type T } from './i18n.ts';
-import { applyChange, definition } from '../core/model.ts';
+import { applyChange, definition, updateTaskLog } from '../core/model.ts';
 import type {
   AgentUpdate,
   DeletePrompt,
@@ -289,7 +290,7 @@ function App() {
       setScanning(false);
     }
   }
-  const appearance = useAppearance(snap?.preferences);
+  const appearance = useAppearance(snap?.preferences ?? update?.review?.themes);
   useEffect(() => {
     document.documentElement.lang = pref.language;
   }, [pref.language]);
@@ -301,6 +302,12 @@ function App() {
   useEffect(() => {
     const onChange = (change: Change) => {
       if (change.kind === 'disconnected') setUpdate(change.update);
+      if (change.kind === 'output')
+        setUpdate((previous) =>
+          previous?.review
+            ? { ...previous, review: updateTaskLog(previous.review, change) }
+            : previous,
+        );
       if (change.kind === 'snapshot') {
         setUpdate(undefined);
         setError('');
@@ -418,13 +425,32 @@ function App() {
   }
   async function reconnect() {
     setRetrying(true);
-    setUpdate(undefined);
+    if (!update?.review) setUpdate(undefined);
     try {
-      await execute({ action: 'snapshot' });
+      await execute({ action: 'reconnect' });
     } finally {
       setRetrying(false);
     }
   }
+  if (!snap && update?.review)
+    return (
+      <Upgrade
+        review={update.review}
+        t={t}
+        retrying={retrying}
+        reconnect={reconnect}
+        stop={(token) => request({ action: 'stopForUpgrade', token })}
+        output={(task) => (
+          <Console
+            key={task.id}
+            t={t}
+            tools={<strong>{task.name}</strong>}
+            appearance={appearance}
+            log={task.log}
+          />
+        )}
+      />
+    );
   if (!snap) {
     const message =
       update?.reason === 'busy'

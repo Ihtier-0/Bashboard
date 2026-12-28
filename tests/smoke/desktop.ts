@@ -72,7 +72,21 @@ try {
       },
     }),
   );
-  const run = String(await owner.request({ action: 'runWorkflow', id: gate, revision: 1 }));
+  await owner.request({ action: 'runWorkflow', id: gate, revision: 1 });
+  await owner.request({
+    action: 'save',
+    script: {
+      id: 'watch',
+      name: 'Local server',
+      shell: process.execPath,
+      path: 'sample.cjs',
+      cwd: '',
+      args: [],
+      category: '',
+      env: {},
+    },
+  });
+  await owner.request({ action: 'run', id: 'watch' });
   ui = spawn(electron, ['tests/smoke/renderer.cjs'], {
     env: { ...process.env, BASHBOARD_CONFIG: config },
     windowsHide: true,
@@ -87,12 +101,22 @@ try {
     if (ui.exitCode !== null || Date.now() > deadline) throw Error('Missing busy Agent screen');
     await delay(50);
   }
-  await owner.request({ action: 'stopWorkflow', id: run });
+  while (true) {
+    const state = (await owner.request({ action: 'snapshot' })) as Snapshot;
+    if (
+      state.workflowRuns[0].status === 'cancelled' &&
+      state.scripts.find((s) => s.id === 'watch')?.status === 'cancelled'
+    )
+      break;
+    if (ui.exitCode !== null || Date.now() > deadline)
+      throw Error('The review did not stop the displayed tasks');
+    await delay(15);
+  }
+  await owner.request({ action: 'delete', id: 'watch' });
   await owner.request({ action: 'deleteWorkflow', id: gate, revision: 1 });
   await owner.request({ action: 'preferences', change: { language: 'en' } });
   owner.close();
   await client.connect();
-  writeFileSync(join(dir, 'upgrade-ready'), 'ok');
   while (!(await current()).log.includes('waiting for input')) {
     if (ui.exitCode !== null || Date.now() > deadline)
       throw new Error('Desktop did not start the sample');

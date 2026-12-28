@@ -497,6 +497,141 @@ body[data-theme='light'] .script.selected {
 .connecting .primary {
   padding: 9px 18px;
 }
+.upgrade {
+  max-width: 1100px;
+  height: 100vh;
+  margin: auto;
+  padding: clamp(16px, 4vw, 48px);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.upgrade header,
+.upgrade-actions,
+.upgrade-actions > div {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+.upgrade h1 {
+  font-size: clamp(18px, 2.4vw, 24px);
+  margin: 0 0 6px;
+}
+.upgrade p,
+.upgrade-list small {
+  color: var(--muted);
+}
+.upgrade-review {
+  display: grid;
+  grid-template-columns: minmax(210px, 30%) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  flex: 1;
+  min-height: 250px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.upgrade-list {
+  padding: 8px;
+  overflow: auto;
+  background: var(--panel);
+  border-right: 1px solid var(--border);
+}
+.upgrade-list button {
+  background: transparent;
+  border-color: transparent;
+  padding: 12px;
+  text-align: left;
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.upgrade-list .dot {
+  margin-top: 6px;
+  flex: none;
+}
+.upgrade-list button:hover {
+  border-color: var(--border);
+}
+.upgrade-list button[aria-pressed='true'] {
+  background: var(--surface);
+  box-shadow: inset 3px 0 var(--accent);
+}
+.upgrade-list small {
+  display: block;
+  margin-top: 3px;
+}
+.upgrade-output {
+  display: flex;
+  flex-direction: column;
+  padding: 14px;
+  min-height: 0;
+  min-width: 0;
+}
+.upgrade-output .log-search strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-right: auto;
+}
+.upgrade-output .welcome {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.upgrade-actions {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.upgrade-actions p {
+  flex: 1 1 200px;
+}
+.upgrade-actions > div {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.upgrade-actions button {
+  padding: 9px 14px;
+}
+.upgrade-stop {
+  border-color: var(--muted);
+  font-weight: 600;
+}
+@media (max-width: 700px) {
+  .upgrade {
+    padding: 12px;
+    gap: 12px;
+  }
+  .upgrade header .logo {
+    display: none;
+  }
+  .upgrade-review {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(90px, 32%) 1fr;
+    min-height: 350px;
+  }
+  .upgrade-list {
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+    padding: 4px;
+  }
+  .upgrade-list button {
+    padding: 6px;
+  }
+  .upgrade-output {
+    padding: 8px;
+  }
+  .upgrade-actions {
+    gap: 8px;
+  }
+  .upgrade-actions button {
+    flex-grow: 1;
+    padding: 8px;
+  }
+  .upgrade-actions > div {
+    flex: 1 0 100%;
+  }
+}
 footer button {
   padding: 3px 8px;
 }

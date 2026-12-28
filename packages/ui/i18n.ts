@@ -319,6 +319,16 @@ export const ru = {
   Copied: 'Скопировано',
   Saved: 'Сохранено',
   Reconnect: 'Переподключиться',
+  'Tasks in the previous version': 'Задачи в предыдущей версии',
+  'Review the output before stopping tasks. If you wait, Bashboard will update automatically when they finish.':
+    'Проверьте логи перед остановкой. Если дождаться завершения задач, Bashboard обновится автоматически.',
+  'No output yet.': 'Пока нет вывода.',
+  'The task list changed. Review it again.': 'Список задач изменился. Проверьте его ещё раз.',
+  'Stop all listed scripts and workflows? Unfinished work may be lost.':
+    'Остановить все скрипты и сценарии из списка? Несохранённые результаты могут быть потеряны.',
+  'The update will keep your run history.': 'История запусков сохранится после обновления.',
+  'Confirm stop': 'Подтвердить остановку',
+  'Stop and update': 'Остановить и обновить',
   'Agent update paused': 'Обновление Agent приостановлено',
   'Waiting for the previous Agent': 'Ожидание завершения Agent',
   'Scripts or workflows are still active in the previous version. Wait for them to finish or stop them there, then reconnect.':
