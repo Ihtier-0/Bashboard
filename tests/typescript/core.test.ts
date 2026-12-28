@@ -83,6 +83,8 @@ test('execution, stdin, stderr, duplicate protection, statistics persist', async
     engine.run('test');
     assert.throws(() => engine.run('test'), /Already running/);
     await wait(() => engine.snapshot().scripts[0].log.includes('ready'));
+    assert.throws(() => engine.request({ action: 'open', id: 'test' }), /Stop/);
+    assert.throws(() => engine.request({ action: 'openDraft', path: f.script.path }), /Stop/);
     await engine.request({ action: 'input', id: 'test', value: 'hello' });
     await wait(() => engine.snapshot().scripts[0].status === 'success');
     const s = engine.snapshot().scripts[0];
@@ -128,3 +130,27 @@ test('missing executable is recorded as a failed run', async () => {
     f.clean();
   }
 });
+
+if (process.platform === 'linux')
+  test('Linux detects a child waiting on the same stdin and allows a reply', async () => {
+    const f = fixture();
+    const engine = f.create();
+    try {
+      engine.save(
+        { ...f.script, shell: 'bash', path: '' },
+        {
+          value: `bash -c 'read -r answer; echo "reply=$answer"'\necho finished\n`,
+          original: null,
+        },
+      );
+      engine.run('test');
+      await wait(() => engine.snapshot().scripts[0].status === 'waiting');
+      engine.request({ action: 'input', id: 'test', value: 'yes' });
+      await wait(() => !engine.busy);
+      assert.match(engine.snapshot().scripts[0].log, /reply=yes/);
+    } finally {
+      engine.stopAll();
+      await wait(() => !engine.busy);
+      f.clean();
+    }
+  });

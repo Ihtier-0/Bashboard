@@ -1,6 +1,8 @@
 {
   "name": "bashboard-next",
   "private": true,
+  "license": "MIT",
+  "desktopName": "bashboard-next.desktop",
   "version": "0.2.0",
   "type": "module",
   "main": "dist/desktop/main.cjs",
@@ -55,6 +57,8 @@
       ]
     },
     "linux": {
+      "category": "Development",
+      "syncDesktopName": true,
       "target": [
         "AppImage",
         "deb"

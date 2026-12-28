@@ -456,7 +456,9 @@ function App() {
                 {t('Edit')}
               </button>
               <button onClick={() => command('copy')}>{t('Copy command')}</button>
-              <button onClick={() => command('open')}>{t('Open file')}</button>
+              <button disabled={isRunning(current)} onClick={() => command('open')}>
+                {t('Open file')}
+              </button>
               <button disabled={isRunning(current)} onClick={() => command('delete')}>
                 {t('Delete')}
               </button>

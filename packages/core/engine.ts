@@ -349,6 +349,7 @@ export class Engine extends EventEmitter {
       }
       case 'openDraft': {
         const file = this.file(req.path);
+        this.writable(file);
         readText(file);
         return file;
       }
@@ -398,8 +399,12 @@ export class Engine extends EventEmitter {
         return this.storage.log(id, req.runId);
       case 'copy':
         return copyCommand(this.invocation(id));
-      case 'open':
-        return this.source(id);
+      case 'open': {
+        if (this.active.has(id)) throw new Error('Stop before editing');
+        const file = this.source(id);
+        this.writable(file);
+        return file;
+      }
       case 'readSource':
         return this.read(this.script(id));
       case 'writeSource': {
