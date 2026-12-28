@@ -55,9 +55,9 @@ function fixture(t: TestContext) {
   writeFileSync(join(dir, sample.path), source);
   const clients: AgentClient[] = [];
   const files = new Set<string>();
-  function client(entry = desktop, path = config) {
+  function client(entry = desktop, path = config, alerts?: 'desktop' | 'vscode') {
     files.add(locate(path, runtimeDir).file);
-    const c = new AgentClient({ config: path, entry, runtimeDir, idleMs: 450 });
+    const c = new AgentClient({ config: path, entry, runtimeDir, idleMs: 450, alerts });
     clients.push(c);
     return c;
   }
@@ -354,4 +354,32 @@ test('monitor reports only owned descendants and sockets, restart and stop guard
   await a.request({ action: 'stop', id: 'a', startedAt: after.startedAt });
   await until(async () => !(await first(a)).pid);
   assert.deepEqual(await a.request({ action: 'processes' }), []);
+});
+
+test('opt-in alerts go to one authenticated host and never include logs', async (t) => {
+  const f = fixture(t),
+    ext = f.client(extension, f.config, 'vscode'),
+    app = f.client(desktop, f.config, 'desktop');
+  writeFileSync(join(f.dir, 'sample.cjs'), "console.log('PRIVATE_OUTPUT')");
+  const notices: string[] = [],
+    other: string[] = [];
+  app.on('alert', (a) => notices.push(a.message));
+  ext.on('alert', (a) => other.push(a.message));
+  await ext.connect();
+  await app.request({ action: 'run', id: 'a' });
+  await until(async () => !!(await first(app)).history.length);
+  assert.deepEqual(notices, []);
+  await ext.request({
+    action: 'preferences',
+    change: { notifySuccess: true, notifyFailure: true },
+  });
+  await ext.request({ action: 'run', id: 'a' });
+  await until(() => notices.length > 0);
+  assert.deepEqual(notices, ['First · Script finished']);
+  assert.deepEqual(other, []);
+  app.close();
+  writeFileSync(join(f.dir, 'sample.cjs'), 'process.exit(4)');
+  await ext.request({ action: 'run', id: 'a' });
+  await until(() => other.length > 0);
+  assert.deepEqual(other, ['First · Script failed']);
 });

@@ -233,6 +233,28 @@ export function Settings({
           {note.replace('{range}', range)}
         </p>
       </div>
+      <fieldset className="alerts">
+        <legend>{t('Notifications')}</legend>
+        {(
+          [
+            ['notifyFailure', 'Failures'],
+            ['notifySuccess', 'Completed runs'],
+            ['notifyWaiting', 'Waiting for input (Linux)'],
+          ] as const
+        ).map(([field, label]) => (
+          <label key={field}>
+            <input
+              type="checkbox"
+              name={field}
+              checked={!!prefs[field]}
+              onChange={(e) =>
+                execute({ action: 'preferences', change: { [field]: e.target.checked } })
+              }
+            />
+            {t(label)}
+          </label>
+        ))}
+      </fieldset>
       <div className="dialog-actions">
         <button className="primary" disabled={!valid || saving} onClick={done}>
           {t('Done')}

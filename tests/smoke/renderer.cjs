@@ -81,6 +81,10 @@ async function run() {
   await waitFor("document.activeElement?.getAttribute('aria-label')==='Search log'");
   await click('.settings-button');
   await capture('settings');
+  await click('[name=notifyFailure]');
+  await waitFor("document.querySelector('[name=notifyFailure]').checked");
+  await click('[name=notifyFailure]');
+  await waitFor("!document.querySelector('[name=notifyFailure]').checked");
   await waitFor(`(() => {
     const arrows = [...document.querySelectorAll('.settings .field-arrows svg')];
     const centers = arrows.map(svg => {

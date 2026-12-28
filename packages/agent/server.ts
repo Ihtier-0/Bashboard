@@ -1,7 +1,7 @@
 import { dirname } from 'node:path';
 import { createServer, type Socket } from 'node:net';
 import { Engine } from '../core/engine.ts';
-import { MAX_LOG, type Change } from '../core/model.ts';
+import { MAX_LOG, type Change, type RunAlert } from '../core/model.ts';
 import { acquire, release, type Location } from './endpoint.ts';
 import {
   encode,
@@ -33,6 +33,17 @@ export async function startAgent(location: Location, idleMs = 300_000) {
 
   const peers = new Set<Socket>(),
     clients = new Set<Socket>();
+  const recipients = new Map<Socket, 'desktop' | 'vscode'>();
+  engine.on('alert', (alert: RunAlert) => {
+    // One notification per transition, even with multiple dashboards open.
+    for (const host of ['desktop', 'vscode']) {
+      for (const [socket, target] of recipients) {
+        if (target !== host || socket.destroyed || !socket.writable) continue;
+        send(socket, { type: 'alert', alert });
+        return;
+      }
+    }
+  });
   let idle: NodeJS.Timeout | undefined,
     closing = false;
   let timer: NodeJS.Timeout | undefined;
@@ -103,6 +114,7 @@ export async function startAgent(location: Location, idleMs = 300_000) {
     socket.once('close', () => {
       clearTimeout(deadline);
       peers.delete(socket);
+      recipients.delete(socket);
       if (clients.delete(socket)) scheduleIdle();
     });
     let challenge: string | undefined;
@@ -136,6 +148,8 @@ export async function startAgent(location: Location, idleMs = 300_000) {
           clearTimeout(deadline);
           flush();
           clients.add(socket);
+          if (frame.alerts === 'desktop' || frame.alerts === 'vscode')
+            recipients.set(socket, frame.alerts);
           scheduleIdle();
           send(socket, {
             type: 'change',

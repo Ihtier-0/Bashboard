@@ -1,14 +1,16 @@
 import { cliConfig, testEdition } from '../../packages/core/config.ts';
-import { app, BrowserWindow, ipcMain, dialog, clipboard, shell } from 'electron';
+import { app, Notification, BrowserWindow, ipcMain, dialog, clipboard, shell } from 'electron';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { join } from 'node:path';
 import { AgentClient } from '../../packages/agent/client.ts';
 import { deletionDialog, handle, type NativeActions } from '../../packages/agent/host.ts';
-import type { Request, Change } from '../../packages/core/model.ts';
+import type { Request, Change, RunAlert } from '../../packages/core/model.ts';
 
 const productName = testEdition ? 'Bashboard Test' : 'Bashboard';
 app.setName(productName);
+if (process.platform === 'win32')
+  app.setAppUserModelId(testEdition ? 'io.bashboard.test' : 'io.bashboard.app');
 const deletion = deletionDialog((prompt) => win?.webContents.send('bashboard:delete', prompt));
 const native: NativeActions = {
   confirmDelete: deletion.confirmDelete,
@@ -71,6 +73,7 @@ app.whenReady().then(() => {
   function open() {
     try {
       client = new AgentClient({
+        alerts: Notification.isSupported() ? 'desktop' : undefined,
         config: testEdition ? undefined : cliConfig(process.argv.slice(1)),
         entry: join(app.isPackaged ? process.resourcesPath : __dirname, 'agent.cjs'),
       });
@@ -80,6 +83,14 @@ app.whenReady().then(() => {
       return;
     }
     client.on('change', (change: Change) => win?.webContents.send('bashboard:change', change));
+    client.on('alert', ({ message }: RunAlert) => {
+      const notification = new Notification({ title: productName, body: message });
+      notification.on('click', () => {
+        win?.show();
+        win?.focus();
+      });
+      notification.show();
+    });
     client.on('warning', (error) => dialog.showErrorBox('Bashboard', String(error)));
 
     win = new BrowserWindow({

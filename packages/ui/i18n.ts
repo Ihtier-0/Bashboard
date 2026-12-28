@@ -1,6 +1,10 @@
 import type { Request } from '../core/model.ts';
 export type Execute = (request: Request) => Promise<unknown>;
 export const ru = {
+  Notifications: 'Уведомления',
+  Failures: 'Ошибки',
+  'Completed runs': 'Успешные запуски',
+  'Waiting for input (Linux)': 'Ожидание ввода (Linux)',
   Processes: 'Процессы',
   'Active processes': 'Активные процессы',
   'No active scripts.': 'Нет запущенных скриптов.',

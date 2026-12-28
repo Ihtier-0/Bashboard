@@ -14,6 +14,7 @@ import { definition, MAX_LOG } from './model.ts';
 import type {
   Script,
   ProcessInfo,
+  AlertKind,
   Run,
   Snapshot,
   Status,
@@ -90,6 +91,21 @@ export class Engine extends EventEmitter {
   }
   get busy() {
     return this.active.size > 0;
+  }
+  private notify(id: string, kind: AlertKind) {
+    if (!this.preferences[kind]) return;
+    const descriptions = {
+      notifyFailure: ['Script failed', 'Ошибка при выполнении'],
+      notifySuccess: ['Script finished', 'Скрипт выполнен'],
+      notifyWaiting: ['Waiting for input', 'Ожидание ввода'],
+    };
+    const name = this.script(id)
+      .name.replace(/[\x00-\x1f]/g, ' ')
+      .slice(0, 128);
+    this.emit('alert', {
+      kind,
+      message: name + ' · ' + descriptions[kind][this.preferences.language === 'ru' ? 1 : 0],
+    });
   }
   private update() {
     this.emit('change');
@@ -289,6 +305,8 @@ export class Engine extends EventEmitter {
       } catch (e) {
         this.emit('warning', String(e));
       }
+      if (run.status === 'failed') this.notify(id, 'notifyFailure');
+      if (run.status === 'success') this.notify(id, 'notifySuccess');
       if (a.restart) {
         try {
           this.run(id);
@@ -309,6 +327,7 @@ export class Engine extends EventEmitter {
             a.waitMs += Math.max(0, now - a.waitSince);
             a.waitSince = undefined;
           }
+          if (status === 'waiting' && !a.cancelled) this.notify(id, 'notifyWaiting');
           a.status = status;
           this.update();
         }

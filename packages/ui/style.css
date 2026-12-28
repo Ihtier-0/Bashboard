@@ -1186,3 +1186,22 @@ body[data-follow='vscode'] .status.waiting {
 body[data-follow='vscode'] .status.failed {
   color: var(--danger);
 }
+
+.settings .alerts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+.alerts legend {
+  margin-bottom: 6px;
+}
+.settings .alerts label {
+  flex-direction: row;
+  align-items: center;
+  color: var(--text);
+  cursor: pointer;
+}
+.alerts input {
+  accent-color: var(--accent);
+  margin: 0 3px 0 0;
+}

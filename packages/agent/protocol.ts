@@ -1,4 +1,4 @@
-import { validRetention } from '../core/model.ts';
+import { validRetention, notificationKeys, type RunAlert } from '../core/model.ts';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Socket } from 'node:net';
 import type { AgentRequest, Change, Reply, Script } from '../core/model.ts';
@@ -9,10 +9,11 @@ export const REQUEST_LIMIT = 4 * 1024 * 1024;
 const FRAME_LIMIT = 16 * 1024 * 1024;
 export type ClientFrame =
   | { type: 'hello'; version: number; nonce: string }
-  | { type: 'auth'; proof: string }
+  | { type: 'auth'; proof: string; alerts?: 'desktop' | 'vscode' }
   | { type: 'request'; seq: number; request: AgentRequest };
 export type ServerFrame =
   | { type: 'challenge'; version: number; nonce: string; proof: string }
+  | { type: 'alert'; alert: RunAlert }
   | { type: 'ready'; pid: number }
   | { type: 'change'; change: Change }
   | { type: 'reply'; seq: number; reply: Reply }
@@ -115,6 +116,9 @@ export function validRequest(r: AgentRequest): boolean {
       typeof r.change === 'object' &&
       [r.change.theme, r.change.vscodeTheme].every((mode) =>
         [undefined, 'system', 'light', 'dark'].includes(mode),
+      ) &&
+      notificationKeys.every(
+        (key) => r.change[key] === undefined || typeof r.change[key] === 'boolean',
       ) &&
       [undefined, 'en', 'ru'].includes(r.change.language) &&
       (r.change.retention === undefined || validRetention(r.change.retention))

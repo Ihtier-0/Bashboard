@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { isAbsolute, join } from 'node:path';
 import { AgentClient } from '../../packages/agent/client.ts';
 import { deletionDialog, handle, type NativeActions } from '../../packages/agent/host.ts';
-import type { Change, Request } from '../../packages/core/model.ts';
+import type { Change, Request, RunAlert } from '../../packages/core/model.ts';
 
 const native: NativeActions = {
   async confirm(message, ru) {
@@ -47,9 +47,18 @@ export function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push({ dispose: disconnect });
   function getClient() {
     if (!client) {
-      client = new AgentClient({ config, entry: join(context.extensionPath, 'dist', 'agent.cjs') });
+      client = new AgentClient({
+        alerts: 'vscode',
+        config,
+        entry: join(context.extensionPath, 'dist', 'agent.cjs'),
+      });
       client.on('change', (change: Change) => {
         if (vscode.workspace.isTrusted) for (const view of views) void view.postMessage({ change });
+      });
+      client.on('alert', ({ kind, message }: RunAlert) => {
+        if (!vscode.workspace.isTrusted) return;
+        if (kind === 'notifyFailure') void vscode.window.showErrorMessage(message);
+        else void vscode.window.showInformationMessage(message);
       });
       client.on('warning', (msg) => vscode.window.showWarningMessage(String(msg)));
     }

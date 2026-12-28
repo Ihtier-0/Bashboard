@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { readJson } from './config.ts';
 import {
   historyLimit,
+  notificationKeys,
   validRetention,
   MAX_LOG,
   type Preferences,
@@ -98,9 +99,14 @@ export class Storage {
     if (change.language) this.set('language', change.language);
     if (change.theme) this.set('theme', change.theme);
     if (change.vscodeTheme) this.set('vscodeTheme', change.vscodeTheme);
+    for (const key of notificationKeys)
+      if (typeof change[key] === 'boolean') this.set(key, change[key] ? '1' : '0');
     const theme = this.get('theme');
     const vscodeTheme = this.get('vscodeTheme');
     return {
+      notifySuccess: this.get('notifySuccess') === '1',
+      notifyFailure: this.get('notifyFailure') === '1',
+      notifyWaiting: this.get('notifyWaiting') === '1',
       retention: validRetention(limit) ? limit : historyLimit.default,
       language: this.get('language') === 'ru' ? 'ru' : 'en',
       theme: theme === 'system' || theme === 'light' ? theme : 'dark',

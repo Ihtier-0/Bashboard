@@ -30,6 +30,7 @@ export interface ClientOptions {
   config?: string;
   runtimeDir?: string;
   idleMs?: number;
+  alerts?: 'desktop' | 'vscode';
 }
 type Pending = {
   resolve: (value: unknown) => void;
@@ -182,6 +183,7 @@ export class AgentClient extends EventEmitter {
           socket.write(
             encode({
               type: 'auth',
+              alerts: this.options.alerts,
               proof: proof(endpoint.key, 'client', clientNonce, frame.nonce),
             }),
           );
@@ -207,6 +209,7 @@ export class AgentClient extends EventEmitter {
           this.emit('change', { kind: 'snapshot', snapshot: this.state } satisfies Change);
           resolve();
         } else if (frame.type === 'warning') this.emit('warning', frame.message);
+        else if (frame.type === 'alert') this.emit('alert', frame.alert);
         else if (frame.type === 'reply') this.complete(frame.seq, frame.reply);
         else socket.destroy(new Error('Unexpected agent message'));
       });
