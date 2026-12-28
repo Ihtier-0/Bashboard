@@ -29,6 +29,8 @@ export const ru = {
   Baseline: 'Базовый',
   'CPU and RAM are sampled for the launched process. Input wait is estimated on Linux. A dash means no sample.':
     'Время CPU и память измеряются у запущенного процесса. Ожидание ввода оценивается в Linux. Прочерк означает отсутствие замера.',
+  'Increase limit': 'Увеличить лимит',
+  'Decrease limit': 'Уменьшить лимит',
   'Run history limit': 'Лимит истории запусков',
   'This only limits saved history. You can run a script as often as you like.':
     'Лимит касается только истории. Запускать скрипт можно сколько угодно раз.',

@@ -18,12 +18,14 @@ export function Glyph({
   name,
   size = 18,
 }: {
-  name: 'settings' | 'close' | 'delete' | 'plus' | 'check' | 'folder' | 'file';
+  name: 'settings' | 'close' | 'delete' | 'plus' | 'check' | 'folder' | 'file' | 'up' | 'down';
   size?: number;
 }) {
   const paths = {
     settings:
       'M9.6 3.8 10.1 2h3.8l.5 1.8 2.2 1.3 1.9-.5 1.9 3.3-1.4 1.4v2.6l1.4 1.4-1.9 3.3-1.9-.5-2.2 1.3-.5 1.8h-3.8l-.5-1.8-2.2-1.3-1.9.5-1.9-3.3L5 11.9V9.3L3.6 7.9l1.9-3.3 1.9.5Z',
+    up: 'm6 15 6-6 6 6',
+    down: 'm6 9 6 6 6-6',
     close: 'M6 6l12 12M6 18 18 6',
     delete: 'M4 6h16M9 6V3h6v3M6 6l1 14a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-14M10 10v7m4-7v7',
     plus: 'M5 12h14M12 5v14',
@@ -75,6 +77,7 @@ export function Settings({
 }) {
   const { theme, language } = prefs;
   // A partial number must never prune history while the user is still typing.
+  const limitInput = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState<string | null>(null);
   const [status, setStatus] = useState<'idle' | 'saving' | 'failed'>('idle');
   const saving = status === 'saving';
@@ -88,6 +91,15 @@ export function Settings({
   if (!valid) note = t('Enter a whole number in the range {range}.');
   else if (status === 'failed') note = t('Could not save the history limit. Try again.');
 
+  function changeLimit(value: string) {
+    setDraft(value);
+    setStatus('idle');
+  }
+  function stepLimit(step: number) {
+    const input = limitInput.current!;
+    input.stepUp(step);
+    changeLimit(input.value);
+  }
   async function done() {
     if (!valid || saving) return;
     if (retention !== prefs.retention) {
@@ -116,19 +128,24 @@ export function Settings({
       </header>
       <div className="pref-line">
         <label htmlFor="language">{t('Language')}</label>
-        <select
-          id="language"
-          value={language}
-          onChange={(e) =>
-            execute({
-              action: 'preferences',
-              change: { language: e.target.value as typeof language },
-            })
-          }
-        >
-          <option value="en">English</option>
-          <option value="ru">Русский</option>
-        </select>
+        <div className="setting-field">
+          <select
+            id="language"
+            value={language}
+            onChange={(e) =>
+              execute({
+                action: 'preferences',
+                change: { language: e.target.value as typeof language },
+              })
+            }
+          >
+            <option value="en">English</option>
+            <option value="ru">Русский</option>
+          </select>
+          <span className="field-arrows language-arrow" aria-hidden="true">
+            <Glyph name="down" size={16} />
+          </span>
+        </div>
       </div>
       <fieldset>
         <legend>{t('Theme')}</legend>
@@ -158,27 +175,45 @@ export function Settings({
           <label htmlFor="retention" title={hint}>
             {t('Run history limit')}
           </label>
-          <input
-            id="retention"
-            type="number"
-            inputMode="numeric"
-            min={historyLimit.min}
-            max={historyLimit.max}
-            step={1}
-            required
-            disabled={saving}
-            value={draft ?? prefs.retention}
-            title={hint}
-            aria-describedby="retention-hint"
-            aria-invalid={!valid}
-            onChange={(e) => {
-              setDraft(e.target.value);
-              setStatus('idle');
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') void done();
-            }}
-          />
+          <div className="setting-field">
+            <input
+              ref={limitInput}
+              id="retention"
+              type="number"
+              inputMode="numeric"
+              min={historyLimit.min}
+              max={historyLimit.max}
+              step={1}
+              required
+              disabled={saving}
+              value={draft ?? prefs.retention}
+              title={hint}
+              aria-describedby="retention-hint"
+              aria-invalid={!valid}
+              onChange={(e) => changeLimit(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') void done();
+              }}
+            />
+            <div className="field-arrows">
+              <button
+                type="button"
+                aria-label={t('Increase limit')}
+                disabled={saving || retention === historyLimit.max}
+                onClick={() => stepLimit(1)}
+              >
+                <Glyph name="up" size={16} />
+              </button>
+              <button
+                type="button"
+                aria-label={t('Decrease limit')}
+                disabled={saving || retention === historyLimit.min}
+                onClick={() => stepLimit(-1)}
+              >
+                <Glyph name="down" size={16} />
+              </button>
+            </div>
+          </div>
         </div>
         <p
           id="retention-hint"

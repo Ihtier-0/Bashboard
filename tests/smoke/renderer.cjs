@@ -78,6 +78,14 @@ async function run() {
   await waitFor("document.activeElement?.getAttribute('aria-label')==='Search log'");
   await click('.settings-button');
   await capture('settings');
+  await waitFor(`(() => {
+    const arrows = [...document.querySelectorAll('.settings .field-arrows svg')];
+    const centers = arrows.map(svg => {
+      const rect = svg.getBoundingClientRect();
+      return rect.left + rect.width / 2;
+    });
+    return centers.length === 3 && Math.max(...centers) - Math.min(...centers) < 0.5;
+  })()`);
   await waitFor(`document.querySelector('#retention').type === 'number' &&
     document.querySelector('#retention').value === '100' &&
     document.querySelector('label[for=retention]').textContent === 'Run history limit' &&
@@ -89,6 +97,18 @@ async function run() {
       field.select();
       document.execCommand('insertText',false,text);
     };`);
+  const increase = '.field-arrows button:first-child',
+    decrease = '.field-arrows button:last-child';
+  await contents.executeJavaScript("enterLimit('249')");
+  await click(increase);
+  await waitFor(
+    `document.querySelector('#retention').value==='250' && document.querySelector('${increase}').disabled`,
+  );
+  await contents.executeJavaScript("enterLimit('2')");
+  await click(decrease);
+  await waitFor(
+    `document.querySelector('#retention').value==='1' && document.querySelector('${decrease}').disabled`,
+  );
   for (const value of ['0', '251', '1.5']) {
     await contents.executeJavaScript(`enterLimit('${value}')`);
     await waitFor(
