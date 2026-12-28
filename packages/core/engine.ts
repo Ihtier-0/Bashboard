@@ -581,6 +581,8 @@ export class Engine extends EventEmitter {
         return file;
       }
       case 'exportLog':
+      case 'stopForUpgrade':
+      case 'reconnect':
       case 'openLogPath':
       case 'pickFile':
       case 'pickDirectory':

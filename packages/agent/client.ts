@@ -4,8 +4,11 @@ import { createConnection, type Socket } from 'node:net';
 import { basename, dirname, relative } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { configPath } from '../core/config.ts';
+import { planUpgrade, type ReviewPlan } from './upgrade.ts';
 import {
   applyChange,
+  updateTaskLog,
+  type AgentRequest,
   type AgentUpdate,
   type Change,
   type Request,
@@ -28,6 +31,7 @@ import {
 
 class UpdateError extends Error {
   update: AgentUpdate;
+  version?: number;
   constructor(reason: AgentUpdate['reason'], language: AgentUpdate['language'] = 'en') {
     super(
       {
@@ -40,8 +44,7 @@ class UpdateError extends Error {
   }
 }
 
-// Old Agents only support normal sessions. Inspect a verified snapshot without
-// forwarding its data, running commands or treating a reported PID as authority.
+// Classify a verified snapshot without exposing the old library to the renderer.
 function legacyStatus(state: Snapshot, version: number, config: string) {
   if (
     relative(config, state.configPath) !== '' ||
@@ -64,6 +67,7 @@ function legacyStatus(state: Snapshot, version: number, config: string) {
 
 export interface ClientOptions {
   entry: string;
+  reviewUpdates?: boolean;
   config?: string;
   runtimeDir?: string;
   idleMs?: number;
@@ -115,6 +119,7 @@ export class AgentClient extends EventEmitter {
   private closed = false;
   private reconnectTimer?: NodeJS.Timeout;
   private waitingFor?: Endpoint;
+  private reviewPlan?: ReviewPlan;
   update?: AgentUpdate;
   private state: Snapshot | null = null;
   private pending = new Map<number, Pending>();
@@ -129,6 +134,10 @@ export class AgentClient extends EventEmitter {
   connect(): Promise<void> {
     if (this.closed) return Promise.reject(new Error('Client closed'));
     if (this.pid) return Promise.resolve();
+    if (this.reviewPlan && this.update) {
+      this.emit('change', { kind: 'disconnected', update: this.update } satisfies Change);
+      return Promise.reject(new UpdateError('busy', this.update.language));
+    }
     return (this.connecting ??= this.discover()
       .catch((error) => {
         if (!this.closed && error instanceof UpdateError) {
@@ -199,7 +208,15 @@ export class AgentClient extends EventEmitter {
     }
   }
   private async attach(endpoint: Endpoint) {
-    const result = await this.open(endpoint, VERSION);
+    let result;
+    try {
+      result = await this.open(endpoint, VERSION);
+    } catch (error) {
+      // Only a verified busy response can open a review session.
+      if (!(error instanceof UpdateError) || !error.version || !this.canReview(error.version))
+        throw error;
+      result = await this.open(endpoint, error.version, true);
+    }
     if (result !== 'rejected') return result === 'connected';
     if (this.sameOwner(endpoint)) throw new UpdateError('waiting', this.update?.language);
     // Through 0.6.0 a protocol mismatch returned a generic error before the
@@ -208,7 +225,10 @@ export class AgentClient extends EventEmitter {
       await this.open(endpoint, version);
     throw Error('Agent version or authentication rejected');
   }
-  private open(endpoint: Endpoint, version: number) {
+  private canReview(version: number) {
+    return this.options.reviewUpdates && version >= 4 && version <= 6;
+  }
+  private open(endpoint: Endpoint, version: number, cooperative = false) {
     return new Promise<'connected' | 'rejected' | 'restarting'>((resolve, reject) => {
       if (this.closed) return reject(new Error('Client closed'));
       const legacy = version !== VERSION;
@@ -216,6 +236,8 @@ export class AgentClient extends EventEmitter {
       this.socket = socket;
       const clientNonce = nonce();
       let upgrading = false,
+        remoteVersion = version,
+        finished = false,
         authenticated = false,
         initial: Snapshot | null = null;
       const deadline = setTimeout(
@@ -239,7 +261,9 @@ export class AgentClient extends EventEmitter {
         reject(Object.assign(new Error('Agent disconnected'), { code: 'ECONNRESET' }));
         if (this.socket !== socket) return;
         this.socket = undefined;
-        if (!this.pid) return;
+        if (!this.pid && !this.reviewPlan) return;
+        this.reviewPlan = undefined;
+        this.update = undefined;
         this.pid = undefined;
         this.state = null;
         for (const p of this.pending.values()) {
@@ -291,6 +315,7 @@ export class AgentClient extends EventEmitter {
             socket.destroy(new Error('Agent identity or version mismatch'));
             return;
           }
+          remoteVersion = frame.version;
           authenticated = true;
           socket.write(
             encode({
@@ -312,18 +337,47 @@ export class AgentClient extends EventEmitter {
           if (frame.type === 'upgrade' && frame.status === 'restarting') {
             resolve('restarting');
             socket.destroy();
-          } else if (frame.type === 'upgrade' && frame.status === 'busy')
-            socket.destroy(new UpdateError('busy', frame.language));
-          else socket.destroy(new Error('Unexpected upgrade response'));
+          } else if (frame.type === 'upgrade' && frame.status === 'busy') {
+            const error = new UpdateError('busy', frame.language);
+            error.version = remoteVersion;
+            socket.destroy(error);
+          } else socket.destroy(new Error('Unexpected upgrade response'));
           return;
         }
         if (legacy) {
-          if (frame.type === 'change' && frame.change.kind === 'state')
-            initial = frame.change.state;
+          if (frame.type === 'change' && (frame.change.kind === 'state' || this.canReview(version)))
+            initial = applyChange(initial, frame.change);
+          if (this.reviewPlan) {
+            if (frame.type === 'reply') this.complete(frame.seq, frame.reply);
+            if (frame.type === 'change' && initial) {
+              if (!this.refreshReview(initial, frame.change, version)) {
+                if (!cooperative) this.waitingFor = endpoint;
+                finished = true;
+              }
+            }
+            if (finished && !this.pending.size) socket.destroy();
+            return;
+          }
           if (frame.type === 'ready') {
             if (!initial) return socket.destroy(new Error('Missing Agent state'));
             try {
               const status = legacyStatus(initial, version, this.location.config);
+              if (status.update.reason === 'busy' && this.canReview(version)) {
+                const plan = planUpgrade(initial);
+                if (plan) {
+                  clearTimeout(deadline);
+                  this.reviewPlan = plan;
+                  status.update.review = plan.review;
+                  this.update = status.update;
+                  reject(status);
+                  return;
+                }
+              }
+              if (status.update.reason === 'waiting' && cooperative) {
+                resolve('restarting');
+                socket.destroy();
+                return;
+              }
               if (status.update.reason === 'waiting') this.waitingFor = endpoint;
               socket.destroy(status);
             } catch {
@@ -361,6 +415,25 @@ export class AgentClient extends EventEmitter {
       });
     });
   }
+  private refreshReview(state: Snapshot, change: Change, version: number) {
+    if (change.kind === 'output') {
+      const current = this.reviewPlan!;
+      if (current.review.tasks.some((task) => task.id === change.id)) {
+        current.review = updateTaskLog(current.review, change);
+        if (this.update) this.update.review = current.review;
+        this.emit('change', change);
+      }
+      return true;
+    }
+    const status = legacyStatus(state, version, this.location.config);
+    if (status.update.reason === 'waiting') return false;
+    const plan = planUpgrade(state, this.reviewPlan);
+    if (!plan) throw Error('Invalid upgrade state');
+    this.reviewPlan = plan;
+    this.update = { ...status.update, review: plan.review };
+    this.emit('change', { kind: 'disconnected', update: this.update } satisfies Change);
+    return true;
+  }
   private reconnect() {
     if (this.closed) return;
     clearTimeout(this.reconnectTimer);
@@ -382,6 +455,33 @@ export class AgentClient extends EventEmitter {
     else p.reject(new Error(reply.error));
   }
   async request(request: Request): Promise<unknown> {
+    if (request.action === 'reconnect') {
+      if (this.reviewPlan && this.socket && !this.pending.size) {
+        const previous = this.socket;
+        await new Promise<void>((resolve) => {
+          previous.once('close', resolve);
+          previous.destroy();
+        });
+        clearTimeout(this.reconnectTimer);
+      }
+      return this.request({ action: 'snapshot' });
+    }
+    if (request.action === 'stopForUpgrade') {
+      const plan = this.reviewPlan;
+      const socket = this.socket;
+      if (
+        !plan ||
+        !socket ||
+        socket.destroyed ||
+        !request.token ||
+        request.token !== plan.review.token
+      )
+        throw Error('The task list changed. Review it again.');
+      // A token can only authorize the displayed runs, once. Never send stopAll.
+      plan.review = { ...plan.review, token: '' };
+      await Promise.all(plan.commands.map((command) => this.sendRequest(socket, command)));
+      return true;
+    }
     if (
       request.action === 'exportLog' ||
       request.action === 'openLogPath' ||
@@ -394,9 +494,11 @@ export class AgentClient extends EventEmitter {
     await this.connect();
     if (!this.pid || !this.socket || this.socket.destroyed) throw new Error('Agent offline');
     if (request.action === 'snapshot') return this.state;
+    return this.sendRequest(this.socket, request);
+  }
+  private async sendRequest(socket: Socket, request: AgentRequest) {
     const seq = ++this.seq;
     const data = encode({ type: 'request', seq, request }, REQUEST_LIMIT);
-    const socket = this.socket;
     if (this.pending.size >= 128 || socket.writableNeedDrain) throw new Error('Agent busy');
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {

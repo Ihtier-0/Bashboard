@@ -110,6 +110,8 @@ export type Request =
   | { action: 'discover' }
   | { action: 'import'; scripts: Script[] }
   | { action: 'snapshot' }
+  | { action: 'stopForUpgrade'; token: string }
+  | { action: 'reconnect' }
   | { action: 'stopAll' }
   | { action: 'save'; script: Script; previous?: Script; content?: SourceEdit }
   | { action: 'preferences'; change: Partial<Preferences> }
@@ -139,6 +141,8 @@ export type AgentRequest = Exclude<
       | 'openLogPath'
       | 'pickFile'
       | 'snapshot'
+      | 'stopForUpgrade'
+      | 'reconnect'
       | 'discard'
       | 'pickDirectory'
       | 'discover';
@@ -147,6 +151,35 @@ export type AgentRequest = Exclude<
 export interface AgentUpdate {
   reason: 'busy' | 'waiting' | 'newer';
   language: Preferences['language'];
+  review?: UpgradeReview;
+}
+export interface UpgradeTask {
+  id: string;
+  name: string;
+  workflow?: string;
+  status: 'running' | 'waiting' | 'approval' | 'retrying' | 'queued' | 'stopping';
+  startedAt?: number;
+  pid?: number;
+  log: string;
+}
+export interface UpgradeReview {
+  token: string;
+  tasks: UpgradeTask[];
+  themes: Pick<Preferences, 'theme' | 'vscodeTheme'>;
+}
+export const upgradeLogLimit = 64 * 1024;
+export function updateTaskLog(
+  review: UpgradeReview,
+  output: Extract<Change, { kind: 'output' }>,
+): UpgradeReview {
+  return {
+    ...review,
+    tasks: review.tasks.map((task) =>
+      task.id === output.id && task.startedAt !== undefined
+        ? { ...task, log: ((output.reset ? '' : task.log) + output.text).slice(-upgradeLogLimit) }
+        : task,
+    ),
+  };
 }
 export type Change =
   | { kind: 'snapshot'; snapshot: Snapshot }

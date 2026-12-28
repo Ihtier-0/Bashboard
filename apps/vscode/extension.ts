@@ -59,6 +59,7 @@ export function activate(context: vscode.ExtensionContext) {
   function getClient() {
     if (!client) {
       client = new AgentClient({
+        reviewUpdates: true,
         alerts: 'vscode',
         config,
         entry: join(context.extensionPath, 'dist', 'agent.cjs'),

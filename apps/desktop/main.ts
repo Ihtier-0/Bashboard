@@ -83,6 +83,7 @@ app.whenReady().then(() => {
   function open() {
     try {
       client = new AgentClient({
+        reviewUpdates: true,
         alerts: Notification.isSupported() ? 'desktop' : undefined,
         config: testEdition ? undefined : cliConfig(process.argv.slice(1)),
         entry: join(app.isPackaged ? process.resourcesPath : __dirname, 'agent.cjs'),

@@ -66,9 +66,21 @@ function fixture(t: TestContext) {
   writeFileSync(join(dir, sample.path), source);
   const clients: AgentClient[] = [];
   const files = new Set<string>();
-  function client(entry = desktop, path = config, alerts?: 'desktop' | 'vscode') {
+  function client(
+    entry = desktop,
+    path = config,
+    alerts?: 'desktop' | 'vscode',
+    reviewUpdates = false,
+  ) {
     files.add(locate(path, runtimeDir).file);
-    const c = new AgentClient({ config: path, entry, runtimeDir, idleMs: 450, alerts });
+    const c = new AgentClient({
+      config: path,
+      entry,
+      runtimeDir,
+      idleMs: 450,
+      alerts,
+      reviewUpdates,
+    });
     clients.push(c);
     return c;
   }
@@ -285,6 +297,59 @@ test('desktop and extension upgrade a shared Agent only after scripts and approv
   }
 });
 
+test('review streams output, blocks stale approval and stops only the listed runs', async (t) => {
+  const f = fixture(t);
+  const old = await peer(f.dir);
+  const server = await old.startAgent(locate(f.config, f.runtimeDir));
+  assert(server);
+  const owner = new old.AgentClient({ config: f.config, runtimeDir: f.runtimeDir, entry: desktop });
+  const ui = f.client(extension, f.config, 'vscode', true);
+  const changes: Change[] = [];
+  ui.on('change', (change) => changes.push(change));
+  try {
+    writeFileSync(
+      join(f.dir, sample.path),
+      "console.log('starting');process.stdin.on('data',d=>console.log('input',d.toString()));setTimeout(()=>process.exit(2),15000)",
+    );
+    await owner.request({ action: 'save', script: { ...sample, id: 'b', name: 'Next' } });
+    await owner.request({ action: 'run', id: 'a' });
+    await assert.rejects(ui.connect(), /active scripts/);
+    await until(() => !!ui.update?.review?.tasks[0].log.includes('starting'));
+    const token = ui.update!.review!.token;
+    assert.equal(ui.update!.review!.tasks[0].name, 'First');
+    assert(!JSON.stringify(ui.update).includes('sample.cjs'));
+    await assert.rejects(ui.request({ action: 'stopAll' }), /active scripts/);
+    await owner.request({ action: 'input', id: 'a', value: 'live output' });
+    await until(() => !!ui.update?.review?.tasks[0].log.includes('live output'));
+    assert.equal(ui.update?.review?.token, token);
+    const id = String(
+      await owner.request({
+        action: 'saveWorkflow',
+        plan: { name: 'Review', failFast: true, steps: [{ ...newStep('b', 0), confirm: true }] },
+      }),
+    );
+    await owner.request({ action: 'runWorkflow', id, revision: 1 });
+    await until(() => ui.update?.review?.tasks.length === 2);
+    await assert.rejects(ui.request({ action: 'stopForUpgrade', token }), /list changed/);
+    assert((await first(owner)).pid);
+    assert.equal(ui.update?.review?.tasks[1].status, 'approval');
+    assert(changes.every((c) => c.kind === 'output' || c.kind === 'disconnected'));
+    const updated = ui.update!.review!.token;
+    await ui.request({ action: 'stopForUpgrade', token: updated });
+    await assert.rejects(ui.request({ action: 'stopForUpgrade', token: updated }), /list changed/);
+    await until(async () => (await first(owner)).status === 'cancelled');
+    assert.equal((await snapshot(owner)).workflowRuns[0].status, 'cancelled');
+    owner.close();
+    await until(() => !!ui.pid);
+    assert.notEqual(ui.pid, process.pid);
+    assert.equal((await first(ui)).history[0].status, 'cancelled');
+  } finally {
+    ui.close();
+    owner.close();
+    server.shutdown();
+  }
+});
+
 test('an older client cannot downgrade a newer Agent', async (t) => {
   const f = fixture(t);
   const future = await peer(f.dir, VERSION + 1);
@@ -365,7 +430,11 @@ test('crash leaves an endpoint, clients reconnect to one new owner', async (t) =
   const f = fixture(t);
   const a = f.client(),
     b = f.client(extension);
-  await Promise.all([a.connect(), b.connect()]);
+  // Start one settled owner. A late startup contender can otherwise reclaim
+  // the port and hit the fixture's 450 ms idle timeout before the 750 ms retry.
+  await a.connect();
+  await b.connect();
+  assert.equal(a.pid, b.pid);
   const pid = a.pid!;
   const before = readEndpoint(f.file);
   let disconnected = false;
