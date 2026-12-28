@@ -1,6 +1,7 @@
+import type { Appearance } from './theme.ts';
 import React, { useEffect, useRef, useState } from 'react';
 interface Instance {
-  update(text: string, language: string, light: boolean, readOnly: boolean): void;
+  update(text: string, language: string, appearance: Appearance, readOnly: boolean): void;
   dispose(): void;
 }
 declare global {
@@ -38,7 +39,7 @@ interface Props {
   shell: string;
   path: string;
   value: string;
-  light: boolean;
+  appearance: Appearance;
   readOnly: boolean;
   onChange: (text: string) => void;
 }
@@ -50,7 +51,7 @@ export function Editor(props: Props) {
   const [failed, setFailed] = useState(false);
   const update = () => {
     const p = latest.current;
-    instance.current?.update(p.value, language(p.shell, p.path), p.light, p.readOnly);
+    instance.current?.update(p.value, language(p.shell, p.path), p.appearance, p.readOnly);
   };
   useEffect(() => {
     let active = true;
@@ -73,7 +74,7 @@ export function Editor(props: Props) {
       instance.current = null;
     };
   }, []);
-  useEffect(update, [props.value, props.shell, props.path, props.light, props.readOnly]);
+  useEffect(update, [props.value, props.shell, props.path, props.appearance, props.readOnly]);
   if (failed)
     return (
       <textarea

@@ -74,10 +74,10 @@ try {
   const [code] = await result;
   assert.equal(code, 0);
   assert.equal((await current()).history[0].status, 'success');
-  assert.equal(
-    ((await client.request({ action: 'snapshot' })) as Snapshot).preferences.retention,
-    38,
-  );
+  const { preferences } = (await client.request({ action: 'snapshot' })) as Snapshot;
+  assert.equal(preferences.retention, 38);
+  assert.equal(preferences.theme, 'light');
+  assert.equal(preferences.vscodeTheme, 'system');
   console.log('Desktop Run → extension client input → desktop history OK');
 } finally {
   if (ui && ui.exitCode === null && ui.signalCode === null) {

@@ -62,6 +62,8 @@ export class Storage {
           this.set('migrated', '1');
         });
       }
+      // Preserve the shared choice once, then let each client change independently.
+      if (this.get('vscodeTheme') === undefined) this.set('vscodeTheme', this.preferences().theme);
     } catch (error) {
       this.db.close();
       throw error;
@@ -95,11 +97,14 @@ export class Storage {
     const limit = Number(this.get('retention'));
     if (change.language) this.set('language', change.language);
     if (change.theme) this.set('theme', change.theme);
+    if (change.vscodeTheme) this.set('vscodeTheme', change.vscodeTheme);
     const theme = this.get('theme');
+    const vscodeTheme = this.get('vscodeTheme');
     return {
       retention: validRetention(limit) ? limit : historyLimit.default,
       language: this.get('language') === 'ru' ? 'ru' : 'en',
       theme: theme === 'system' || theme === 'light' ? theme : 'dark',
+      vscodeTheme: vscodeTheme === 'system' || vscodeTheme === 'light' ? vscodeTheme : 'dark',
     };
   }
   content(id: string) {

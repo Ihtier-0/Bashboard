@@ -11,6 +11,7 @@ import '@xterm/xterm/css/xterm.css';
 import './style.css';
 import { Library } from './Library.tsx';
 import { ScriptForm } from './ScriptForm.tsx';
+import { useAppearance, type Appearance } from './theme.ts';
 import { Editor } from './Editor.tsx';
 import { translate, describe, type T } from './i18n.ts';
 import { applyChange, definition } from '../core/model.ts';
@@ -76,12 +77,12 @@ function Console({
   log,
   t,
   echo,
-  light,
+  appearance,
 }: {
   log: string;
   t: T;
   echo?: { value: string };
-  light: boolean;
+  appearance: Appearance;
 }) {
   const [finding, setFinding] = useState(false),
     input = useRef<HTMLInputElement>(null);
@@ -97,7 +98,7 @@ function Console({
       disableStdin: true,
       fontSize: 13,
       scrollback: 12000,
-      theme: { background: '#10141b', foreground: '#d9e2ef' },
+      theme: appearance.terminal,
     });
     const fit = new FitAddon();
     t.loadAddon(fit);
@@ -151,11 +152,8 @@ function Console({
     return () => window.removeEventListener('keydown', open);
   }, []);
   useEffect(() => {
-    if (term.current)
-      term.current.options.theme = light
-        ? { background: '#f8fafc', foreground: '#19242c' }
-        : { background: '#10141b', foreground: '#d9e2ef' };
-  }, [light]);
+    if (term.current) term.current.options.theme = appearance.terminal;
+  }, [appearance]);
   useEffect(() => {
     if (echo) term.current?.writeln('> ' + echo.value.replace(/[\x00-\x1f]/g, ''));
   }, [echo]);
@@ -275,29 +273,10 @@ function App() {
       setScanning(false);
     }
   }
-  const detect = () =>
-    api
-      ? document.body.classList.contains('vscode-light') ||
-        document.body.classList.contains('vscode-high-contrast-light')
-      : matchMedia('(prefers-color-scheme: light)').matches;
-  const [systemLight, setSystemLight] = useState(detect);
-  const light = pref.theme === 'light' || (pref.theme === 'system' && systemLight);
+  const appearance = useAppearance(snap?.preferences);
   useEffect(() => {
     document.documentElement.lang = pref.language;
-    document.body.dataset.theme = light ? 'light' : 'dark';
-    document.body.dataset.follow = String(pref.theme === 'system');
-  }, [pref.language, pref.theme, light]);
-  useEffect(() => {
-    const media = matchMedia('(prefers-color-scheme: light)'),
-      update = () => setSystemLight(detect());
-    const observer = new MutationObserver(update);
-    observer.observe(document.body, { attributes: true, attributeFilter: ['class'] });
-    media.addEventListener('change', update);
-    return () => {
-      media.removeEventListener('change', update);
-      observer.disconnect();
-    };
-  }, []);
+  }, [pref.language]);
   useEffect(() => {
     if (!notice) return;
     const timeout = setTimeout(() => setNotice(''), 2500);
@@ -534,7 +513,13 @@ function App() {
                   </span>
                   <button onClick={() => command('clear')}>{t('Clear')}</button>
                 </div>
-                <Console key={current.id} t={t} light={light} log={current.log} echo={echo} />
+                <Console
+                  key={current.id}
+                  t={t}
+                  appearance={appearance}
+                  log={current.log}
+                  echo={echo}
+                />
                 <form
                   className="stdin"
                   onSubmit={async (e) => {
@@ -586,7 +571,7 @@ function App() {
                     <Console
                       key={selectedRun.id}
                       t={t}
-                      light={light}
+                      appearance={appearance}
                       log={pastLog ?? t('Loading…')}
                     />
                   )
@@ -596,7 +581,7 @@ function App() {
             {tab === 'Source' && (
               <div className="source">
                 <Editor
-                  light={light}
+                  appearance={appearance}
                   shell={current.shell}
                   path={current.path}
                   value={source ?? ''}
@@ -649,7 +634,7 @@ function App() {
         <ScriptForm
           platform={snap.platform}
           initial={draft}
-          {...{ t, light, execute, error }}
+          {...{ t, appearance, execute, error }}
           close={(id) => {
             setDraft(null);
             setError('');

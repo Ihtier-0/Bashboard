@@ -2,6 +2,7 @@ import { historyLimit, validRetention } from '../core/model.ts';
 import React, { useEffect, useRef, useState } from 'react';
 import type { DeletePrompt, Preferences } from '../core/model.ts';
 import type { Execute, T } from './i18n.ts';
+import { isVSCode, themeKey } from './theme.ts';
 
 declare const __LOGO__: string;
 export function Logo({ big = false }: { big?: boolean }) {
@@ -75,7 +76,10 @@ export function Settings({
   execute: Execute;
   close: () => void;
 }) {
-  const { theme, language } = prefs;
+  const { language } = prefs;
+  const key = themeKey(prefs);
+  const theme = prefs[key];
+  const automatic = isVSCode ? 'VS Code' : t('System');
   // A partial number must never prune history while the user is still typing.
   const limitInput = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState<string | null>(null);
@@ -153,9 +157,14 @@ export function Settings({
           {(['dark', 'light', 'system'] as const).map((mode) => (
             <button
               key={mode}
-              className={'theme-option ' + mode}
+              className={'theme-option ' + (isVSCode && mode === 'system' ? 'vscode' : mode)}
+              title={
+                isVSCode && mode === 'system'
+                  ? t('Use the colors of the current VS Code theme')
+                  : undefined
+              }
               aria-pressed={mode === theme}
-              onClick={() => execute({ action: 'preferences', change: { theme: mode } })}
+              onClick={() => execute({ action: 'preferences', change: { [key]: mode } })}
             >
               <span className="preview" aria-hidden="true">
                 <i />
@@ -163,7 +172,7 @@ export function Settings({
                 <i />
               </span>
               <span>
-                {t(mode === 'dark' ? 'Dark' : mode === 'light' ? 'Light' : 'System')}
+                {mode === 'system' ? automatic : t(mode === 'dark' ? 'Dark' : 'Light')}
                 {theme === mode && <Glyph name="check" size={16} />}
               </span>
             </button>

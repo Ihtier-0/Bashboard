@@ -113,7 +113,9 @@ export function validRequest(r: AgentRequest): boolean {
     return (
       !!r.change &&
       typeof r.change === 'object' &&
-      [undefined, 'system', 'light', 'dark'].includes(r.change.theme) &&
+      [r.change.theme, r.change.vscodeTheme].every((mode) =>
+        [undefined, 'system', 'light', 'dark'].includes(mode),
+      ) &&
       [undefined, 'en', 'ru'].includes(r.change.language) &&
       (r.change.retention === undefined || validRetention(r.change.retention))
     );

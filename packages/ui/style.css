@@ -395,13 +395,8 @@ nav button.active {
 .dialog-actions {
   justify-content: flex-end;
 }
-body.vscode[data-follow='true'] {
-  --bg: var(--vscode-editor-background, #181c24);
-  --panel: var(--vscode-sideBar-background, #202631);
-  --surface: var(--vscode-button-secondaryBackground, #262e3b);
-  --text: var(--vscode-foreground, #e1e7ef);
-  --muted: var(--vscode-descriptionForeground, #9ba9bc);
-  --border: var(--vscode-panel-border, #343e4c);
+body.vscode {
+  padding: 0;
 }
 @media (max-width: 650px) {
   .app {
@@ -1084,6 +1079,21 @@ select:focus-visible {
 .system .preview {
   background: linear-gradient(120deg, #f1f5fa 49%, #141b25 50%);
 }
+.theme-option.vscode .preview {
+  background: linear-gradient(
+    90deg,
+    var(--vscode-sideBar-background, var(--panel)) 24%,
+    var(--vscode-editor-background, var(--bg)) 24%
+  );
+}
+.theme-option.vscode .preview i {
+  background: var(--vscode-editor-foreground, var(--text));
+  opacity: 0.6;
+}
+.theme-option.vscode .preview i:first-child {
+  background: var(--vscode-textLink-foreground, var(--accent));
+  opacity: 1;
+}
 @media (max-width: 390px) {
   .dialog.popover {
     padding: 14px;
@@ -1116,4 +1126,63 @@ select:focus-visible {
 .limit-note {
   margin-top: 5px;
   font-size: 12px;
+}
+
+/* Follow the active webview palette only when the user chose VS Code. */
+body[data-follow='vscode'] {
+  --bg: var(--vscode-editor-background, Canvas);
+  --text: var(--vscode-editor-foreground, var(--vscode-foreground, CanvasText));
+  --panel: var(--vscode-sideBar-background, var(--bg));
+  --surface: var(
+    --vscode-button-secondaryBackground,
+    color-mix(in srgb, var(--text) 10%, var(--bg))
+  );
+  --muted: var(--vscode-descriptionForeground, color-mix(in srgb, var(--text) 75%, var(--bg)));
+  --border: var(
+    --vscode-contrastBorder,
+    var(--vscode-panel-border, color-mix(in srgb, var(--text) 22%, var(--bg)))
+  );
+  --accent: var(--vscode-textLink-foreground, var(--text));
+  --blue: var(--vscode-focusBorder, var(--accent));
+  --danger: var(--vscode-errorForeground, var(--text));
+}
+body[data-follow='vscode'] aside {
+  color: var(--vscode-sideBar-foreground, var(--text));
+}
+body[data-follow='vscode'] .dialog {
+  background: var(--vscode-editorWidget-background, var(--bg));
+  color: var(--vscode-editorWidget-foreground, var(--text));
+}
+body[data-follow='vscode'] .script.selected {
+  background: var(--vscode-list-activeSelectionBackground, var(--surface));
+  border-color: var(--vscode-list-focusOutline, var(--border));
+  color: var(--vscode-list-activeSelectionForeground, var(--text));
+}
+body[data-follow='vscode'] .script.selected :is(small, .more, .favorite:not(.pinned)) {
+  color: inherit;
+}
+body[data-follow='vscode'] :is(input, select, textarea):not(.monaco-editor *) {
+  background: var(--vscode-input-background, var(--bg));
+  color: var(--vscode-input-foreground, var(--text));
+  border-color: var(--vscode-input-border, var(--border));
+}
+body[data-follow='vscode'] .field-arrows {
+  color: var(--vscode-input-foreground, var(--text));
+}
+body[data-follow='vscode'] .primary {
+  background: var(--vscode-button-background, var(--accent));
+  color: var(--vscode-button-foreground, var(--bg));
+  border-color: var(--vscode-button-border, transparent);
+}
+body[data-follow='vscode'] .primary:hover {
+  background: var(--vscode-button-hoverBackground, var(--vscode-button-background, var(--accent)));
+}
+body[data-follow='vscode'] .console {
+  background: var(--vscode-terminal-background, var(--bg));
+}
+body[data-follow='vscode'] .status.waiting {
+  color: var(--vscode-editorWarning-foreground, var(--text));
+}
+body[data-follow='vscode'] .status.failed {
+  color: var(--danger);
 }

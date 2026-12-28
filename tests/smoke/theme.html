@@ -1,0 +1,35 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="../../apps/vscode/dist/editor.css" />
+    <link rel="stylesheet" href="../../apps/vscode/dist/ui.css" />
+    <style>
+      :root {
+        --vscode-editor-background: #ffe4ef;
+        --vscode-editor-foreground: #45293a;
+        --vscode-sideBar-background: #f7ccdf;
+        --vscode-editorWidget-background: #fff3f9;
+        --vscode-descriptionForeground: #795369;
+        --vscode-panel-border: #dca9c1;
+        --vscode-textLink-foreground: #a12565;
+        --vscode-button-background: #9c2c61;
+        --vscode-button-foreground: #ffffff;
+        --vscode-input-background: #fff9fd;
+        --vscode-list-activeSelectionBackground: #ebacc8;
+        --vscode-focusBorder: #c74086;
+      }
+    </style>
+  </head>
+  <body class="vscode vscode-light">
+    <div id="root"></div>
+    <!-- Use the extension bundle with webview colors and the existing test Agent connection. -->
+    <script>
+      window.acquireVsCodeApi = () => null;
+    </script>
+    <script
+      data-editor="../../apps/vscode/dist/editor.js"
+      src="../../apps/vscode/dist/ui.js"
+    ></script>
+  </body>
+</html>

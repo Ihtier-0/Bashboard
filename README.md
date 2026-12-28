@@ -15,7 +15,7 @@ Run local scripts from a desktop app or VS Code. Either client works independent
 2. Select **+**, enter a name, choose an installed interpreter and type some code. Try `echo "Hello"` with Bash. Leave **File** blank and save the script to store its source in SQLite. Use **Browse** to work on an existing file in place.
 3. Press **▶**. Output shows stdout and stderr with ANSI colors. Send a line to the running process from the bottom input field. Linux checks for processes waiting on stdin through `/proc`, including child processes. Manual input works on every platform.
 
-New libraries default to English and the dark theme. Open **Settings** with the gear button to change the language, theme or run history limit. Existing preferences are preserved. In VS Code, System follows the editor window.
+New libraries default to English and the dark theme. Open **Settings** with the gear button to change the language, theme or run history limit. The two clients remember their theme choices separately. **System** on desktop follows the OS. In the extension, choose **VS Code** to match the current window’s colors, including custom editor, sidebar and terminal backgrounds. Changes apply immediately. The embedded editor uses Monaco syntax highlighting.
 
 ## Working with scripts
 

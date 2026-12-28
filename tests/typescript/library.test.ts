@@ -4,6 +4,7 @@ import { existsSync, readFileSync, writeFileSync, mkdtempSync, rmSync } from 'no
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { validRequest } from '../../packages/agent/protocol.ts';
 import { Engine } from '../../packages/core/engine.ts';
 import { cliConfig } from '../../packages/core/config.ts';
 import { joinArgs, splitArgs, type Script } from '../../packages/core/model.ts';
@@ -156,6 +157,25 @@ test('new libraries default to English and dark, explicit System preference surv
     e = f.start();
   assert.equal(e.snapshot().preferences.language, 'en');
   assert.equal(e.snapshot().preferences.theme, 'dark');
+  assert.equal(e.snapshot().preferences.vscodeTheme, 'dark');
   e.request({ action: 'preferences', change: { theme: 'system' } });
   assert.equal(f.start().snapshot().preferences.theme, 'system');
+});
+
+test('VS Code inherits the old choice once and follows its window independently', (t) => {
+  const f = fixture(t);
+  writeFileSync(join(f.dir, 'settings.json'), JSON.stringify({ theme: 'light' }));
+  const e = f.start();
+  assert.equal(e.snapshot().preferences.vscodeTheme, 'light');
+  assert.equal(
+    validRequest({ action: 'preferences', change: { vscodeTheme: 'unknown' as 'light' } }),
+    false,
+  );
+  e.request({ action: 'preferences', change: { vscodeTheme: 'system' } });
+  const next = f.start();
+  assert.equal(next.snapshot().preferences.theme, 'light');
+  next.request({ action: 'preferences', change: { theme: 'dark' } });
+  const preferences = f.start().snapshot().preferences;
+  assert.equal(preferences.theme, 'dark');
+  assert.equal(preferences.vscodeTheme, 'system');
 });

@@ -187,6 +187,50 @@ async function run() {
     "document.querySelectorAll('.script').length===1 && !document.querySelector('.deletion')",
   );
   console.log('Stats, filters, comparison, log, settings, Monaco, drag-and-drop and delete OK');
+
+  await win.loadFile(join(__dirname, 'theme.html'));
+  await waitFor(
+    "document.querySelector('.settings-button') && document.body.dataset.theme === 'dark'",
+  );
+  await click('.settings-button');
+  await click('.theme-option.vscode');
+  await waitFor("document.body.dataset.follow==='vscode' && document.body.dataset.theme==='light'");
+  await capture('settings-vscode');
+  await click('.settings .primary');
+  await contents.executeJavaScript(`
+    const background = (selector) => {
+      const element = document.querySelector(selector);
+      return element && getComputedStyle(element).backgroundColor;
+    };
+    const setColor = (token, color) => document.documentElement.style.setProperty('--vscode-' + token, color);
+  `);
+  await waitFor(
+    "background('body')==='rgb(255, 228, 239)' && background('aside')==='rgb(247, 204, 223)'",
+  );
+  await waitFor("background('.xterm-viewport')==='rgb(255, 228, 239)'");
+  await capture('vscode-pink');
+  await contents.executeJavaScript("setColor('terminal-background', '#fdf5fa')");
+  await waitFor("background('.xterm-viewport')==='rgb(253, 245, 250)'");
+  await click('nav button:last-child');
+  await waitFor("background('.source .monaco-editor-background')==='rgb(255, 228, 239)'");
+  await contents.executeJavaScript("setColor('editor-background', 'rgb(237, 245, 255)')");
+  await waitFor("background('.source .monaco-editor-background')==='rgb(237, 245, 255)'");
+  await contents.executeJavaScript(
+    "document.body.classList.replace('vscode-light', 'vscode-dark');setColor('editor-background','#302039')",
+  );
+  await waitFor(
+    "document.body.dataset.theme==='dark' && background('.source .monaco-editor-background')==='rgb(48, 32, 57)'",
+  );
+  await click('.settings-button');
+  await click('.theme-option.light');
+  await waitFor(
+    "document.body.dataset.follow==='false' && background('body')==='rgb(244, 246, 250)'",
+  );
+  await click('.theme-option.vscode');
+  await waitFor("document.body.dataset.follow==='vscode'");
+  console.log(
+    'VS Code custom palette, live terminal and editor changes and fixed theme overrides OK',
+  );
 }
 run().then(
   () => app.exit(0),

@@ -1,3 +1,4 @@
+import type { Appearance } from './theme.ts';
 import React, { useEffect, useRef, useState } from 'react';
 import { Editor } from './Editor.tsx';
 import { joinArgs, splitArgs, type Script } from '../core/model.ts';
@@ -5,7 +6,7 @@ import { describe, type Execute, type T } from './i18n.ts';
 interface Props {
   initial: Script;
   platform: string;
-  light: boolean;
+  appearance: Appearance;
   t: T;
   execute: Execute;
   error: string;
@@ -24,7 +25,7 @@ const shells = [
   'node',
   'direct',
 ];
-export function ScriptForm({ initial, light, t, execute, error, close, platform }: Props) {
+export function ScriptForm({ initial, appearance, t, execute, error, close, platform }: Props) {
   const [draft, setDraft] = useState(initial),
     [args, setArgs] = useState(joinArgs(initial.args)),
     [env, setEnv] = useState(JSON.stringify(initial.env, null, 2));
@@ -267,7 +268,7 @@ export function ScriptForm({ initial, light, t, execute, error, close, platform 
           </button>
         </div>
         <Editor
-          light={light}
+          appearance={appearance}
           shell={draft.shell}
           path={draft.path}
           readOnly={busy}

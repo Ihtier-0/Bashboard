@@ -47,6 +47,8 @@ export function validRetention(value: unknown): value is number {
 export interface Preferences {
   retention: number;
   theme: 'system' | 'light' | 'dark';
+  // Older Agents send only the shared theme. System follows the current host.
+  vscodeTheme?: Preferences['theme'];
   language: 'en' | 'ru';
 }
 export type Row = { id: string } | { category: string };

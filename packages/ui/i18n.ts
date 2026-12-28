@@ -112,6 +112,7 @@ export const ru = {
   Dark: 'Тёмная',
   Light: 'Светлая',
   System: 'Системная',
+  'Use the colors of the current VS Code theme': 'Использовать цвета текущей темы VS Code',
   Running: 'Запущено',
   'Stop all': 'Остановить все',
   Run: 'Запустить',
