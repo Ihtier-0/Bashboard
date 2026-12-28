@@ -1,3 +1,5 @@
+import { invocation, copyCommand } from './command.ts';
+import { resolveEnvironment, publicScript, savedEnvironment, redact } from './environment.ts';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { isDeepStrictEqual } from 'node:util';
 import { EventEmitter } from 'node:events';
@@ -81,7 +83,7 @@ export class Engine extends EventEmitter {
         const a = this.active.get(s.id),
           h = this.histories[s.id] || [];
         return {
-          ...s,
+          ...publicScript(s),
           status: a?.status || h[0]?.status || 'idle',
           pid: a?.child.pid,
           bytes: a?.bytes,
@@ -126,6 +128,7 @@ export class Engine extends EventEmitter {
       throw new Error('Specify a name and valid arguments.');
     if (this.active.has(s.id)) throw new Error('Stop the script first');
     const before = this.scripts.find((old) => old.id === s.id);
+    s.env = savedEnvironment(s.env, before?.env);
     const store = (item: Script) => {
       const next = this.scripts.slice();
       if (before) next[next.indexOf(before)] = item;
@@ -171,36 +174,25 @@ export class Engine extends EventEmitter {
     this.emit('output', id, chunk, false, a.bytes);
   }
   private invocation(id: string) {
-    const s = this.script(id),
-      file = this.source(id),
-      cwd = s.cwd
-        ? resolve(dirname(this.path), s.cwd)
-        : s.path
-          ? dirname(file)
-          : dirname(this.path);
-    const shell = s.shell || 'bash';
-    let executable = shell,
-      args = [file, ...s.args];
-    if (shell === 'powershell' || shell === 'pwsh') args = ['-NoProfile', '-File', file, ...s.args];
-    if (shell === 'cmd' || shell === 'cmd.exe') {
-      if ([file, ...s.args].some((x) => /[&|<>^%\r\n!" ]/.test(x)))
-        throw new Error(
-          'CMD paths/arguments with spaces or metacharacters are not supported yet; use PowerShell',
-        );
-      args = ['/d', '/c', file, ...s.args];
-    }
-    if (shell === 'direct') {
-      executable = file;
-      args = s.args;
-    }
-    return { executable, args, cwd, env: s.env };
+    return invocation(this.script(id), this.source(id), dirname(this.path));
   }
   run(id: string) {
     if (this.active.has(id)) throw new Error('Already running');
-    const { executable, args, cwd, env } = this.invocation(id);
+    const { executable, args, cwd, batch, wsl } = this.invocation(id);
+    const { env, secrets } = resolveEnvironment(this.script(id).env);
+    const filters = [redact(secrets), redact(secrets)];
+    if (wsl && Object.keys(env).length) {
+      env.WSLENV = [
+        process.env.WSLENV,
+        ...Object.keys(env).filter((key) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(key)),
+      ]
+        .filter(Boolean)
+        .join(':');
+    }
     const child = spawn(executable, args, {
       cwd,
-      env: { ...process.env, ...env },
+      env: { ...process.env, ...env, ...batch },
+      windowsVerbatimArguments: !!batch,
       stdio: 'pipe',
       windowsHide: true,
       detached: process.platform !== 'win32',
@@ -220,7 +212,7 @@ export class Engine extends EventEmitter {
     [child.stdout, child.stderr].forEach((stream, i) =>
       stream.on('data', (b: Buffer) => {
         a.bytes += b.length;
-        this.append(id, a, decoders[i].write(b));
+        this.append(id, a, filters[i](decoders[i].write(b)));
       }),
     );
     child.stdin.on('error', () => {});
@@ -230,7 +222,7 @@ export class Engine extends EventEmitter {
     });
     child.once('close', (code) => {
       clearInterval(a.timer);
-      for (const d of decoders) this.append(id, a, d.end());
+      decoders.forEach((d, i) => this.append(id, a, filters[i](d.end(), true)));
       this.append(id, a, `\n[exit code: ${code ?? 'none'}]\n`);
       const run: Run = {
         id: randomUUID(),
@@ -307,7 +299,10 @@ export class Engine extends EventEmitter {
       return true;
     }
     if (req.action === 'save') {
-      if (req.previous && !isDeepStrictEqual(this.script(req.script.id), definition(req.previous)))
+      if (
+        req.previous &&
+        !isDeepStrictEqual(publicScript(this.script(req.script.id)), definition(req.previous))
+      )
         throw new Error('Script changed in another window. Reopen the editor before saving.');
       return this.save(req.script, req.content);
     }
@@ -387,12 +382,8 @@ export class Engine extends EventEmitter {
         break;
       case 'runLog':
         return this.storage.log(id, req.runId);
-      case 'copy': {
-        const { executable, args } = this.invocation(id);
-        const windows = process.platform === 'win32';
-        const quote = (v: string) => "'" + v.replaceAll("'", windows ? "''" : "'\\''") + "'";
-        return (windows ? '& ' : '') + [executable, ...args].map(quote).join(' ');
-      }
+      case 'copy':
+        return copyCommand(this.invocation(id));
       case 'open':
         return this.source(id);
       case 'readSource':

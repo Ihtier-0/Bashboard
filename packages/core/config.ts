@@ -53,6 +53,23 @@ export function loadScripts(path: string): Script[] {
             .update(`${index}:${row.name}:${row.path}`)
             .digest('hex')
             .slice(0, 20);
+    if (
+      !row.name.trim() ||
+      typeof category !== 'string' ||
+      (row.shell !== undefined && typeof row.shell !== 'string') ||
+      (row.cwd !== undefined && typeof row.cwd !== 'string') ||
+      (row.env !== undefined &&
+        (!row.env ||
+          typeof row.env !== 'object' ||
+          Array.isArray(row.env) ||
+          Object.entries(row.env).some(
+            ([k, v]) => !k || /[=\0]/.test(k) || typeof v !== 'string' || v.includes('\0'),
+          ))) ||
+      (row.args !== undefined &&
+        typeof row.args !== 'string' &&
+        (!Array.isArray(row.args) || row.args.some((v: unknown) => typeof v !== 'string')))
+    )
+      throw new Error('Invalid script at ' + index);
     output.push({
       id,
       name: row.name,
@@ -66,9 +83,9 @@ export function loadScripts(path: string): Script[] {
     });
   }
   raw.forEach((row: any, i: number) =>
-    Array.isArray(row.scripts)
+    Array.isArray(row?.scripts)
       ? row.scripts.forEach((s: any, j: number) => add(s, row.name, `${i}.${j}`))
-      : add(row, row.category || '', String(i)),
+      : add(row, row?.category || '', String(i)),
   );
   if (new Set(output.map((s) => s.id)).size !== output.length)
     throw new Error('Duplicate script IDs');
