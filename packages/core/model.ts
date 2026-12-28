@@ -1,22 +1,125 @@
 export type Status = 'idle' | 'running' | 'waiting' | 'success' | 'failed' | 'cancelled';
-export interface Script { id: string; name: string; path: string; args: string[]; cwd: string; shell: string; category: string; env: Record<string,string> }
-export interface Run { id: string; startedAt: number; finishedAt: number; exitCode: number | null; status: Status; outputBytes: number; log: string }
-export interface ScriptView extends Script { status: Status; pid?: number; startedAt?: number; log: string; history: Run[] }
-export interface Snapshot { configPath: string; scripts: ScriptView[]; platform: string; waitingDetection: boolean }
-export type Request = { action: 'snapshot' } | { action:'save'; script: Script } | { action:'delete'|'run'|'stop'|'clear'|'copy'|'open'; id:string } | { action:'input'; id:string; value:string } | {action:'readSource';id:string} | {action:'writeSource';id:string;value:string} | {action:'pickFile'};
+export interface Script {
+  id: string;
+  name: string;
+  path: string;
+  args: string[];
+  cwd: string;
+  shell: string;
+  category: string;
+  env: Record<string, string>;
+}
+export const MAX_LOG = 500_000;
+export interface RunSummary {
+  id: string;
+  startedAt: number;
+  finishedAt: number;
+  exitCode: number | null;
+  status: Status;
+  outputBytes: number;
+}
+export interface Run extends RunSummary {
+  log: string;
+}
+export interface ScriptView extends Script {
+  status: Status;
+  pid?: number;
+  startedAt?: number;
+  log: string;
+  history: RunSummary[];
+}
+export interface Snapshot {
+  configPath: string;
+  scripts: ScriptView[];
+  platform: string;
+  waitingDetection: boolean;
+}
+export type Request =
+  | { action: 'snapshot' }
+  | { action: 'stopAll' }
+  | { action: 'save'; script: Script; previous?: Script }
+  | { action: 'delete' | 'run' | 'stop' | 'clear' | 'copy' | 'open'; id: string }
+  | { action: 'input'; id: string; value: string }
+  | { action: 'readSource'; id: string }
+  | { action: 'writeSource'; id: string; value: string; previous?: string }
+  | { action: 'runLog'; id: string; runId: string }
+  | { action: 'pickFile' };
+export type AgentRequest = Exclude<Request, { action: 'pickFile' | 'snapshot' }>;
+export type Change =
+  | { kind: 'snapshot'; snapshot: Snapshot }
+  | { kind: 'state'; state: Snapshot }
+  | { kind: 'output'; id: string; text: string; reset: boolean }
+  | { kind: 'disconnected' };
+
+export function applyChange(previous: Snapshot | null, change: Change): Snapshot | null {
+  if (change.kind === 'disconnected') return null;
+  if (change.kind === 'snapshot') return change.snapshot;
+  if (change.kind === 'state') {
+    const logs = new Map(previous?.scripts.map((s) => [s.id, s.log]));
+    return {
+      ...change.state,
+      scripts: change.state.scripts.map((s) => ({ ...s, log: logs.get(s.id) ?? '' })),
+    };
+  }
+  if (!previous) return null;
+  return {
+    ...previous,
+    scripts: previous.scripts.map((s) =>
+      s.id !== change.id
+        ? s
+        : {
+            ...s,
+            log: ((change.reset ? '' : s.log) + change.text).slice(-MAX_LOG),
+          },
+    ),
+  };
+}
+
+// Only script definition fields belong in scripts.json or an edit request.
+export function definition({ id, name, path, args, cwd, shell, category, env }: Script): Script {
+  return { id, name, path, args, cwd, shell, category, env };
+}
+
 export type Reply = { ok: true; value?: unknown } | { ok: false; error: string };
 export function splitArgs(text: string): string[] {
-  const result: string[] = []; let token = '', quote = '', started = false;
-  for (let i=0;i<text.length;i++) { const c=text[i];
-    if(c==='\\' && quote!=="'" && i+1<text.length){ token+=text[++i]; started=true; }
-    else if(quote){ if(c===quote) quote=''; else token+=c; }
-    else if(c==='"'||c==="'"){quote=c;started=true;}
-    else if(/\s/.test(c)){ if(started){result.push(token);token='';started=false;} }
-    else {token+=c;started=true;}
+  const result: string[] = [];
+  let token = '',
+    quote = '',
+    started = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '\\' && quote !== "'" && i + 1 < text.length) {
+      token += text[++i];
+      started = true;
+    } else if (quote) {
+      if (c === quote) quote = '';
+      else token += c;
+    } else if (c === '"' || c === "'") {
+      quote = c;
+      started = true;
+    } else if (/\s/.test(c)) {
+      if (started) {
+        result.push(token);
+        token = '';
+        started = false;
+      }
+    } else {
+      token += c;
+      started = true;
+    }
   }
-  if(quote) throw new Error('Unclosed quote in arguments'); if(started)result.push(token);return result;
+  if (quote) throw new Error('Unclosed quote in arguments');
+  if (started) result.push(token);
+  return result;
 }
-export function stats(runs:Run[]) {
-  const durations=runs.map(r=>Math.max(0,r.finishedAt-r.startedAt)).sort((a,b)=>a-b);
-  return {count:runs.length, success:runs.length?runs.filter(r=>r.status==='success').length/runs.length:0, average:durations.length?durations.reduce((a,b)=>a+b,0)/durations.length:0, p95:durations.length?durations[Math.ceil(durations.length*.95)-1]:0, min:durations[0]??0,max:durations.at(-1)??0};
+export function stats(runs: RunSummary[]) {
+  const durations = runs.map((r) => Math.max(0, r.finishedAt - r.startedAt)).sort((a, b) => a - b);
+  return {
+    count: runs.length,
+    success: runs.length ? runs.filter((r) => r.status === 'success').length / runs.length : 0,
+    average: durations.length ? durations.reduce((a, b) => a + b, 0) / durations.length : 0,
+    p95: durations.length ? durations[Math.ceil(durations.length * 0.95) - 1] : 0,
+    min: durations[0] ?? 0,
+    max: durations.at(-1) ?? 0,
+  };
 }

@@ -1,16 +1,116 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,writeFileSync,readFileSync,rmSync,existsSync} from 'node:fs';
-import {tmpdir} from 'node:os';
-import {join} from 'node:path';
-import {Engine} from '../../packages/core/engine.ts';
-import {splitArgs,stats} from '../../packages/core/model.ts';
-import {loadScripts} from '../../packages/core/config.ts';
-import type {Script} from '../../packages/core/model.ts';
-const wait=async(fn:()=>boolean)=>{const end=Date.now()+10000;while(!fn()){if(Date.now()>end)throw new Error('Timed out');await new Promise(r=>setTimeout(r,25));}};
-function fixture(){const dir=mkdtempSync(join(tmpdir(),'bashboard-test-'));const path=join(dir,'scripts.json');const script:Script={id:'test',name:'Test',path:'sample.js',shell:process.execPath,args:[],cwd:'',env:{},category:''};writeFileSync(path,JSON.stringify([script]));return {dir,path,script,clean:()=>rmSync(dir,{recursive:true,force:true})};}
-test('legacy arguments and grouped config migrate with stable identity',()=>{const f=fixture();try{writeFileSync(f.path,JSON.stringify([{name:'Group',scripts:[{name:'hello',path:'hello.sh',args:'--name "two words" \'\' '}]}]));const before=loadScripts(f.path)[0];assert.deepEqual(before.args,['--name','two words','']);assert.equal(before.category,'Group');const engine=new Engine(f.path);engine.save({...before,name:'renamed'});assert.equal(loadScripts(f.path)[0].id,before.id);assert.ok(existsSync(f.path+'.bak'));assert.match(readFileSync(f.path+'.bak','utf8'),/hello/);}finally{f.clean();}});
-test('argument parser handles empty arguments and invalid quoting',()=>{assert.deepEqual(splitArgs('a "b c" \'\' d\\ e'),['a','b c','','d e']);assert.throws(()=>splitArgs('"unfinished'));});
-test('execution, stdin, stderr, duplicate protection, statistics persist',async()=>{const f=fixture();try{writeFileSync(join(f.dir,'sample.js'),"process.stderr.write('warning\\n'); process.stdout.write('ready\\n'); process.stdin.once('data',d=>{console.log('received:'+d.toString().trim());process.exit(0)})");const engine=new Engine(f.path);engine.run('test');assert.throws(()=>engine.run('test'),/Already running/);await wait(()=>engine.snapshot().scripts[0].log.includes('ready'));await engine.request({action:'input',id:'test',value:'hello'});await wait(()=>engine.snapshot().scripts[0].status==='success');const s=engine.snapshot().scripts[0];assert.match(s.log,/warning/);assert.match(s.log,/received:hello/);assert.equal(s.history[0].exitCode,0);assert.ok(s.history[0].outputBytes>0);assert.equal(stats(s.history).success,1);const restored=new Engine(f.path);assert.equal(restored.snapshot().scripts[0].history.length,1);assert.match(restored.snapshot().scripts[0].log,/received:hello/);}finally{f.clean();}});
-test('nonzero exit and cancellation are attributed to the correct script',async()=>{const f=fixture();try{writeFileSync(join(f.dir,'sample.js'),'process.exit(7)');const engine=new Engine(f.path);engine.run('test');await wait(()=>engine.snapshot().scripts[0].status==='failed');assert.equal(engine.snapshot().scripts[0].history[0].exitCode,7);writeFileSync(join(f.dir,'sample.js'),"console.log('started');setInterval(()=>{},1000)");engine.run('test');await wait(()=>engine.snapshot().scripts[0].log.includes('started'));engine.stop('test');await wait(()=>engine.snapshot().scripts[0].status==='cancelled');assert.equal(engine.snapshot().scripts[0].history.length,2);}finally{f.clean();}});
-test('missing executable is recorded as a failed run',async()=>{const f=fixture();try{const engine=new Engine(f.path);engine.save({...f.script,shell:'bashboard-no-such-executable-123'});engine.run('test');await wait(()=>engine.snapshot().scripts[0].status==='failed');assert.match(engine.snapshot().scripts[0].log,/error:/);}finally{f.clean();}});
+import { mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Engine } from '../../packages/core/engine.ts';
+import { splitArgs, stats } from '../../packages/core/model.ts';
+import { loadScripts } from '../../packages/core/config.ts';
+import type { Script } from '../../packages/core/model.ts';
+const wait = async (fn: () => boolean) => {
+  const end = Date.now() + 10000;
+  while (!fn()) {
+    if (Date.now() > end) throw new Error('Timed out');
+    await new Promise((r) => setTimeout(r, 25));
+  }
+};
+function fixture() {
+  const dir = mkdtempSync(join(tmpdir(), 'bashboard-test-'));
+  const path = join(dir, 'scripts.json');
+  const script: Script = {
+    id: 'test',
+    name: 'Test',
+    path: 'sample.js',
+    shell: process.execPath,
+    args: [],
+    cwd: '',
+    env: {},
+    category: '',
+  };
+  writeFileSync(path, JSON.stringify([script]));
+  return { dir, path, script, clean: () => rmSync(dir, { recursive: true, force: true }) };
+}
+test('legacy arguments and grouped config migrate with stable identity', () => {
+  const f = fixture();
+  try {
+    writeFileSync(
+      f.path,
+      JSON.stringify([
+        {
+          name: 'Group',
+          scripts: [{ name: 'hello', path: 'hello.sh', args: '--name "two words" \'\' ' }],
+        },
+      ]),
+    );
+    const before = loadScripts(f.path)[0];
+    assert.deepEqual(before.args, ['--name', 'two words', '']);
+    assert.equal(before.category, 'Group');
+    const engine = new Engine(f.path);
+    engine.save({ ...before, name: 'renamed' });
+    assert.equal(loadScripts(f.path)[0].id, before.id);
+    assert.ok(existsSync(f.path + '.bak'));
+    assert.match(readFileSync(f.path + '.bak', 'utf8'), /hello/);
+  } finally {
+    f.clean();
+  }
+});
+test('argument parser handles empty arguments and invalid quoting', () => {
+  assert.deepEqual(splitArgs('a "b c" \'\' d\\ e'), ['a', 'b c', '', 'd e']);
+  assert.throws(() => splitArgs('"unfinished'));
+});
+test('execution, stdin, stderr, duplicate protection, statistics persist', async () => {
+  const f = fixture();
+  try {
+    writeFileSync(
+      join(f.dir, 'sample.js'),
+      "process.stderr.write('warning\\n'); process.stdout.write('ready\\n'); process.stdin.once('data',d=>{console.log('received:'+d.toString().trim());process.exit(0)})",
+    );
+    const engine = new Engine(f.path);
+    engine.run('test');
+    assert.throws(() => engine.run('test'), /Already running/);
+    await wait(() => engine.snapshot().scripts[0].log.includes('ready'));
+    await engine.request({ action: 'input', id: 'test', value: 'hello' });
+    await wait(() => engine.snapshot().scripts[0].status === 'success');
+    const s = engine.snapshot().scripts[0];
+    assert.match(s.log, /warning/);
+    assert.match(s.log, /received:hello/);
+    assert.equal(s.history[0].exitCode, 0);
+    assert.ok(s.history[0].outputBytes > 0);
+    assert.equal(stats(s.history).success, 1);
+    const restored = new Engine(f.path);
+    assert.equal(restored.snapshot().scripts[0].history.length, 1);
+    assert.match(restored.snapshot().scripts[0].log, /received:hello/);
+  } finally {
+    f.clean();
+  }
+});
+test('nonzero exit and cancellation are attributed to the correct script', async () => {
+  const f = fixture();
+  try {
+    writeFileSync(join(f.dir, 'sample.js'), 'process.exit(7)');
+    const engine = new Engine(f.path);
+    engine.run('test');
+    await wait(() => engine.snapshot().scripts[0].status === 'failed');
+    assert.equal(engine.snapshot().scripts[0].history[0].exitCode, 7);
+    writeFileSync(join(f.dir, 'sample.js'), "console.log('started');setInterval(()=>{},1000)");
+    engine.run('test');
+    await wait(() => engine.snapshot().scripts[0].log.includes('started'));
+    engine.stop('test');
+    await wait(() => engine.snapshot().scripts[0].status === 'cancelled');
+    assert.equal(engine.snapshot().scripts[0].history.length, 2);
+  } finally {
+    f.clean();
+  }
+});
+test('missing executable is recorded as a failed run', async () => {
+  const f = fixture();
+  try {
+    const engine = new Engine(f.path);
+    engine.save({ ...f.script, shell: 'bashboard-no-such-executable-123' });
+    engine.run('test');
+    await wait(() => engine.snapshot().scripts[0].status === 'failed');
+    assert.match(engine.snapshot().scripts[0].log, /error:/);
+  } finally {
+    f.clean();
+  }
+});

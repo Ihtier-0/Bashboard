@@ -1,10 +1,122 @@
 import * as vscode from 'vscode';
-import {randomBytes} from 'node:crypto';
-import {Engine} from '../../packages/core/engine.ts';
-import type {Request,Reply} from '../../packages/core/model.ts';
-let engine:Engine|undefined;
-export function activate(context:vscode.ExtensionContext){const config=vscode.workspace.getConfiguration('bashboard').get<string>('configPath');try{engine=new Engine(config||undefined);}catch(e){vscode.window.showErrorMessage(`Bashboard: ${e}`);return;}const actual=engine;const views=new Set<vscode.Webview>();
-  async function handle(req:Request):Promise<Reply>{try{if(!vscode.workspace.isTrusted)throw new Error('Trust this workspace before running scripts');let value:unknown;switch(req.action){case 'pickFile':value=(await vscode.window.showOpenDialog({canSelectMany:false,canSelectFiles:true,canSelectFolders:false}))?.[0]?.fsPath;break;case 'copy':{const s=actual.script(req.id);await vscode.env.clipboard.writeText([s.shell,actual.source(req.id),...s.args].map(v=>JSON.stringify(v)).join(' '));break;}case 'open':await vscode.window.showTextDocument(vscode.Uri.file(actual.source(req.id)));break;case 'writeSource':if(actual.snapshot().scripts.find(s=>s.id===req.id)?.pid)throw new Error('Stop before editing');await vscode.workspace.fs.writeFile(vscode.Uri.file(actual.source(req.id)),Buffer.from(req.value));break;default:value=await actual.request(req);}return {ok:true,value};}catch(e){return {ok:false,error:String(e)};}}
-  const attach=(webview:vscode.Webview,disposables:vscode.Disposable[])=>{const base=vscode.Uri.joinPath(context.extensionUri,'dist');webview.options={enableScripts:true,localResourceRoots:[base]};const nonce=randomBytes(18).toString('base64');const js=webview.asWebviewUri(vscode.Uri.joinPath(base,'ui.js'));const css=webview.asWebviewUri(vscode.Uri.joinPath(base,'ui.css'));webview.html=`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src ${webview.cspSource} 'unsafe-inline'; font-src ${webview.cspSource};"><link rel="stylesheet" href="${css}"></head><body class="vscode"><div id="root"></div><script nonce="${nonce}" src="${js}"></script></body></html>`;views.add(webview);disposables.push(webview.onDidReceiveMessage(async m=>{if(typeof m?.id!=='number'||!m.request)return;await webview.postMessage({id:m.id,reply:await handle(m.request)});}),{dispose:()=>views.delete(webview)});};
-  context.subscriptions.push(vscode.window.registerWebviewViewProvider('bashboard.scripts',{resolveWebviewView(view){const ds:vscode.Disposable[]=[];attach(view.webview,ds);view.onDidDispose(()=>ds.forEach(d=>d.dispose()));}}),vscode.commands.registerCommand('bashboard.open',()=>{const p=vscode.window.createWebviewPanel('bashboard.dashboard','Bashboard',vscode.ViewColumn.One,{enableScripts:true,retainContextWhenHidden:true});const ds:vscode.Disposable[]=[];attach(p.webview,ds);p.onDidDispose(()=>ds.forEach(d=>d.dispose()));}));actual.on('change',s=>{for(const v of views)v.postMessage({snapshot:s});});actual.on('warning',msg=>vscode.window.showWarningMessage(String(msg)));}
-export function deactivate(){engine?.stopAll();}
+import { randomBytes } from 'node:crypto';
+import { join } from 'node:path';
+import { AgentClient } from '../../packages/agent/client.ts';
+import { handle, type NativeActions } from '../../packages/agent/host.ts';
+import type { Change, Request } from '../../packages/core/model.ts';
+
+const native: NativeActions = {
+  async confirm(message) {
+    return (
+      (await vscode.window.showWarningMessage(message, { modal: true }, 'Confirm')) === 'Confirm'
+    );
+  },
+  async pickFile() {
+    return (
+      await vscode.window.showOpenDialog({
+        canSelectMany: false,
+        canSelectFiles: true,
+        canSelectFolders: false,
+      })
+    )?.[0]?.fsPath;
+  },
+  copy(text) {
+    return vscode.env.clipboard.writeText(text);
+  },
+  open(path) {
+    return vscode.window.showTextDocument(vscode.Uri.file(path));
+  },
+};
+export function activate(context: vscode.ExtensionContext) {
+  if (!vscode.workspace.isTrusted) return;
+  const config = vscode.workspace.getConfiguration('bashboard').get<string>('configPath');
+  const views = new Set<vscode.Webview>();
+  let client: AgentClient | undefined;
+  const disconnect = () => {
+    client?.close();
+    client = undefined;
+  };
+  context.subscriptions.push({ dispose: disconnect });
+  function getClient() {
+    if (!client) {
+      client = new AgentClient({ config, entry: join(context.extensionPath, 'dist', 'agent.cjs') });
+      client.on('change', (change: Change) => {
+        if (vscode.workspace.isTrusted) for (const view of views) void view.postMessage({ change });
+      });
+      client.on('warning', (msg) => vscode.window.showWarningMessage(String(msg)));
+    }
+    return client;
+  }
+  async function dispatch(r: Request) {
+    try {
+      if (!vscode.workspace.isTrusted)
+        throw new Error('Trust this workspace before using Bashboard');
+      return await handle(getClient(), native, r);
+    } catch (error) {
+      return { ok: false, error: String(error) };
+    }
+  }
+  // A hidden webview can miss deltas while the host stays connected.
+  function refresh(view: vscode.Webview) {
+    if (!client?.pid || !vscode.workspace.isTrusted) return;
+    void client.request({ action: 'snapshot' }).then(
+      (snapshot) => {
+        if (views.has(view)) void view.postMessage({ change: { kind: 'snapshot', snapshot } });
+      },
+      () => {
+        /* A successful reconnect publishes a fresh snapshot. */
+      },
+    );
+  }
+  const attach = (webview: vscode.Webview, disposables: vscode.Disposable[]) => {
+    const base = vscode.Uri.joinPath(context.extensionUri, 'dist');
+    webview.options = { enableScripts: true, localResourceRoots: [base] };
+    const nonce = randomBytes(18).toString('base64');
+    const js = webview.asWebviewUri(vscode.Uri.joinPath(base, 'ui.js'));
+    const css = webview.asWebviewUri(vscode.Uri.joinPath(base, 'ui.css'));
+    webview.html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src ${webview.cspSource} 'unsafe-inline'; font-src ${webview.cspSource};"><link rel="stylesheet" href="${css}"></head><body class="vscode"><div id="root"></div><script nonce="${nonce}" src="${js}"></script></body></html>`;
+    views.add(webview);
+    disposables.push(
+      webview.onDidReceiveMessage(async (m) => {
+        if (typeof m?.id !== 'number' || !m.request) return;
+        await webview.postMessage({ id: m.id, reply: await dispatch(m.request) });
+      }),
+      {
+        dispose: () => {
+          views.delete(webview);
+          if (!views.size) disconnect();
+        },
+      },
+    );
+  };
+  context.subscriptions.push(
+    vscode.window.registerWebviewViewProvider('bashboard.scripts', {
+      resolveWebviewView(view) {
+        const ds: vscode.Disposable[] = [];
+        attach(view.webview, ds);
+        ds.push(
+          view.onDidChangeVisibility(() => {
+            if (view.visible) refresh(view.webview);
+          }),
+        );
+        view.onDidDispose(() => ds.forEach((d) => d.dispose()));
+      },
+    }),
+    vscode.commands.registerCommand('bashboard.open', () => {
+      const p = vscode.window.createWebviewPanel(
+        'bashboard.dashboard',
+        'Bashboard',
+        vscode.ViewColumn.One,
+        { enableScripts: true, retainContextWhenHidden: true },
+      );
+      const ds: vscode.Disposable[] = [];
+      attach(p.webview, ds);
+      ds.push(
+        p.onDidChangeViewState(() => {
+          if (p.visible) refresh(p.webview);
+        }),
+      );
+      p.onDidDispose(() => ds.forEach((d) => d.dispose()));
+    }),
+  );
+}

@@ -1,6 +1,73 @@
 {
-  "name":"bashboard", "displayName":"Bashboard", "description":"Run, monitor and manage your scripts", "version":"0.1.0", "publisher":"Ihtier-0", "license":"MIT", "engines":{"vscode":"^1.90.0"}, "categories":["Other"], "main":"./dist/extension.cjs", "extensionKind":["workspace"], "activationEvents":["onView:bashboard.scripts","onCommand:bashboard.open"],
-  "repository":{"type":"git","url":"https://github.com/Ihtier-0/Bashboard"},
-  "contributes":{"commands":[{"command":"bashboard.open","title":"Bashboard: Open Dashboard"}],"viewsContainers":{"activitybar":[{"id":"bashboard","title":"Bashboard","icon":"icon.svg"}]},"views":{"bashboard":[{"type":"webview","id":"bashboard.scripts","name":"Scripts"}]},"configuration":{"title":"Bashboard","properties":{"bashboard.configPath":{"type":"string","default":"","description":"Optional absolute path to scripts.json on the extension host."}}}},
-  "capabilities":{"untrustedWorkspaces":{"supported":false}}, "files":["dist","icon.svg","README.md","LICENSE"]
+  "name": "bashboard",
+  "displayName": "Bashboard",
+  "description": "Run, monitor and manage your scripts",
+  "version": "0.1.0",
+  "publisher": "Ihtier-0",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./dist/extension.cjs",
+  "extensionKind": [
+    "workspace"
+  ],
+  "activationEvents": [
+    "onView:bashboard.scripts",
+    "onCommand:bashboard.open"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Ihtier-0/Bashboard"
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "bashboard.open",
+        "title": "Bashboard: Open Dashboard"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "bashboard",
+          "title": "Bashboard",
+          "icon": "icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "bashboard": [
+        {
+          "type": "webview",
+          "id": "bashboard.scripts",
+          "name": "Scripts"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Bashboard",
+      "properties": {
+        "bashboard.configPath": {
+          "type": "string",
+          "default": "",
+          "description": "Absolute scripts.json path on the extension host. Reload the window after changing this setting."
+        }
+      }
+    }
+  },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    }
+  },
+  "files": [
+    "dist",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ]
 }

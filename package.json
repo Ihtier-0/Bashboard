@@ -7,9 +7,12 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "desktop": "npm run build && electron .",
-    "test": "node --experimental-strip-types --test tests/typescript/*.test.ts",
-    "package:desktop": "npm run build && electron-builder",
-    "package:vscode": "npm run build && cd apps/vscode && vsce package --no-dependencies"
+    "test": "npm run build && node --experimental-strip-types --test tests/typescript/*.test.ts",
+    "package:desktop": "npm run build && electron-builder --publish never",
+    "package:vscode": "npm run build && cd apps/vscode && vsce package --no-dependencies",
+    "typecheck": "tsc --noEmit",
+    "smoke:desktop": "node --experimental-strip-types tests/smoke/desktop.ts",
+    "format": "prettier --write apps/*/*.ts packages scripts/build.mjs tests/typescript tests/smoke"
   },
   "dependencies": {
     "react": "^19.0.0",
@@ -23,14 +26,20 @@
     "electron-builder": "^26.0.0",
     "esbuild": "^0.25.0",
     "typescript": "^5.8.0",
-    "@vscode/vsce": "^3.0.0"
+    "@vscode/vsce": "^3.0.0",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@types/vscode": "1.90.0",
+    "prettier": "^3.5.0"
   },
   "build": {
     "appId": "io.bashboard.app",
     "productName": "Bashboard",
     "files": [
       "dist/desktop/**/*",
-      "package.json"
+      "package.json",
+      "!dist/desktop/agent.cjs"
     ],
     "directories": {
       "output": "release"
@@ -45,12 +54,22 @@
       "target": [
         "AppImage",
         "deb"
-      ]
+      ],
+      "maintainer": "Ikhtierzhon Rakhimov <ihtier_@outlook.com>"
     },
     "mac": {
       "target": [
         "dmg"
       ]
-    }
-  }
+    },
+    "extraResources": [
+      {
+        "from": "dist/desktop/agent.cjs",
+        "to": "agent.cjs"
+      }
+    ]
+  },
+  "description": "Run and monitor local scripts with Bashboard",
+  "author": "Ihtier-0",
+  "homepage": "https://github.com/Ihtier-0/Bashboard"
 }

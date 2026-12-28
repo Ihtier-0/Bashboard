@@ -1,0 +1,168 @@
+import { createServer, type Socket } from 'node:net';
+import { Engine } from '../core/engine.ts';
+import { MAX_LOG, type Change } from '../core/model.ts';
+import { acquire, release, type Location } from './endpoint.ts';
+import {
+  encode,
+  isNonce,
+  matches,
+  nonce,
+  proof,
+  receive,
+  REQUEST_LIMIT,
+  send,
+  validRequest,
+  VERSION,
+  type ClientFrame,
+  type ServerFrame,
+} from './protocol.ts';
+
+export async function startAgent(location: Location, idleMs = 300_000) {
+  const server = createServer();
+  const endpoint = await acquire(server, location.file);
+  if (!endpoint) return;
+  let engine: Engine;
+  try {
+    engine = new Engine(location.config);
+  } catch (error) {
+    release(location.file, endpoint);
+    server.close();
+    throw error;
+  }
+
+  const peers = new Set<Socket>(),
+    clients = new Set<Socket>();
+  let idle: NodeJS.Timeout | undefined,
+    closing = false;
+  let timer: NodeJS.Timeout | undefined;
+  const pending = new Map<string, string>();
+  const broadcast = (frame: ServerFrame) => {
+    for (const socket of clients) send(socket, frame);
+  };
+  const publish = (change: Change) => broadcast({ type: 'change', change });
+  function flush() {
+    clearTimeout(timer);
+    timer = undefined;
+    for (const [id, text] of pending) publish({ kind: 'output', id, text, reset: false });
+    pending.clear();
+  }
+
+  function shutdown() {
+    if (closing) return;
+    closing = true;
+    clearTimeout(idle);
+    engine.stopAll();
+    if (!engine.busy) finish();
+  }
+  function finish() {
+    flush();
+    for (const peer of peers) peer.destroy();
+    release(location.file, endpoint!);
+    server.close();
+    process.off('SIGINT', shutdown);
+    process.off('SIGTERM', shutdown);
+  }
+  function scheduleIdle() {
+    clearTimeout(idle);
+    if (closing) {
+      if (!engine.busy) finish();
+    } else if (!clients.size && !engine.busy) idle = setTimeout(shutdown, idleMs);
+  }
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+  engine.on('change', () => {
+    flush();
+    if (clients.size) publish({ kind: 'state', state: engine.snapshot(false) });
+    scheduleIdle();
+  });
+  engine.on('output', (id: string, text: string, reset: boolean) => {
+    if (!clients.size) return;
+    if (reset) {
+      pending.delete(id);
+      publish({ kind: 'output', id, text: '', reset: true });
+      return;
+    }
+    pending.set(id, ((pending.get(id) ?? '') + text).slice(-MAX_LOG));
+    timer ??= setTimeout(flush, 50);
+  });
+  engine.on('warning', (message) => broadcast({ type: 'warning', message }));
+
+  server.maxConnections = 64;
+  server.on('connection', (socket) => {
+    if (closing) {
+      socket.destroy();
+      return;
+    }
+    peers.add(socket);
+    socket.setNoDelay(true);
+    const deadline = setTimeout(() => socket.destroy(), 3000);
+    socket.on('error', () => socket.destroy());
+    socket.once('close', () => {
+      clearTimeout(deadline);
+      peers.delete(socket);
+      if (clients.delete(socket)) scheduleIdle();
+    });
+    let challenge: string | undefined;
+    receive<ClientFrame>(
+      socket,
+      (frame) => {
+        if (closing || socket.writableEnded) return;
+        if (!clients.has(socket)) {
+          if (
+            frame.type === 'hello' &&
+            !challenge &&
+            frame.version === VERSION &&
+            isNonce(frame.nonce)
+          ) {
+            const serverNonce = nonce();
+            challenge = proof(endpoint.key, 'client', frame.nonce, serverNonce);
+            send(socket, {
+              type: 'challenge',
+              version: VERSION,
+              nonce: serverNonce,
+              proof: proof(endpoint.key, 'server', frame.nonce, serverNonce),
+            });
+            return;
+          }
+          if (frame.type !== 'auth' || !challenge || !matches(frame.proof, challenge)) {
+            socket.end(
+              encode({ type: 'error', message: 'Agent version or authentication rejected' }),
+            );
+            return;
+          }
+          clearTimeout(deadline);
+          flush();
+          clients.add(socket);
+          scheduleIdle();
+          send(socket, {
+            type: 'change',
+            change: { kind: 'state', state: engine.snapshot(false) },
+          });
+          for (const { id, log } of engine.snapshot().scripts) {
+            if (log)
+              send(socket, {
+                type: 'change',
+                change: { kind: 'output', id, text: log, reset: true },
+              });
+          }
+          send(socket, { type: 'ready', pid: process.pid });
+          return;
+        }
+        if (frame.type !== 'request' || !Number.isSafeInteger(frame.seq) || frame.seq <= 0) {
+          socket.destroy();
+          return;
+        }
+        const { seq, request } = frame;
+        try {
+          if (!validRequest(request)) throw new Error('Invalid agent request');
+          const value = engine.request(request);
+          send(socket, { type: 'reply', seq, reply: { ok: true, value } });
+        } catch (e) {
+          send(socket, { type: 'reply', seq, reply: { ok: false, error: String(e) } });
+        }
+      },
+      REQUEST_LIMIT,
+    );
+  });
+  scheduleIdle();
+}

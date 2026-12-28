@@ -1,0 +1,276 @@
+import test, { type TestContext } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  realpathSync,
+  mkdtempSync,
+  writeFileSync,
+  readFileSync,
+  rmSync,
+  existsSync,
+  statSync,
+} from 'node:fs';
+import { createConnection, createServer } from 'node:net';
+import { once } from 'node:events';
+import { setTimeout as delay } from 'node:timers/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { AgentClient } from '../../packages/agent/client.ts';
+import { locate, readEndpoint } from '../../packages/agent/endpoint.ts';
+import { HOST, nonce, VERSION, REQUEST_LIMIT } from '../../packages/agent/protocol.ts';
+import type { Change, Script, Snapshot } from '../../packages/core/model.ts';
+
+const desktop = resolve('dist/desktop/agent.cjs');
+const extension = resolve('apps/vscode/dist/agent.cjs');
+const sample: Script = {
+  id: 'a',
+  name: 'First',
+  path: 'sample.cjs',
+  shell: process.execPath,
+  args: [],
+  cwd: '',
+  env: {},
+  category: '',
+};
+const source = `console.log('ready');console.error('warning');
+  process.stdin.once('data',d=>{console.log('received:'+d.toString().trim());process.exit(0)});
+  setTimeout(()=>process.exit(1),20000);`;
+const snapshot = async (c: AgentClient) => (await c.request({ action: 'snapshot' })) as Snapshot;
+const first = async (c: AgentClient) => (await snapshot(c)).scripts[0];
+async function until(
+  check: () => boolean | Promise<boolean>,
+  message = 'Timed out',
+  timeout = 8000,
+) {
+  const end = Date.now() + timeout;
+  while (!(await check())) {
+    if (Date.now() > end) assert.fail(message);
+    await delay(30);
+  }
+}
+function fixture(t: TestContext) {
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'bashboard-agent-')));
+  const config = join(dir, 'scripts.json');
+  const runtimeDir = join(dir, 'agents');
+  writeFileSync(config, JSON.stringify([sample]));
+  writeFileSync(join(dir, sample.path), source);
+  const clients: AgentClient[] = [];
+  const files = new Set<string>();
+  function client(entry = desktop, path = config) {
+    files.add(locate(path, runtimeDir).file);
+    const c = new AgentClient({ config: path, entry, runtimeDir, idleMs: 450 });
+    clients.push(c);
+    return c;
+  }
+  t.after(async () => {
+    for (const c of clients) {
+      if (c.pid) {
+        try {
+          for (const s of (await snapshot(c)).scripts)
+            if (s.pid) await c.request({ action: 'stop', id: s.id });
+        } catch {}
+      }
+      c.close();
+    }
+    await until(() => [...files].every((file) => !existsSync(file)), 'Agent did not exit');
+    rmSync(dir, { recursive: true, force: true, maxRetries: 4 });
+  });
+  return { dir, config, runtimeDir, client, file: locate(config, runtimeDir).file };
+}
+
+test('simultaneous startup, shared PID, stdin, live deltas and history on demand', async (t) => {
+  const f = fixture(t);
+  const a = f.client(),
+    b = f.client(extension, process.platform === 'win32' ? f.config.toUpperCase() : f.config);
+  const events: Change[] = [];
+  b.on('change', (change) => events.push(change));
+  await Promise.all([a.connect(), b.connect()]);
+  assert.ok(a.pid);
+  assert.equal(a.pid, b.pid);
+  if (process.platform !== 'win32') assert.equal(statSync(f.file).mode & 0o777, 0o600);
+  const runs = await Promise.allSettled([
+    a.request({ action: 'run', id: 'a' }),
+    b.request({ action: 'run', id: 'a' }),
+  ]);
+  assert.equal(runs.filter((r) => r.status === 'fulfilled').length, 1);
+  assert.match(
+    String((runs.find((r) => r.status === 'rejected') as PromiseRejectedResult).reason),
+    /Already running/,
+  );
+  await until(async () => (await first(b)).log.includes('ready'));
+  assert.ok((await first(a)).pid);
+  assert.equal((await first(a)).pid, (await first(b)).pid);
+  assert.ok(events.some((e) => e.kind === 'output' && e.text.includes('ready')));
+  await assert.rejects(b.request({ action: 'writeSource', id: 'a', value: 'bad' }), /Stop/);
+  await assert.rejects(b.request({ action: 'delete', id: 'a' }), /Stop/);
+  await b.request({ action: 'input', id: 'a', value: 'hello' });
+  await until(
+    async () => (await first(a)).status === 'success' && (await first(b)).status === 'success',
+  );
+  const view = await first(a);
+  assert.match(view.log, /warning/);
+  assert.match(view.log, /received:hello/);
+  assert.equal(view.history.length, 1);
+  assert.ok(!('log' in view.history[0]));
+  const log = { action: 'runLog', id: 'a', runId: view.history[0].id } as const;
+  assert.equal(await b.request(log), view.log);
+  await b.request({ action: 'clear', id: 'a' });
+  await until(async () => (await first(a)).log === '');
+  assert.equal(await a.request(log), view.log);
+  await a.request({ action: 'save', script: { ...view, name: 'Updated' } });
+  await until(async () => (await first(b)).name === 'Updated');
+  const { category, ...row } = sample;
+  assert.deepEqual(JSON.parse(readFileSync(f.config, 'utf8')), [{ ...row, name: 'Updated' }]);
+  await assert.rejects(
+    b.request({ action: 'save', script: { ...sample, name: 'Stale' }, previous: sample }),
+    /changed/,
+  );
+  assert.equal(await a.request({ action: 'open', id: 'a' }), join(f.dir, sample.path));
+  assert.equal(await a.request({ action: 'readSource', id: 'a' }), source);
+  await b.request({ action: 'writeSource', id: 'a', value: 'console.log(42)' });
+  await assert.rejects(
+    a.request({ action: 'writeSource', id: 'a', value: 'overwrite', previous: source }),
+    /changed/,
+  );
+  assert.equal(await a.request({ action: 'readSource', id: 'a' }), 'console.log(42)');
+});
+
+test('both clients can detach, stop from a third, then restore history after idle exit', async (t) => {
+  const f = fixture(t);
+  const a = f.client(extension);
+  await a.connect();
+  const b = f.client();
+  await b.connect();
+  const pid = a.pid;
+  await a.request({ action: 'run', id: 'a' });
+  await until(async () => (await first(b)).log.includes('ready'));
+  const child = (await first(b)).pid;
+  a.close();
+  b.close();
+  await delay(900);
+  const c = f.client();
+  await c.connect();
+  assert.equal(c.pid, pid);
+  assert.equal((await first(c)).pid, child);
+  assert.match((await first(c)).log, /ready/g);
+  await c.request({ action: 'stop', id: 'a' });
+  await until(async () => (await first(c)).status === 'cancelled');
+  c.close();
+  await until(() => !existsSync(f.file), 'Idle shutdown failed');
+  const d = f.client(extension);
+  await d.connect();
+  assert.equal((await first(d)).history[0].status, 'cancelled');
+  assert.equal((await first(d)).history.length, 1);
+});
+
+test('different configs are isolated, invalid requests rejected and replies correlated', async (t) => {
+  const f = fixture(t);
+  const a = f.client(),
+    b = f.client(extension, join(f.dir, 'sub', 'custom.json'));
+  await Promise.all([a.connect(), b.connect()]);
+  assert.notEqual(a.pid, b.pid);
+  assert.equal((await snapshot(b)).scripts.length, 0);
+  await b.request({ action: 'save', script: { ...sample, name: 'Different' } });
+  assert.equal((await first(a)).name, 'First');
+  await assert.rejects(
+    a.request({ action: 'save', script: { ...sample, args: [false as any] } }),
+    /Invalid/,
+  );
+  await assert.rejects(
+    a.request({ action: 'input', id: 'a', value: 'x'.repeat(REQUEST_LIMIT) }),
+    /too large/,
+  );
+  const [path, text] = await Promise.all([
+    a.request({ action: 'open', id: 'a' }),
+    a.request({ action: 'readSource', id: 'a' }),
+  ]);
+  assert.equal(path, join(f.dir, sample.path));
+  assert.equal(text, source);
+});
+
+test('no state is sent before authentication, invalid version and proof are rejected', async (t) => {
+  const f = fixture(t);
+  const c = f.client();
+  await c.connect();
+  const { port } = readEndpoint(f.file)!;
+  for (const version of [VERSION + 1, VERSION]) {
+    const socket = createConnection({ host: HOST, port });
+    let data = '';
+    socket.setEncoding('utf8').on('data', (chunk) => {
+      data += chunk;
+    });
+    socket.write(JSON.stringify({ type: 'hello', nonce: nonce(), version }) + '\n');
+    if (version === VERSION) socket.write(JSON.stringify({ type: 'auth', proof: nonce() }) + '\n');
+    await once(socket, 'close', { signal: AbortSignal.timeout(5000) });
+    assert.match(data, /rejected/);
+    assert.doesNotMatch(data, /scripts|sample|ready/);
+  }
+  assert.equal((await first(c)).name, 'First');
+});
+
+test('crash leaves an endpoint, clients reconnect to one new owner', async (t) => {
+  const f = fixture(t);
+  const a = f.client(),
+    b = f.client(extension);
+  await Promise.all([a.connect(), b.connect()]);
+  const pid = a.pid!;
+  const before = readEndpoint(f.file);
+  let disconnected = false;
+  a.on('change', (e) => {
+    if (e.kind === 'disconnected') disconnected = true;
+  });
+  process.kill(pid, 'SIGKILL');
+  await until(
+    () => disconnected && !!a.pid && a.pid !== pid && a.pid === b.pid,
+    'Automatic reconnect failed',
+  );
+  assert.deepEqual(readEndpoint(f.file), before);
+  assert.equal((await first(b)).name, 'First');
+});
+
+test('an occupied endpoint is never taken over or sent a secret', async (t) => {
+  const f = fixture(t);
+  const server = createServer((socket) => {
+    socket.once('data', (data) => {
+      assert.doesNotMatch(data.toString(), new RegExp(key));
+      socket.end(
+        JSON.stringify({ type: 'challenge', version: VERSION, nonce: nonce(), proof: nonce() }) +
+          '\n',
+      );
+    });
+  });
+  const key = nonce();
+  server.listen(0, HOST);
+  await once(server, 'listening');
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+  const file = JSON.stringify({ port: address.port, key });
+  writeFileSync(f.file, file, { mode: 0o600 });
+  try {
+    await assert.rejects(f.client().connect(), /identity/);
+    assert.equal(readFileSync(f.file, 'utf8'), file);
+  } finally {
+    server.close();
+    rmSync(f.file, { force: true });
+  }
+});
+
+test('native confirmation gates stopping scripts across both hosts', async (t) => {
+  const { handle } = await import('../../packages/agent/host.ts');
+  const f = fixture(t);
+  const a = f.client(),
+    b = f.client(extension);
+  await b.request({ action: 'save', script: { ...sample, id: 'b', name: 'Second' } });
+  await Promise.all([a.request({ action: 'run', id: 'a' }), b.request({ action: 'run', id: 'b' })]);
+  await until(async () => (await snapshot(a)).scripts.every((s) => s.log.includes('ready')));
+  const native = {
+    confirm: async () => false,
+    copy: () => {},
+    open: async () => {},
+    pickFile: async () => undefined,
+  };
+  assert.deepEqual(await handle(a, native, { action: 'stopAll' }), { ok: true, value: false });
+  assert.ok((await snapshot(b)).scripts.every((s) => s.pid));
+  native.confirm = async () => true;
+  assert.deepEqual(await handle(a, native, { action: 'stopAll' }), { ok: true, value: true });
+  await until(async () => (await snapshot(b)).scripts.every((s) => s.status === 'cancelled'));
+});

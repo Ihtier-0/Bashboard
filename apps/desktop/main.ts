@@ -1,9 +1,97 @@
-import {app,BrowserWindow,ipcMain,dialog,clipboard,shell} from 'electron';
-import {join} from 'node:path';
-import {writeFileSync} from 'node:fs';
-import {Engine} from '../../packages/core/engine.ts';
-import type {Request,Reply} from '../../packages/core/model.ts';
-let engine:Engine;let win:BrowserWindow|null=null;
-async function handle(req:Request):Promise<Reply>{try{let value:unknown;switch(req.action){case 'pickFile':value=(await dialog.showOpenDialog({properties:['openFile']})).filePaths[0];break;case 'copy':{const s=engine.script(req.id);clipboard.writeText([s.shell,engine.source(req.id),...s.args].map(v=>JSON.stringify(v)).join(' '));break;}case 'open':{const error=await shell.openPath(engine.source(req.id));if(error)throw new Error(error);break;}case 'writeSource':if(engine.snapshot().scripts.find(s=>s.id===req.id)?.pid)throw new Error('Stop before editing');writeFileSync(engine.source(req.id),req.value,'utf8');break;default:value=await engine.request(req);}return {ok:true,value};}catch(e){return {ok:false,error:String(e)};}}
-app.whenReady().then(()=>{try{engine=new Engine();}catch(e){dialog.showErrorBox('Bashboard configuration error',String(e));app.quit();return;}ipcMain.handle('bashboard:request',(event,req:Request)=>{if(event.sender!==win?.webContents)return {ok:false,error:'Invalid sender'};return handle(req);});engine.on('change',s=>win?.webContents.send('bashboard:change',s));engine.on('warning',e=>dialog.showErrorBox('Bashboard',String(e)));const open=()=>{win=new BrowserWindow({width:1150,height:750,minWidth:720,minHeight:450,title:'Bashboard',backgroundColor:'#1c2028',webPreferences:{preload:join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});win.webContents.setWindowOpenHandler(()=>({action:'deny'}));win.webContents.on('will-navigate',e=>e.preventDefault());win.loadFile(join(__dirname,'index.html'));win.on('closed',()=>{win=null;});};open();app.on('activate',()=>{if(!win)open();});});
-app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit();});app.on('before-quit',()=>engine?.stopAll());
+import { app, BrowserWindow, ipcMain, dialog, clipboard, shell } from 'electron';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { join } from 'node:path';
+import { AgentClient } from '../../packages/agent/client.ts';
+import { handle, type NativeActions } from '../../packages/agent/host.ts';
+import type { Request, Change } from '../../packages/core/model.ts';
+
+const native: NativeActions = {
+  async confirm(message) {
+    const { response } = await dialog.showMessageBox({
+      type: 'warning',
+      message,
+      buttons: ['Cancel', 'Confirm'],
+      defaultId: 0,
+      cancelId: 0,
+    });
+    return response === 1;
+  },
+  async pickFile() {
+    return (await dialog.showOpenDialog({ properties: ['openFile'] })).filePaths[0];
+  },
+  copy(text) {
+    clipboard.writeText(text);
+  },
+  async open(file) {
+    // Windows shell associations can run .bat or .cmd instead of editing them.
+    if (process.platform === 'win32' || process.platform === 'darwin') {
+      const mac = process.platform === 'darwin';
+      const editor = spawn(
+        mac
+          ? '/usr/bin/open'
+          : join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'notepad.exe'),
+        mac ? ['-e', file] : [file],
+        { detached: true, stdio: 'ignore' },
+      );
+      await once(editor, 'spawn');
+      editor.unref();
+      return;
+    }
+    const error = await shell.openPath(file);
+    if (error) throw new Error(error);
+  },
+};
+let win: BrowserWindow | null = null;
+let client: AgentClient;
+
+app.whenReady().then(() => {
+  ipcMain.handle('bashboard:request', (event, req: Request) => {
+    if (!win || event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame)
+      return { ok: false, error: 'Invalid sender' };
+    return handle(client, native, req);
+  });
+  function open() {
+    try {
+      client = new AgentClient({
+        entry: join(app.isPackaged ? process.resourcesPath : __dirname, 'agent.cjs'),
+      });
+    } catch (e) {
+      dialog.showErrorBox('Bashboard configuration error', String(e));
+      app.quit();
+      return;
+    }
+    client.on('change', (change: Change) => win?.webContents.send('bashboard:change', change));
+    client.on('warning', (error) => dialog.showErrorBox('Bashboard', String(error)));
+
+    win = new BrowserWindow({
+      width: 1150,
+      height: 750,
+      minWidth: 720,
+      minHeight: 450,
+      title: 'Bashboard',
+      backgroundColor: '#1c2028',
+      webPreferences: {
+        preload: join(__dirname, 'preload.cjs'),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+      },
+    });
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    win.webContents.on('will-navigate', (e) => e.preventDefault());
+    win.loadFile(join(__dirname, 'index.html'));
+    win.on('closed', () => {
+      win = null;
+      client.close();
+    });
+  }
+  open();
+  app.on('activate', () => {
+    if (!win) open();
+  });
+});
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});
+app.on('before-quit', () => client?.close());

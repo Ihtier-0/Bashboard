@@ -1,0 +1,119 @@
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import type { Socket } from 'node:net';
+import type { AgentRequest, Change, Reply, Script } from '../core/model.ts';
+
+export const VERSION = 1;
+export const HOST = '127.0.0.1';
+export const REQUEST_LIMIT = 4 * 1024 * 1024;
+const FRAME_LIMIT = 16 * 1024 * 1024;
+export type ClientFrame =
+  | { type: 'hello'; version: number; nonce: string }
+  | { type: 'auth'; proof: string }
+  | { type: 'request'; seq: number; request: AgentRequest };
+export type ServerFrame =
+  | { type: 'challenge'; version: number; nonce: string; proof: string }
+  | { type: 'ready'; pid: number }
+  | { type: 'change'; change: Change }
+  | { type: 'reply'; seq: number; reply: Reply }
+  | { type: 'warning' | 'error'; message: string };
+
+export const nonce = () => randomBytes(32).toString('hex');
+export const isNonce = (v: unknown): v is string =>
+  typeof v === 'string' && /^[a-f0-9]{64}$/.test(v);
+export function proof(key: string, role: 'server' | 'client', client: string, server: string) {
+  return createHmac('sha256', key).update([VERSION, role, client, server].join(':')).digest('hex');
+}
+export function matches(actual: unknown, expected: string) {
+  return isNonce(actual) && timingSafeEqual(Buffer.from(actual), Buffer.from(expected));
+}
+
+export function encode(frame: ClientFrame | ServerFrame, limit = FRAME_LIMIT) {
+  const line = JSON.stringify(frame) + '\n';
+  if (Buffer.byteLength(line) > limit) throw new Error('Bashboard IPC message too large');
+  return line;
+}
+export function send(socket: Socket, frame: ServerFrame) {
+  if (socket.destroyed) return;
+  try {
+    if (socket.writableLength > FRAME_LIMIT) throw new Error('Slow client');
+    socket.write(encode(frame));
+  } catch {
+    socket.destroy();
+  }
+}
+
+// Bound the byte count before decoding, including fragmented and unterminated frames.
+export function receive<T>(socket: Socket, accept: (frame: T) => void, limit = FRAME_LIMIT) {
+  const pieces: Buffer[] = [];
+  let bytes = 0;
+  socket.on('data', (data: Buffer) => {
+    try {
+      let start = 0;
+      while (start < data.length && !socket.destroyed) {
+        const newline = data.indexOf(10, start);
+        const part = data.subarray(start, newline < 0 ? data.length : newline);
+        bytes += part.length;
+        if (bytes >= limit) throw new Error('Frame too long');
+        pieces.push(part);
+        if (newline < 0) return;
+        const line = Buffer.concat(pieces, bytes).toString('utf8');
+        pieces.length = 0;
+        bytes = 0;
+        const frame = JSON.parse(line);
+        if (!frame || typeof frame !== 'object' || Array.isArray(frame))
+          throw new Error('Invalid frame');
+        accept(frame);
+        start = newline + 1;
+      }
+    } catch {
+      socket.destroy();
+    }
+  });
+}
+
+function field(value: unknown): value is string {
+  return typeof value === 'string' && !value.includes('\0');
+}
+function id(value: unknown) {
+  return field(value) && value.length > 0 && value.length <= 512;
+}
+function validScript(s: Script): boolean {
+  return (
+    !!s &&
+    (s.id === '' || id(s.id)) &&
+    [s.name, s.path, s.cwd, s.category, s.shell].every(field) &&
+    Array.isArray(s.args) &&
+    s.args.every(field) &&
+    !!s.env &&
+    typeof s.env === 'object' &&
+    !Array.isArray(s.env) &&
+    Object.entries(s.env).every(([k, v]) => !!k && field(k) && !k.includes('=') && field(v))
+  );
+}
+export function validRequest(r: AgentRequest): boolean {
+  if (!r || typeof r !== 'object') return false;
+  if (r.action === 'stopAll') return true;
+  if (r.action === 'save')
+    return validScript(r.script) && (r.previous === undefined || validScript(r.previous));
+  if (!id(r.id)) return false;
+  switch (r.action) {
+    case 'run':
+    case 'stop':
+    case 'delete':
+    case 'clear':
+    case 'copy':
+    case 'readSource':
+    case 'open':
+      return true;
+    case 'runLog':
+      return id(r.runId);
+    case 'input':
+      return typeof r.value === 'string';
+    case 'writeSource':
+      return (
+        typeof r.value === 'string' && (r.previous === undefined || typeof r.previous === 'string')
+      );
+    default:
+      return false;
+  }
+}

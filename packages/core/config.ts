@@ -1,13 +1,83 @@
-import {readFileSync,writeFileSync,mkdirSync,renameSync,existsSync} from 'node:fs';
-import {dirname,join,resolve} from 'node:path';
-import {homedir} from 'node:os';
-import {createHash,randomUUID} from 'node:crypto';
-import {splitArgs} from './model.ts';
-import type {Script} from './model.ts';
-export function configPath(){return resolve(process.env.BASHBOARD_CONFIG || join(process.platform==='win32'?(process.env.APPDATA||homedir()):process.platform==='darwin'?join(homedir(),'Library','Application Support'):process.env.XDG_CONFIG_HOME||join(homedir(),'.config'),process.platform==='linux'?'bashboard':'Bashboard','scripts.json'));}
-export function readJson(path:string,fallback:unknown):any {if(!existsSync(path))return fallback;return JSON.parse(readFileSync(path,'utf8').replace(/^\uFEFF/,''));}
-export function writeJson(path:string,data:unknown){mkdirSync(dirname(path),{recursive:true});const tmp=`${path}.${randomUUID()}.tmp`;writeFileSync(tmp,JSON.stringify(data,null,2)+'\n',{mode:0o600});renameSync(tmp,path);}
-export function loadScripts(path:string):Script[]{const raw=readJson(path,[]);if(!Array.isArray(raw))throw new Error('Expected scripts.json array');const output:Script[]=[];
-  function add(row:any,category:string,index:string){if(typeof row?.name!=='string'||typeof row.path!=='string')throw new Error(`Invalid script at ${index}`); const id=typeof row.id==='string'&&row.id?row.id:createHash('sha256').update(`${index}:${row.name}:${row.path}`).digest('hex').slice(0,20);output.push({id,name:row.name,path:row.path,args:Array.isArray(row.args)?row.args.map(String):splitArgs(row.args||''),cwd:row.cwd||'',shell:row.shell||'bash',category,env:row.env||{}});}
-  raw.forEach((row:any,i:number)=>Array.isArray(row.scripts)?row.scripts.forEach((s:any,j:number)=>add(s,row.name,`${i}.${j}`)):add(row,row.category||'',String(i))); if(new Set(output.map(s=>s.id)).size!==output.length)throw new Error('Duplicate script IDs');return output;}
-export function saveScripts(path:string,scripts:Script[]){const result:any[]=[];const groups=new Map<string,any>();for(const script of scripts){const {category,...row}=script;if(!category){result.push(row);continue;}let group=groups.get(category);if(!group){group={name:category,scripts:[]};groups.set(category,group);result.push(group);}group.scripts.push(row);}writeJson(path,result);}
+import { readFileSync, writeFileSync, mkdirSync, renameSync, existsSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { createHash, randomUUID } from 'node:crypto';
+import { splitArgs } from './model.ts';
+import type { Script } from './model.ts';
+export function configPath() {
+  return resolve(
+    process.env.BASHBOARD_CONFIG ||
+      join(
+        process.platform === 'win32'
+          ? process.env.APPDATA || homedir()
+          : process.platform === 'darwin'
+            ? join(homedir(), 'Library', 'Application Support')
+            : process.env.XDG_CONFIG_HOME || join(homedir(), '.config'),
+        process.platform === 'linux' ? 'bashboard' : 'Bashboard',
+        'scripts.json',
+      ),
+  );
+}
+export function readJson(path: string, fallback: unknown): any {
+  if (!existsSync(path)) return fallback;
+  return JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
+}
+export function writeJson(path: string, data: unknown) {
+  mkdirSync(dirname(path), { recursive: true });
+  const tmp = `${path}.${randomUUID()}.tmp`;
+  writeFileSync(tmp, JSON.stringify(data, null, 2) + '\n', { mode: 0o600 });
+  renameSync(tmp, path);
+}
+export function loadScripts(path: string): Script[] {
+  const raw = readJson(path, []);
+  if (!Array.isArray(raw)) throw new Error('Expected scripts.json array');
+  const output: Script[] = [];
+  function add(row: any, category: string, index: string) {
+    if (typeof row?.name !== 'string' || typeof row.path !== 'string')
+      throw new Error(`Invalid script at ${index}`);
+    const id =
+      typeof row.id === 'string' && row.id
+        ? row.id
+        : createHash('sha256')
+            .update(`${index}:${row.name}:${row.path}`)
+            .digest('hex')
+            .slice(0, 20);
+    output.push({
+      id,
+      name: row.name,
+      path: row.path,
+      args: Array.isArray(row.args) ? row.args.map(String) : splitArgs(row.args || ''),
+      cwd: row.cwd || '',
+      shell: row.shell || 'bash',
+      category,
+      env: row.env || {},
+    });
+  }
+  raw.forEach((row: any, i: number) =>
+    Array.isArray(row.scripts)
+      ? row.scripts.forEach((s: any, j: number) => add(s, row.name, `${i}.${j}`))
+      : add(row, row.category || '', String(i)),
+  );
+  if (new Set(output.map((s) => s.id)).size !== output.length)
+    throw new Error('Duplicate script IDs');
+  return output;
+}
+export function saveScripts(path: string, scripts: Script[]) {
+  const result: any[] = [];
+  const groups = new Map<string, any>();
+  for (const script of scripts) {
+    const { category, ...row } = script;
+    if (!category) {
+      result.push(row);
+      continue;
+    }
+    let group = groups.get(category);
+    if (!group) {
+      group = { name: category, scripts: [] };
+      groups.set(category, group);
+      result.push(group);
+    }
+    group.scripts.push(row);
+  }
+  writeJson(path, result);
+}
