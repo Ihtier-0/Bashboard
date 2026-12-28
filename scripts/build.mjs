@@ -5,16 +5,7 @@ const desktop = test ? 'dist/test/desktop' : 'dist/desktop',
   vscode = test ? 'dist/test/vscode' : 'apps/vscode',
   extension = vscode + '/dist';
 const define = { __TEST_EDITION__: JSON.stringify(test) };
-const demos = [];
-if (test) {
-  // The legacy fixture is the only source of demo definitions and code.
-  const groups = JSON.parse(await readFile('tests/scripts.json', 'utf8'));
-  for (const row of groups)
-    for (const entry of row.scripts ?? [row]) {
-      const source = (await readFile('tests/' + entry.path, 'utf8')).replaceAll('\r\n', '\n');
-      demos.push({ name: entry.name, category: row.scripts ? row.name : '', source });
-    }
-}
+const demos = test ? await (await import('./examples.mjs')).examples() : null;
 
 await Promise.all([mkdir(desktop, { recursive: true }), mkdir(extension, { recursive: true })]);
 const logo = await readFile('icons/bashboard.svg', 'utf8');
@@ -48,7 +39,7 @@ await Promise.all([
   }),
   build({
     entryPoints: ['packages/agent/main.ts'],
-    define: { ...define, __DEMO_SCRIPTS__: JSON.stringify(demos) },
+    define: { ...define, __DEMO_PACK__: JSON.stringify(demos) },
     bundle: true,
     platform: 'node',
     mainFields: ['module', 'main'],
@@ -119,6 +110,6 @@ if (test) {
   await copyFile('apps/vscode/icon.svg', vscode + '/icon.svg');
   await writeFile(
     vscode + '/README.md',
-    '# Bashboard Test\n\nRun **Bashboard Test: Open Dashboard**. This separate test library starts with six editable Bash scripts. Use Bash or WSL.\n',
+    '# Bashboard Test\n\nRun **Bashboard Test: Open Dashboard**. This separate library includes shell, runtime and project examples plus six workflows. Use Settings → Add examples to populate an existing test profile. Install the matching runtimes. Workflow samples use Node.js.\n',
   );
 }

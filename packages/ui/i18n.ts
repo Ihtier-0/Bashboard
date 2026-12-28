@@ -1,6 +1,12 @@
 import type { Request } from '../core/model.ts';
 export type Execute = (request: Request) => Promise<unknown>;
 export const ru = {
+  'Add examples': 'Добавить примеры',
+  'Could not add examples.': 'Не удалось добавить примеры.',
+  'All examples are already available.': 'Все примеры уже есть в библиотеке.',
+  'Examples added.': 'Примеры добавлены.',
+  'Adds missing scripts and workflows without replacing your edits.':
+    'Добавляет недостающие скрипты и сценарии. Ваши правки сохранятся.',
   'Category actions': 'Действия с категорией',
   'Actions cover the whole category, including hidden scripts. Workflow steps are excluded.':
     'Действие затронет всю категорию, включая скрытые скрипты. Шаги сценариев пропускаются.',

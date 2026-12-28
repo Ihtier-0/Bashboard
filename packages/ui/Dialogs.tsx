@@ -4,6 +4,7 @@ import type { DeletePrompt, Preferences } from '../core/model.ts';
 import type { Execute, T } from './i18n.ts';
 import { isVSCode, themeKey } from './theme.ts';
 
+declare const __TEST_EDITION__: boolean;
 declare const __LOGO__: string;
 export function Logo({ big = false }: { big?: boolean }) {
   // Built from the same local SVG as the packaged application icon.
@@ -116,6 +117,7 @@ export function Settings({
     }
     close();
   }
+  const [examples, setExamples] = React.useState('');
   const ref = useModal();
   return (
     <dialog
@@ -255,6 +257,32 @@ export function Settings({
           </label>
         ))}
       </fieldset>
+      {__TEST_EDITION__ && (
+        <div>
+          <button
+            type="button"
+            disabled={examples === 'adding'}
+            onClick={async () => {
+              setExamples('adding');
+              const result = await execute({ action: 'addExamples' });
+              setExamples(typeof result === 'string' ? result : 'error');
+            }}
+          >
+            {t('Add examples')}
+          </button>
+          <p className="muted limit-note" role="status">
+            {t(
+              examples === 'error'
+                ? 'Could not add examples.'
+                : examples === 'present'
+                  ? 'All examples are already available.'
+                  : examples === 'added'
+                    ? 'Examples added.'
+                    : 'Adds missing scripts and workflows without replacing your edits.',
+            )}
+          </p>
+        </div>
+      )}
       <div className="dialog-actions">
         <button className="primary" disabled={!valid || saving} onClick={done}>
           {t('Done')}

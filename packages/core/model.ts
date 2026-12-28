@@ -96,6 +96,7 @@ export interface ProcessInfo {
 }
 export type Request =
   | WorkflowRequest
+  | { action: 'addExamples' }
   | {
       action: 'category';
       category: string;

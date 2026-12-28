@@ -42,6 +42,19 @@ function batchCommand(file: string, args: string[], cwd: string): Invocation {
   };
 }
 
+// npm.cmd and npx.cmd locate their JS entry points relative to %~dp0.
+// Pass their full path so cmd never resolves them against the script folder.
+function npmLauncher(name: string) {
+  const filename = name.toLowerCase() + '.cmd';
+  for (const entry of (process.env.PATH ?? '').split(';')) {
+    const dir = entry.trim().replace(/^"|"$/g, '');
+    if (!win32.isAbsolute(dir)) continue;
+    const candidate = win32.join(dir, filename);
+    if (existsSync(candidate)) return candidate;
+  }
+  throw Error('Cannot find ' + filename + ' on PATH');
+}
+
 // The System32 bash launcher is a WSL shim and expects Linux paths.
 // Respect a native Bash (e.g. Git for Windows) when it comes first on PATH.
 function isWslLauncher() {
@@ -87,14 +100,14 @@ export function invocation(
     return { executable: shell, args: ['-NoProfile', '-File', file, ...s.args], cwd };
   if (key === 'npm') {
     const args = ['run', ...s.args];
-    return windows ? batchCommand('npm.cmd', args, cwd) : { executable: 'npm', args, cwd };
+    return windows ? batchCommand(npmLauncher('npm'), args, cwd) : { executable: 'npm', args, cwd };
   }
   if (key === 'make') return { executable: 'make', args: ['-f', file, ...s.args], cwd };
   if (key === 'task') {
     const [executable, ...args] = s.args;
     if (!executable) throw new Error('Missing task executable');
     if (windows && /^(npm|npx)$/i.test(executable))
-      return batchCommand(executable + '.cmd', args, cwd);
+      return batchCommand(npmLauncher(executable), args, cwd);
     if (windows && /\.(bat|cmd)$/i.test(executable)) return batchCommand(executable, args, cwd);
     return { executable, args, cwd };
   }

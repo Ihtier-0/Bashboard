@@ -13,16 +13,90 @@ async function check(entry: string, name: string, expected: number, remove = fal
     runtimeDir = join(dir, 'agents');
   const app = new AgentClient({ config, entry: resolve(entry), runtimeDir, idleMs: 150 });
   try {
-    const { scripts } = (await app.request({ action: 'snapshot' })) as Snapshot;
+    const snapshot = async () => (await app.request({ action: 'snapshot' })) as Snapshot;
+    const { scripts, workflows } = await snapshot();
+    if (name === 'release') {
+      assert.deepEqual(workflows, []);
+      await assert.rejects(app.request({ action: 'addExamples' }), /only available/);
+    }
     assert.equal(scripts.length, expected);
     if (remove) {
       assert.equal(scripts.filter((s) => s.category === 'Quick demos').length, 2);
-      assert(scripts.every((s) => !s.path && s.shell === 'bash'));
+      assert.equal(workflows.length, 6);
+      assert.deepEqual(
+        new Set(scripts.map((s) => s.shell)),
+        new Set([
+          'bash',
+          'sh',
+          'zsh',
+          'wsl',
+          'cmd',
+          'pwsh',
+          'powershell',
+          'python',
+          'python3',
+          'node',
+          'direct',
+          'npm',
+          'task',
+          'make',
+        ]),
+      );
+      for (const row of scripts) assert.ok(await app.request({ action: 'readSource', id: row.id }));
+      for (const workflow of workflows) {
+        const id = await app.request({
+          action: 'runWorkflow',
+          id: workflow.id,
+          revision: workflow.revision,
+        });
+        const limit = Date.now() + 15000;
+        while (true) {
+          const run = (await snapshot()).workflowRuns.find((w) => w.id === id)!;
+          if (run.finishedAt) {
+            assert.equal(
+              run.status,
+              workflow.name.includes('expected failure') ? 'failed' : 'success',
+              workflow.name + JSON.stringify(run.steps),
+            );
+            if (workflow.id === 'demo-flow-retry') assert.equal(run.steps[0].attempts, 2);
+            if (workflow.id === 'demo-flow-parallel')
+              assert.match(
+                (await snapshot()).scripts.find((s) => s.id === 'demo-join')!.log,
+                /checks passed/,
+              );
+            break;
+          }
+          if (Date.now() > limit) throw Error('Timeout ' + workflow.name);
+          const gate = run.steps.findIndex((s) => s.status === 'approval');
+          if (gate >= 0) await app.request({ action: 'approveStep', id: run.id, step: gate + 1 });
+          await delay(50);
+        }
+      }
+      for (const key of ['demo-direct', 'demo-task', 'demo-file', 'demo-npm']) {
+        const runId = await app.request({ action: 'run', id: key });
+        const end = Date.now() + 12000;
+        while ((await snapshot()).scripts.find((s) => s.id === key)!.runId === runId) {
+          if (Date.now() > end) throw Error('Timeout ' + key);
+          await delay(40);
+        }
+        const item = (await snapshot()).scripts.find((s) => s.id === key)!;
+        assert.equal(item.status, 'success', item.log);
+      }
+      assert.equal(await app.request({ action: 'addExamples' }), 'present');
       assert.match(
         String(await app.request({ action: 'readSource', id: scripts[1].id })),
         /What is your name/,
       );
+      await app.request({ action: 'writeSource', id: 'demo-node', value: "console.log('edited')" });
       await app.request({ action: 'delete', id: scripts[0].id });
+    } else if (name === 'test') {
+      assert.equal(await app.request({ action: 'addExamples' }), 'added');
+      assert.equal((await snapshot()).scripts.length, expected + 1);
+      assert.equal(
+        await app.request({ action: 'readSource', id: 'demo-node' }),
+        "console.log('edited')",
+      );
+      assert.equal((await snapshot()).workflows.length, 6);
     }
   } finally {
     app.close();
@@ -35,13 +109,16 @@ try {
     test = 'dist/test/desktop/agent.cjs',
     extension = 'dist/test/vscode/dist/agent.cjs';
   assert(!readFileSync(release, 'utf8').includes('Background loop started'));
+  assert(!readFileSync(release, 'utf8').includes('Retry and recover'));
   assert.deepEqual(readFileSync(test), readFileSync(extension));
   await check(release, 'release', 0);
-  await check(test, 'test', 6, true);
-  await check(extension, 'test', 5);
+  await check(test, 'test', 27, true);
+  await check(extension, 'test', 26);
   writeFileSync(join(dir, 'existing.json'), '[]');
   await check(extension, 'existing', 0);
-  console.log('Empty release, six test scripts, no reseed or overwrite OK');
+  console.log(
+    'Empty release, all interpreters and project demos, six workflows, explicit restore without overwrite OK',
+  );
 } finally {
   rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
 }

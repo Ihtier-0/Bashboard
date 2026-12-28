@@ -13,7 +13,7 @@ Open **Bashboard** in the activity bar or run **Bashboard: Open Dashboard**. The
 - Filter History by status, date range and exit code. Statistics includes a chart of recent runs, comparison and a duration trend. CPU and memory measurements cover the launched process. A dash means no sample.
 - Use **Open file** for the native VS Code editor. For inline scripts, save the temporary file while the Agent is running.
 
-This release contains no samples. The separate **Bashboard Test** extension starts with six editable Bash scripts and connects to the test desktop library.
+This release contains no samples. The separate **Bashboard Test** extension includes shell, runtime and project examples plus six editable workflows and connects to the test desktop library.
 
 To share processes with desktop, set `bashboard.configPath` to the same absolute local path and reload VS Code. Otherwise the extension uses `BASHBOARD_CONFIG` or the platform default. The first client supplies the process environment. A remote extension host has its own files and processes.
 

@@ -20,7 +20,7 @@ npm run package:desktop
 - The Electron check starts a script from the real renderer, sends stdin from a second client using the extension bundle and checks the output in History. It also exercises search, language, theme, the Monaco editor, favorites and drag and drop.
 - The VS Code check installs the generated VSIX into a disposable profile, opens the dashboard and waits for an authenticated connection to the test Agent. Set `VSCODE_EXECUTABLE_PATH` to an existing VS Code executable or let the test download a stable build. On headless Linux prefix the two smoke commands with `xvfb-run -a`.
 - Run desktop from source with `npm run desktop`. Use a temporary `BASHBOARD_CONFIG` when testing. The fixtures in `tests/scripts.json` require the adjacent `tests/scripts/` folder. Copy both to a scratch directory before changing the library.
-- Install a local extension build with `code --install-extension apps/vscode/bashboard-0.5.0.vsix`. Its Agent uses the host runtime with a Node.js fallback. The runtime must support `node:sqlite`. Install Node.js 24 on PATH if the editor's runtime is too old.
+- Install a local extension build with `code --install-extension apps/vscode/bashboard-0.5.1.vsix`. Its Agent uses the host runtime with a Node.js fallback. The runtime must support `node:sqlite`. Install Node.js 24 on PATH if the editor's runtime is too old.
 - Windows packages are NSIS and portable executables. Linux targets AppImage and deb. macOS targets DMG. Desktop packages go into `release/`. The build script disables automatic publishing. The CI matrix builds and tests both clients on each OS.
 - Use `npm run format` before committing source changes.
 
@@ -30,11 +30,11 @@ npm run package:desktop
 | --- | --- |
 | `npm run desktop:test` | Run Electron from the test bundle |
 | `npm run package:desktop:test` | Build Windows portable, Linux AppImage or macOS DMG under `release/test/` |
-| `npm run package:vscode:test` | Package `dist/test/vscode/bashboard-test-0.5.0.vsix` |
+| `npm run package:vscode:test` | Package `dist/test/vscode/bashboard-test-0.5.1.vsix` |
 | `npm run smoke:editions` | Rebuild both editions, check release isolation and ensure deleted samples stay deleted |
 | `npm run smoke:vscode:test` | Test the packaged test extension with a disposable VS Code profile |
 
-Use `BASHBOARD_TEST_CONFIG` to override only the test library. The test build ignores production overrides, including `--config`. Only the test Agent bundles the six sources from `tests/scripts.json`. It initializes them as inline SQLite scripts when neither a configuration nor a database exists. The test VSIX has independent command, extension and view IDs.
+Use `BASHBOARD_TEST_CONFIG` to override only the test library. The test build ignores production overrides, including `--config`. Only the test Agent bundles the example pack from `scripts/examples.mjs`, including the six originals in `tests/scripts.json`. It seeds a new library once. The Settings action can add missing examples to an existing test library. Project examples share a new private folder, with other sources stored inline in SQLite. The test VSIX has independent command, extension and view IDs.
 
 The shared Agent samples root CPU time and peak resident memory every 500 ms when processes are active. It reads Linux procfs, macOS ps or a shared hidden Windows PowerShell process. Samples are best effort and unavailable values remain null. Windows and Linux omit child processes from resource totals. The Linux stdin check also inspects descendants. The SQLite schema migration adds nullable columns and leaves earlier logs intact.
 

@@ -7,7 +7,7 @@ Run local scripts from a desktop app or VS Code. Either client works independent
 ## Choose a build
 
 - **Bashboard** starts with an empty library on a fresh install and keeps existing libraries intact.
-- **Bashboard Test** has a separate library in the `Bashboard Test` folder. On first launch it adds six editable Bash examples from the original application, including an interactive prompt, a loop and ANSI colors. Install Bash or configure WSL on Windows. The desktop and VS Code test builds share this library. Use **Bashboard Test: Open Dashboard** in the editor. Deleting a sample is permanent.
+- **Bashboard Test** has a separate library in the `Bashboard Test` folder. A new profile includes the six original Bash demos, interpreter and project examples, and six editable workflows. Use **Settings → Add examples** in an existing test profile to add missing samples while keeping your edits. Project files go into a new Bashboard-samples directory beside the configuration. Install the matching interpreter or tool to run a sample. Windows PowerShell, CMD and BAT target Windows. Workflow examples require Node.js on PATH. Examples 05 and 06 fail intentionally. The desktop and VS Code test builds share this library. Use **Bashboard Test: Open Dashboard** in the editor. Deleted samples stay deleted until you add examples again.
 
 ## First run
 

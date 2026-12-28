@@ -98,6 +98,8 @@ function validScript(s: Script): boolean {
 export function validRequest(r: AgentRequest): boolean {
   if (!r || typeof r !== 'object') return false;
   switch (r.action) {
+    case 'addExamples':
+      return true;
     case 'category':
       return (
         id(r.category) &&

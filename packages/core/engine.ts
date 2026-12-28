@@ -28,7 +28,7 @@ import type {
 import { Storage } from './storage.ts';
 import { move, flatten, ordered } from './library.ts';
 import { WorkingFiles, sourcePath, checkContent, saveContent, readText } from './source.ts';
-declare const __DEMO_SCRIPTS__: { name: string; category: string; source: string }[];
+import { addExamples, hasExamples } from './examples.ts';
 type Active = {
   child: ChildProcessWithoutNullStreams;
   startedAt: number;
@@ -64,12 +64,13 @@ export class Engine extends EventEmitter {
     this.path = resolve(path);
     this.privateDir = privateDir;
     this.scripts = ordered(loadScripts(this.path));
-    const seed =
-      typeof __DEMO_SCRIPTS__ !== 'undefined' &&
-      __DEMO_SCRIPTS__.length > 0 &&
-      !existsSync(this.path) &&
-      !existsSync(this.path + '.sqlite');
+    const seed = hasExamples && !existsSync(this.path) && !existsSync(this.path + '.sqlite');
     this.storage = new Storage(this.path);
+    if (seed)
+      addExamples(this.path, this.storage, this.scripts, (scripts) => {
+        this.scripts = ordered(scripts);
+        saveScripts(this.path, this.scripts);
+      });
     this.workflows = new WorkflowRunner(
       {
         name: (id) => this.script(id).name,
@@ -80,16 +81,6 @@ export class Engine extends EventEmitter {
       },
       this.storage,
     );
-    if (seed) {
-      this.storage.transaction(() => {
-        this.scripts = __DEMO_SCRIPTS__.map(({ name, category, source }) => {
-          const id = randomUUID();
-          this.storage.write(id, source);
-          return { id, name, category, path: '', shell: 'bash', args: [], cwd: '', env: {} };
-        });
-        saveScripts(this.path, this.scripts);
-      });
-    }
     this.preferences = this.storage.preferences();
     this.working = new WorkingFiles(this.storage, (error) => this.emit('warning', error));
     for (const s of this.scripts) {
@@ -461,6 +452,16 @@ export class Engine extends EventEmitter {
     for (const id of this.active.keys()) this.stopProcess(id);
   }
   request(req: Request): unknown {
+    if (req.action === 'addExamples') {
+      const changed = addExamples(this.path, this.storage, this.scripts, (next) =>
+        this.persist(next),
+      );
+      if (changed) {
+        this.workflows.reloadDefinitions();
+        this.update();
+      }
+      return changed ? 'added' : 'present';
+    }
     if (req.action === 'snapshot') return this.snapshot();
     if (req.action === 'processes') return this.processes();
     if (req.action === 'stopAll') {

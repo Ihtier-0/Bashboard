@@ -45,6 +45,9 @@ export class WorkflowRunner {
     this.storage = storage;
     this.definitions = storage.workflows();
   }
+  reloadDefinitions() {
+    this.definitions = this.storage.workflows();
+  }
   snapshot() {
     return {
       workflows: this.definitions,
@@ -170,6 +173,7 @@ export class WorkflowRunner {
       }
     }
     step.attempts++;
+    env.BASHBOARD_ATTEMPT = String(step.attempts);
     step.status = 'running';
     step.error = undefined;
     step.result = undefined;
