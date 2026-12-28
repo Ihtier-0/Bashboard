@@ -1,3 +1,5 @@
+import { ParameterEditor } from './Parameters.tsx';
+import { definitions, environmentOnly } from '../core/parameters.ts';
 import type { Appearance } from './theme.ts';
 import React, { useEffect, useRef, useState } from 'react';
 import { Editor } from './Editor.tsx';
@@ -126,6 +128,18 @@ export function ScriptForm({ initial, appearance, t, execute, error, close, plat
       )
         throw new Error(t('Enter an object with string values.'));
       const script = { ...draft, path, args: splitArgs(args), env: variables };
+      const parameters = definitions(
+        draft.parameters?.map((f) => ({
+          ...f,
+          target: environmentOnly(script) ? 'env' : f.target,
+          ...(f.type === 'select'
+            ? { choices: f.choices?.map((choice) => choice.trim()).filter(Boolean) }
+            : {}),
+        })),
+        script,
+      );
+      if (parameters.length) script.parameters = parameters;
+      else delete script.parameters;
       setBusy(true);
       const id = await execute({
         action: 'save',
@@ -242,6 +256,7 @@ export function ScriptForm({ initial, appearance, t, execute, error, close, plat
             </button>
           </div>
         </label>
+        <ParameterEditor script={draft} change={(parameters) => patch({ parameters })} t={t} />
         <details>
           <summary>{t('Environment')}</summary>
           <label>

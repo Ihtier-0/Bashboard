@@ -98,6 +98,56 @@ print(json.dumps({"level":"INFO","mean":statistics.mean(values),"values":values}
 console.warn('WARN This warning is intentional');
 console.log(JSON.stringify({level:'ERROR', message:'Example only', exitCode:0}));`,
   );
+  add(
+    'inputs',
+    'Run form · All field types',
+    'Run parameters',
+    'node',
+    `const [name,count,format,dry,folder]=process.argv.slice(2);
+const demo={name,count:Number(count),dry:dry==='true',folder,tokenProvided:Boolean(process.env.BASHBOARD_PARAM_TOKEN)};
+console.log(format==='json'?JSON.stringify(demo):Object.entries(demo).map(([k,v])=>k+' = '+v).join('\\n'));`,
+    {
+      parameters: [
+        {
+          key: 'name',
+          type: 'string',
+          target: 'arg',
+          required: true,
+          label: 'Name',
+          defaultValue: 'Ada Lovelace',
+        },
+        {
+          key: 'count',
+          type: 'number',
+          target: 'arg',
+          required: true,
+          label: 'Copies',
+          min: 1,
+          max: 10,
+          defaultValue: '2',
+        },
+        {
+          key: 'format',
+          type: 'select',
+          target: 'arg',
+          required: true,
+          label: 'Format',
+          choices: ['text', 'json'],
+          defaultValue: 'json',
+        },
+        {
+          key: 'dry',
+          type: 'boolean',
+          target: 'arg',
+          required: false,
+          label: 'Dry run',
+          defaultValue: 'true',
+        },
+        { key: 'folder', type: 'path', target: 'arg', required: false, label: 'File or folder' },
+        { key: 'token', type: 'secret', target: 'env', required: false, label: 'Demo token' },
+      ],
+    },
+  );
   const files = 'Project files';
   add(
     'file',

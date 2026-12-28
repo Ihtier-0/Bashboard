@@ -1,6 +1,64 @@
 import type { Request } from '../core/model.ts';
 export type Execute = (request: Request) => Promise<unknown>;
 export const ru = {
+  'Increase value': 'Увеличить значение',
+  'Decrease value': 'Уменьшить значение',
+  'Run parameters': 'Параметры запуска',
+  Text: 'Строка',
+  Number: 'Число',
+  Checkbox: 'Флажок',
+  Choice: 'Список',
+  Path: 'Путь',
+  Secret: 'Секрет',
+  Key: 'Ключ',
+  Label: 'Подпись',
+  'Pass as': 'Передавать как',
+  Argument: 'Аргумент',
+  'Environment variable': 'Переменная окружения',
+  'Choices, one per line': 'Варианты по одному в строке',
+  Minimum: 'Минимум',
+  Maximum: 'Максимум',
+  'Default value': 'Значение по умолчанию',
+  Required: 'Обязательно',
+  'Add parameter': 'Добавить параметр',
+  'Remove parameter': 'Удалить параметр',
+  'Move up': 'Сдвинуть вверх',
+  'Move down': 'Сдвинуть вниз',
+  'Choose file': 'Выбрать файл',
+  'Choose folder': 'Выбрать папку',
+  'Command preview': 'Предпросмотр команды',
+  'Copied commands exclude environment variables.':
+    'В копию команды не входят переменные окружения.',
+  'Input required': 'Нужен ввод',
+  'Arguments follow the fixed arguments in the order shown. Empty arguments keep their position.':
+    'Параметры идут после постоянных аргументов в указанном порядке. Пустые значения сохраняют позицию.',
+  'Entered for this run only. Never saved or copied.':
+    'Только для этого запуска. Значение не сохраняется и не копируется.',
+  'This runner accepts parameters through the environment only.':
+    'Для этого типа запуска параметры передаются только через переменные окружения.',
+  'Use a single line of up to 4096 characters.': 'Введите одну строку длиной до 4096 символов.',
+  'Enter a value.': 'Введите значение.',
+  'Enter a finite number.': 'Введите конечное число.',
+  'Number outside the allowed range.': 'Число вне допустимого диапазона.',
+  'Expected true or false.': 'Допустимы только true и false.',
+  'Choose a listed value.': 'Выберите значение из списка.',
+  'A script supports up to 32 parameters.': 'У скрипта может быть до 32 параметров.',
+  'Use a letter or underscore first, then letters, digits or underscores.':
+    'Начните ключ с латинской буквы или подчёркивания. Дальше также допустимы цифры.',
+  'Parameter names must be unique and must not override environment variables.':
+    'Ключи должны быть уникальными и не пересекаться с переменными окружения.',
+  'Invalid parameter definition.': 'Проверьте параметры.',
+  'Use a secret field for sensitive parameters.':
+    'Для конфиденциальных данных выберите тип «Секрет».',
+  'Secret fields cannot have defaults or command arguments.':
+    'Секреты нельзя задавать по умолчанию или передавать в аргументах.',
+  'Add 1 to 100 distinct, non-empty choices.': 'Укажите от 1 до 100 уникальных непустых вариантов.',
+  'Check the numeric limits.': 'Проверьте границы числового поля.',
+  'Provide defaults or run this script separately.':
+    'Задайте значения по умолчанию или запустите скрипт отдельно.',
+  'Run settings changed. Reopen the form.': 'Параметры запуска изменились. Откройте форму заново.',
+  'Stop and run again to enter parameters.':
+    'Остановите скрипт и запустите заново для ввода параметров.',
   'Add examples': 'Добавить примеры',
   'Could not add examples.': 'Не удалось добавить примеры.',
   'All examples are already available.': 'Все примеры уже есть в библиотеке.',

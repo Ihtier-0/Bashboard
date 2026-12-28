@@ -266,6 +266,124 @@ async function run() {
   );
   console.log('Stats, filters, comparison, log, settings, Monaco, drag-and-drop and delete OK');
 
+  const params = [
+    {
+      key: 'name',
+      type: 'string',
+      target: 'arg',
+      required: true,
+      label: 'Name',
+      defaultValue: 'Ada Lovelace',
+    },
+    {
+      key: 'count',
+      type: 'number',
+      target: 'arg',
+      required: true,
+      label: 'Copies',
+      min: 1,
+      max: 10,
+      defaultValue: '2',
+    },
+    {
+      key: 'format',
+      type: 'select',
+      target: 'arg',
+      required: true,
+      label: 'Format',
+      choices: ['text', 'json'],
+      defaultValue: 'json',
+    },
+    {
+      key: 'dry',
+      type: 'boolean',
+      target: 'arg',
+      required: false,
+      label: 'Dry run',
+      defaultValue: 'true',
+    },
+    { key: 'folder', type: 'path', target: 'arg', required: false, label: 'File or folder' },
+    { key: 'token', type: 'secret', target: 'env', required: false, label: 'Demo token' },
+  ];
+  const item = {
+    id: 'form-demo',
+    name: 'Run parameters',
+    shell: 'node',
+    path: '',
+    args: [],
+    env: {},
+    category: '',
+    cwd: '',
+    parameters: params,
+  };
+  const code =
+    "console.log('hello from form',JSON.stringify(process.argv.slice(2)),process.env.BASHBOARD_PARAM_TOKEN);";
+  const created = await contents.executeJavaScript(
+    'window.bashboard.request(' +
+      JSON.stringify({ action: 'save', script: item, content: { original: null, value: code } }) +
+      ')',
+  );
+  if (!created.ok) throw Error(created.error);
+  await waitFor("document.querySelectorAll('.script').length===2");
+  await contents.executeJavaScript(
+    "[...document.querySelectorAll('.script-label')].find(el=>el.textContent.includes('Run parameters')).click()",
+  );
+  await waitFor("document.querySelector('h1')?.textContent==='Run parameters'");
+  await click('.controls button:nth-child(2)');
+  await waitFor("!!document.querySelector('.param-editor')");
+  await click('.param-editor summary');
+  await click('.param-add');
+  await waitFor("document.querySelectorAll('.param-row').length===7");
+  await click('.param-row:last-of-type .param-top button:last-child');
+  await waitFor("document.querySelectorAll('.param-row').length===6");
+  await capture('parameter-editor');
+  await click('.script-form button[type=submit]');
+  await waitFor("!document.querySelector('.script-form')");
+  await click('.controls .primary');
+  await waitFor(
+    "document.querySelectorAll('.run-form [data-param]').length===6 && !!document.querySelector('.param-preview code')",
+  );
+  await contents.executeJavaScript(`
+    const fillRun=(name,value)=>{
+      const el=document.querySelector('[data-param='+name+']');
+      const proto=el.tagName==='SELECT'?HTMLSelectElement.prototype:HTMLInputElement.prototype;
+      Object.getOwnPropertyDescriptor(proto,'value').set.call(el,value);
+      el.dispatchEvent(new Event(el.tagName==='SELECT'?'change':'input',{bubbles:true}));
+    };
+    fillRun('count','12');fillRun('token','test-form-once');fillRun('name','Two words & more');fillRun('format','text');
+  `);
+  await click('.run-form [type=submit]');
+  await waitFor(
+    "!!document.querySelector('.run-form .param-error') && document.querySelector('.param-preview').textContent.includes('Two words & more') && !document.querySelector('.param-preview').textContent.includes('test-form-once')",
+  );
+  await contents.executeJavaScript("fillRun('count','3');fillRun('folder','example folder');");
+  await click('.run-form .number .field-arrows button:first-child');
+  await waitFor("document.querySelector('[data-param=count]').value==='4'");
+  await click('.run-form .number .field-arrows button:last-child');
+  await waitFor("document.querySelector('[data-param=count]').value==='3'");
+  await waitFor(
+    "[...document.querySelectorAll('.run-form .param-star')].every(el=>getComputedStyle(el.parentElement).flexDirection==='row')",
+  );
+  await click('[data-param=dry]');
+  await capture('run-parameters');
+  await click('.run-form [type=submit]');
+  await waitFor(
+    "!document.querySelector('.run-form') && !!document.querySelector('.status.success')",
+  );
+  const state = await contents.executeJavaScript("window.bashboard.request({action:'snapshot'})");
+  const result = state.value.scripts.find((s) => s.id === 'form-demo');
+  if (
+    !result.log.includes('[redacted]') ||
+    result.log.includes('test-form-once') ||
+    !result.log.includes('["Two words & more","3","text","false","example folder"]')
+  )
+    throw Error('Incorrect argument binding or masking');
+  await click('.controls .primary');
+  await waitFor(
+    "document.querySelector('[data-param=token]')?.value==='' && document.querySelector('[data-param=count]')?.value==='2'",
+  );
+  await click('.run-form .cancel');
+  console.log('Six field types, editor, preview, validation, redaction and reset OK');
   await win.loadFile(join(__dirname, 'theme.html'));
   await waitFor(
     "document.querySelector('.settings-button') && document.body.dataset.theme === 'dark'",
@@ -287,6 +405,19 @@ async function run() {
   );
   await waitFor("background('.xterm-viewport')==='rgb(255, 228, 239)'");
   await capture('vscode-pink');
+  await contents.executeJavaScript(
+    "[...document.querySelectorAll('.script-label')].find(el=>el.textContent.includes('Run parameters')).click()",
+  );
+  await waitFor("document.querySelector('h1')?.textContent==='Run parameters'");
+  await click('.controls .primary');
+  await waitFor(
+    "!!document.querySelector('.param-preview code') && document.querySelectorAll('.run-form [data-param]').length===6",
+  );
+  await capture('run-form-vscode');
+  await click('.run-form .cancel');
+  await contents.executeJavaScript(
+    "[...document.querySelectorAll('.script-label')].find(el=>el.textContent.includes('Smoke')).click()",
+  );
   await contents.executeJavaScript("setColor('terminal-background', '#fdf5fa')");
   await waitFor("background('.xterm-viewport')==='rgb(253, 245, 250)'");
   await click('nav button:last-child');

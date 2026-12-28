@@ -1,3 +1,4 @@
+import { needsInput } from '../core/parameters.ts';
 import React, { useState } from 'react';
 import { Glyph, useModal } from './Dialogs.tsx';
 import { describe, type Execute, type T } from './i18n.ts';
@@ -480,6 +481,10 @@ export function Workflows({ snap, t, execute, choose, close, error, dirty }: Pro
             {snap.workflows.map((w) => {
               const running = active.some((r) => r.workflowId === w.id);
               const missing = w.steps.some((s) => !script(s.script));
+              const interactive = w.steps.some((s) => {
+                const row = script(s.script);
+                return row && needsInput(row);
+              });
               return (
                 <section className="wf-card" key={w.id}>
                   <div className="wf-row">
@@ -499,7 +504,7 @@ export function Workflows({ snap, t, execute, choose, close, error, dirty }: Pro
                       <Glyph name="delete" size={16} />
                     </button>
                     <button
-                      disabled={running || busy || dirty || missing}
+                      disabled={running || busy || dirty || missing || interactive}
                       className="primary wf-start"
                       onClick={() =>
                         send({ action: 'runWorkflow', id: w.id, revision: w.revision })
@@ -508,6 +513,11 @@ export function Workflows({ snap, t, execute, choose, close, error, dirty }: Pro
                       {t('Run')}
                     </button>
                   </div>
+                  {interactive && (
+                    <small className="wf-error">
+                      {t('Provide defaults or run this script separately.')}
+                    </small>
+                  )}
                   <div className="wf-preview">
                     {w.steps.map((s, i) => (
                       <span key={i} className={!script(s.script) ? 'wf-error' : ''}>

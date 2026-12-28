@@ -1,3 +1,4 @@
+import { RunForm } from './Parameters.tsx';
 import { LogTools } from './LogTools.tsx';
 import { Runs, duration } from './Runs.tsx';
 import { Logo, DeleteDialog, Glyph } from './Dialogs.tsx';
@@ -254,6 +255,7 @@ function App() {
     [showInput, setShowInput] = useState(false),
     [echo, setEcho] = useState<{ value: string } | undefined>(),
     [width, setWidth] = useState(300);
+  const [launch, setLaunch] = useState<{ script: Script; action: 'run' | 'copy' }>();
   const [deletion, setDeletion] = useState<DeletePrompt | null>(null);
   useEffect(() => {
     if (window.bashboard) return window.bashboard.onDelete(setDeletion);
@@ -393,6 +395,12 @@ function App() {
       if (!(await allowDiscard())) return;
       setTab('Output');
     }
+    const selectedScript = scripts.find((s) => s.id === id);
+    if ((action === 'run' || action === 'copy') && selectedScript?.parameters?.length) {
+      setError('');
+      setLaunch({ script: definition(selectedScript), action });
+      return;
+    }
     const result = await execute({ action, id });
     if (action === 'delete') setDeletion(null);
     if (action === 'copy' && result) setNotice(t('Copied'));
@@ -457,7 +465,7 @@ function App() {
         />
       )}
       <article>
-        {error && !draft && (
+        {error && !draft && !launch && (
           <div role="alert" className="error">
             {error}
             <button onClick={() => setError('')}>×</button>
@@ -685,6 +693,21 @@ function App() {
           {!snap.waitingDetection ? ' · ' + t('Manual stdin') : ''}
         </div>
       </article>
+      {launch && (
+        <RunForm
+          {...launch}
+          {...{ t, execute, error }}
+          close={(done) => {
+            if (done && launch.action === 'copy') setNotice(t('Copied'));
+            if (done && launch.action === 'run') {
+              setTab('Output');
+              setPast('');
+            }
+            setLaunch(undefined);
+            setError('');
+          }}
+        />
+      )}
       {draft && (
         <ScriptForm
           platform={snap.platform}

@@ -1,3 +1,4 @@
+import { needsInput } from '../core/parameters.ts';
 import React, { useState } from 'react';
 import { Glyph, useModal } from './Dialogs.tsx';
 import type { ScriptView } from '../core/model.ts';
@@ -22,13 +23,19 @@ export function CategoryActions({
 }) {
   const ref = useModal();
   const [members] = useState(() =>
-    scripts.map(({ id, name, runId, workflowRunId }) => ({ id, name, runId, workflowRunId })),
+    scripts.map((s) => ({
+      id: s.id,
+      name: s.name,
+      runId: s.runId,
+      workflowRunId: s.workflowRunId,
+      interactive: needsInput(s),
+    })),
   );
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [failures, setFailures] = useState<{ id: string; error: string }[]>([]);
   const eligible = members.filter((s) => !s.workflowRunId);
-  const idle = eligible.filter((s) => !s.runId),
+  const idle = eligible.filter((s) => !s.runId && !s.interactive),
     running = eligible.filter((s) => s.runId);
   const changed =
     members.length !== scripts.length ||
@@ -78,7 +85,15 @@ export function CategoryActions({
         {members.map((s) => (
           <div key={s.id}>
             <span>{s.name}</span>
-            <small>{s.workflowRunId ? t('Workflows') : s.runId ? t('Running') : t('Ready')}</small>
+            <small>
+              {s.workflowRunId
+                ? t('Workflows')
+                : s.runId
+                  ? t('Running')
+                  : s.interactive
+                    ? t('Input required')
+                    : t('Ready')}
+            </small>
           </div>
         ))}
       </div>

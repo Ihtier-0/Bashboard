@@ -23,6 +23,11 @@ async function check(entry: string, name: string, expected: number, remove = fal
     if (remove) {
       assert.equal(scripts.filter((s) => s.category === 'Quick demos').length, 2);
       assert.equal(workflows.length, 6);
+      const form = scripts.find((s) => s.id === 'demo-inputs')!;
+      assert.deepEqual(
+        form.parameters?.map((f) => f.type),
+        ['string', 'number', 'select', 'boolean', 'path', 'secret'],
+      );
       assert.deepEqual(
         new Set(scripts.map((s) => s.shell)),
         new Set([
@@ -72,7 +77,7 @@ async function check(entry: string, name: string, expected: number, remove = fal
           await delay(50);
         }
       }
-      for (const key of ['demo-direct', 'demo-task', 'demo-file', 'demo-npm']) {
+      for (const key of ['demo-direct', 'demo-task', 'demo-file', 'demo-npm', 'demo-inputs']) {
         const runId = await app.request({ action: 'run', id: key });
         const end = Date.now() + 12000;
         while ((await snapshot()).scripts.find((s) => s.id === key)!.runId === runId) {
@@ -112,8 +117,8 @@ try {
   assert(!readFileSync(release, 'utf8').includes('Retry and recover'));
   assert.deepEqual(readFileSync(test), readFileSync(extension));
   await check(release, 'release', 0);
-  await check(test, 'test', 27, true);
-  await check(extension, 'test', 26);
+  await check(test, 'test', 28, true);
+  await check(extension, 'test', 27);
   writeFileSync(join(dir, 'existing.json'), '[]');
   await check(extension, 'existing', 0);
   console.log(

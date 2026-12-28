@@ -63,6 +63,7 @@ export function addExamples(
       return {
         id,
         name,
+        ...(item.parameters ? { parameters: item.parameters } : {}),
         shell,
         category,
         args,

@@ -1,0 +1,239 @@
+.dialog .param-editor summary {
+  color: var(--text);
+  font-weight: 550;
+  cursor: pointer;
+}
+.param-editor p {
+  margin: 8px 0;
+  font-size: 12px;
+}
+.param-row {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px;
+  margin-bottom: 8px;
+  background: var(--bg);
+}
+.param-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 10px 5px 5px;
+}
+.param-top,
+.param-add,
+.param-control {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.param-top button,
+.param-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  color: var(--muted);
+  padding: 6px;
+  border-color: transparent;
+}
+.param-top button:hover,
+.param-add:hover {
+  color: var(--text);
+  border-color: var(--blue);
+}
+.param-top button.param-expand {
+  flex: 1;
+  min-width: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.param-top small {
+  margin-left: auto;
+  color: var(--muted);
+}
+.param-editor .param-add {
+  border: 1px dashed var(--border);
+  padding: 6px 10px;
+}
+.param-grid select,
+.param-grid input:not([type='checkbox']) {
+  min-width: 0;
+  min-height: 36px;
+  background: var(--panel);
+}
+.param-wide {
+  grid-column: 1/-1;
+  overflow-wrap: anywhere;
+}
+.param-grid code,
+.param-star {
+  color: var(--accent);
+}
+.param-grid label.param-check {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  align-self: end;
+  min-height: 36px;
+}
+.param-grid input[type='checkbox'],
+.run-field input[type='checkbox'] {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.dialog.popover.run-form {
+  width: min(565px, calc(100vw - 22px));
+  max-height: 92vh;
+  color: var(--text);
+  overflow: hidden;
+}
+.run-form header > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.run-form h2 {
+  margin-top: 5px;
+}
+.run-form form {
+  min-height: 0;
+}
+.run-fields {
+  overflow: auto;
+  min-height: 0;
+  display: grid;
+  gap: 14px;
+  padding: 3px 7px 3px 3px;
+}
+.run-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+.run-form .run-field label {
+  display: flex;
+  align-items: center;
+  flex-direction: row;
+  gap: 4px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.run-field label small {
+  margin-left: auto;
+}
+.run-field.flag {
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 9px;
+}
+.run-field select,
+.run-field input:not([type='checkbox']) {
+  font-size: 14px;
+  min-height: 38px;
+  flex: 1;
+  max-width: 100%;
+  width: 100%;
+  padding: 7px 10px;
+}
+.run-field .setting-field {
+  flex: 0 0 38px;
+  width: 100%;
+  min-width: 0;
+}
+.run-field .setting-field :is(input[type='number'], select) {
+  padding-inline-end: var(--arrow-width);
+}
+.run-form input[type='number']::-webkit-inner-spin-button,
+.run-form input[type='number']::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+.param-caret {
+  display: flex;
+}
+.param-expand[aria-expanded='false'] .param-caret {
+  transform: rotate(-90deg);
+}
+.run-fields.paired {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+.run-fields .path,
+.run-fields .secret,
+.param-preview {
+  grid-column: 1/-1;
+}
+.paired .flag {
+  align-self: start;
+  margin-top: 24px;
+  min-height: 38px;
+}
+.run-field.flag input {
+  cursor: pointer;
+}
+.param-control button {
+  display: grid;
+  place-items: center;
+  min-height: 38px;
+  min-width: 38px;
+  padding: 6px;
+}
+.run-field [aria-invalid='true'] {
+  border-color: var(--danger);
+}
+.param-error {
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+.param-preview {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 12px;
+}
+.param-preview code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--accent);
+  font-size: 12px;
+}
+.param-preview small,
+.run-field small {
+  color: var(--muted);
+}
+.run-field small.param-error {
+  color: var(--danger);
+}
+@media (max-width: 500px) {
+  .paired .flag {
+    margin-top: 0;
+    min-height: 24px;
+  }
+  .run-fields.paired,
+  .param-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .param-top {
+    gap: 2px;
+  }
+  .param-top button {
+    padding: 4px;
+  }
+  .param-top small {
+    display: none;
+  }
+  .dialog.popover.run-form {
+    padding: 13px;
+    gap: 10px;
+  }
+}

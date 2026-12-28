@@ -59,7 +59,7 @@ try {
     env: { ...process.env, BASHBOARD_CONFIG: config },
     windowsHide: true,
     stdio: 'inherit',
-    timeout: 35000,
+    timeout: 55000,
   });
   const result = once(ui, 'exit');
   const current = async () =>

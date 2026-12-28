@@ -114,7 +114,13 @@ export function Processes({
                 <div className="controls">
                   <button
                     className="restart"
+                    title={
+                      s.parameters?.length
+                        ? t('Stop and run again to enter parameters.')
+                        : undefined
+                    }
                     disabled={
+                      !!s.parameters?.length ||
                       !!s.workflowRunId ||
                       info?.health === 'restarting' ||
                       info?.health === 'stopping'
