@@ -382,12 +382,18 @@ export class Engine extends EventEmitter {
   stop(id: string, restart = false) {
     const a = this.active.get(id);
     if (!a) return;
+    if (a.cancelled) {
+      // Shutdown, Stop all or a delete prompt must cancel a queued restart.
+      if (!restart) a.restart = false;
+      return;
+    }
     a.restart = restart;
-    if (a.cancelled) return;
     a.cancelled = true;
     const pid = a.child.pid;
     if (!pid) return;
     if (process.platform === 'win32') {
+      // taskkill only accepts a PID. Never target a PID after the root has exited.
+      if (a.child.exitCode !== null || a.child.signalCode !== null) return;
       const fallback = () => {
         if (this.active.get(id) === a) a.child.kill();
       };

@@ -176,7 +176,10 @@ async function main(args: string[]) {
         await client.request({ action, id: s.id, startedAt: s.startedAt });
         await completion(s.id, s.runId);
       }
-      print(summary(await current(s.id)));
+      const updated = await current(s.id);
+      if (action === 'restart' && !updated.runId && updated.history[0]?.id === s.runId)
+        throw Error('Restart did not launch a new process');
+      print(summary(updated));
       return;
     }
     const results: { script: string; result: RunSummary }[] = [];

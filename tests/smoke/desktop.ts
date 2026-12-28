@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -68,6 +68,10 @@ try {
   while (!(await current()).log.includes('waiting for input')) {
     if (ui.exitCode !== null || Date.now() > deadline)
       throw new Error('Desktop did not start the sample');
+    await delay(50);
+  }
+  while (!existsSync(join(dir, 'monitor-open'))) {
+    if (ui.exitCode !== null || Date.now() > deadline) throw Error('Monitor did not open');
     await delay(50);
   }
   await client.request({ action: 'input', id: 'smoke', value: 'from-extension' });

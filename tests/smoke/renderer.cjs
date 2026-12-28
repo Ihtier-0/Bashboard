@@ -54,6 +54,15 @@ async function run() {
   await waitFor("document.querySelector('.processes')?.textContent.includes('No active scripts')");
   await click('.processes .bare');
   await contents.executeJavaScript("document.querySelector('.controls .primary').click()");
+  await waitFor("!!document.querySelector('.status.running,.status.waiting')");
+  await click('.process-toggle');
+  await waitFor("document.querySelector('.processes')?.textContent.includes('MiB')");
+  await capture('processes');
+  await click('.processes .bare');
+  require('node:fs').writeFileSync(
+    join(dirname(process.env.BASHBOARD_CONFIG), 'monitor-open'),
+    'ok',
+  );
   await waitFor("!!document.querySelector('.status.success')");
   await click('nav button:nth-child(2)');
   await waitFor("document.querySelectorAll('.bar-slot').length===17");

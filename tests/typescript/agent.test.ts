@@ -337,6 +337,7 @@ test('monitor reports only owned descendants and sockets, restart and stop guard
   const [info] = (await b.request({ action: 'processes' })) as ProcessInfo[];
   assert.equal(info.pid, before.pid);
   assert.equal(info.health, 'alive');
+  if (process.env.BASHBOARD_STRICT_MONITOR) assert.equal(info.partial, false);
   if (!info.partial) {
     assert.ok(info.children.includes(Number(child)));
     assert.ok(info.ports.some((p) => p.port === Number(port) && p.protocol === 'TCP'));
