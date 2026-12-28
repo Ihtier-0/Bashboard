@@ -1,11 +1,41 @@
 # Bashboard
 
-[Русская версия](README.ru.md)
+[Русский](README.ru.md) · [Build and test](NEXT.md)
 
-## Desktop and VS Code
+Run local scripts from a desktop app or VS Code. Either client works independently. Open the same configuration on the same host to share one Agent. Start a script in desktop, answer a prompt in VS Code and see the result in both windows.
 
-The Electron app and the VS Code extension share a local Agent. Start a script in one window and send input, read its live log or stop it in the other. Both clients must use the same local `scripts.json`. The extension also works on its own. Run history and statistics are available per script.
+## First run
 
-With Node.js 24, run `npm ci`, then `npm run desktop` or `npm run package:vscode`. See [development, testing and storage](NEXT.md) for VSIX installation and configuration. Use a separate config during migration. The Python app expects string arguments, and the preview saves arrays.
+1. Open the app or install the VSIX through **Extensions → Install from VSIX…**. In a trusted VS Code window, select Bashboard in the activity bar or run **Bashboard: Open Dashboard**.
+2. Select **+**, enter a name, choose an installed interpreter and type some code. Try `echo "Hello"` with Bash. Leave **File** blank and save the script to store its source in SQLite. Use **Browse** to work on an existing file in place.
+3. Press **▶**. Output shows stdout and stderr with ANSI colors. Send a line to the running process from the bottom input field. Linux checks for processes waiting on stdin through `/proc`, including child processes. Manual input works on every platform.
 
-The previous Linux application is available in Git at `bde3a06`. The sample Bash scripts in `tests/scripts.json` exercise ANSI output, interactive input and process termination.
+Use the gear button to select English or Russian and the light, dark or system theme. In VS Code, System follows the editor window.
+
+## Working with scripts
+
+- **Library.** Star a script to add it to Favorites. Recent sorts by launch time. To reorder, select All and clear the search. Drop a script on the middle of another top-level script to group them or near an edge to reorder. Double-click a category to rename it. Drop a script in the empty area at the bottom to return it to the root.
+- **Discovery.** Use the folder search button to scan a directory, filter the preview and select entries. Supported sources include Bash, PowerShell, CMD, Python, Node.js, npm scripts from `package.json`, Makefile targets and simple `tasks.json` tasks. Scanning never runs commands. Dependencies, dynamic tasks and some complex definitions are skipped. Review code before running it.
+- **Editing.** The **…** menu includes Copy command, Edit and Delete. Use Monaco in the form or on the Source tab. Open file uses the native VS Code editor or a desktop editor honoring `VISUAL` and `EDITOR`. Editing from Bashboard is disabled while a script is running. Deleting a running script prompts for confirmation and stops it first. Deleting a library entry keeps an external file and removes an inline script's stored source.
+- **Output.** Ctrl+F opens search, Enter and Shift+Enter navigate matches and Esc closes search. Local echo of sent lines is off by default. Clear resets the shared output view and preserves history. The Agent restores the latest completed log on restart.
+- **History and statistics** cover only the selected script. Bashboard records start and finish times, status, output size, exit code and log. It retains up to 100 runs per script and 500,000 characters per log.
+- **Execution.** Different scripts can run concurrently. A second run of the same script is blocked. Closing a window leaves processes running. **Stop all** asks for confirmation and affects all clients sharing the configuration. The Agent exits after five minutes without clients or active scripts.
+
+## Configuration and migration
+
+| Platform | Default path |
+| --- | --- |
+| Windows | `%APPDATA%/Bashboard/scripts.json` |
+| Linux | `$XDG_CONFIG_HOME/bashboard/scripts.json` or `~/.config/bashboard/scripts.json` |
+| macOS | `~/Library/Application Support/Bashboard/scripts.json` |
+
+Set `BASHBOARD_CONFIG` or pass `-c PATH` or `--config PATH` to desktop to use a different library. In VS Code user settings, set `bashboard.configPath` to the same absolute path and reload the window. A remote extension host has its own files and processes. The first client to launch the Agent supplies its environment.
+
+**Back up `scripts.json` and `scripts.json.sqlite` together.** Stop your scripts, close the clients and wait for the Agent to exit before copying them. JSON holds IDs, order, categories and launch options. SQLite holds inline source, run history and preferences. Copy external files separately, including the old `scripts/` directory, preserving relative paths.
+
+- Bashboard reads legacy categories and argument strings. The first library change backs up an existing configuration to `.bak` unless one already exists. Arguments are saved as arrays. Use the original copy to return to the Python client, available in Git at `bde3a06`.
+- On database initialization the Agent imports existing sibling `scripts.json.runs.json` and `settings.json` files once. Both remain on disk. When upgrading from 0.1.0, close older clients and wait for their Agent to exit.
+- Relative paths and working directories resolve from the configuration directory. The default working directory is the file's parent or the configuration directory for inline scripts. Running, copying a command or externally editing an inline script creates a temporary file. Save changes while the Agent is running. Normal shutdown removes the temporary file.
+- Copy command targets PowerShell on Windows and POSIX shells on Linux and macOS. It omits per-script environment values. Select `wsl` for Bash on Windows. The System32 `bash.exe` launcher uses WSL automatically. CMD rejects arguments containing double quotes or newlines.
+
+Use trusted configurations. Reference environment variables with `{"API_TOKEN":"${env:MY_TOKEN}"}`. The Agent resolves values on launch and masks exact matches in new output. Configuration files, backups, SQLite and external files are unencrypted. Keep secrets out of code, arguments and logs. Transformed values and older logs can still contain secrets.

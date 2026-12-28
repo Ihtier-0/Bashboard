@@ -1,9 +1,14 @@
 # Bashboard for VS Code
 
-Run local scripts from the Bashboard sidebar or use **Bashboard: Open Dashboard** for the full editor panel. The extension includes the local Agent and works independently of the desktop app. A trusted workspace and the interpreters used by your scripts are required.
+Open **Bashboard** in the activity bar or run **Bashboard: Open Dashboard**. The extension includes the local Agent and works without the desktop app. Use a trusted workspace with the interpreters you need installed on the extension host. Older VS Code builds may need Node.js 24 on PATH.
 
-To share a running process with desktop, use the same local `scripts.json` in both apps. Set `bashboard.configPath` to an absolute path and reload the VS Code window. Otherwise the extension uses `BASHBOARD_CONFIG` or the platform default. A remote extension host has its own files and processes.
+- Add a name and code with **+**. Leave **File** empty to store the source in SQLite. Choose an existing file to edit it in place.
+- Use the folder search button to review scripts, npm scripts, Make targets and simple VS Code tasks before importing. Importing never runs them.
+- Use **Run** and **Stop** in the list. Open **…** to copy, edit or remove a script. Search output with Ctrl+F. History and statistics refer to the selected script.
+- Use **Open file** for the native VS Code editor. For inline scripts, save the temporary file while the Agent is running.
 
-You can start a script in one window, watch its output, send input or stop it in another. Closing the editor leaves running scripts active. **Stop all** asks for confirmation and affects the current configuration across windows.
+To share processes with desktop, set `bashboard.configPath` to the same absolute local path and reload VS Code. Otherwise the extension uses `BASHBOARD_CONFIG` or the platform default. The first client supplies the process environment. A remote extension host has its own files and processes.
 
-The History and Statistics tabs apply to the selected script. Completed runs and logs are written beside the configuration in `scripts.json.runs.json`. Environment fields and output can contain sensitive data. Use a separate config when migrating from the Python app because saving converts arguments to arrays.
+Closing a window leaves scripts running. **Stop all** asks for confirmation and affects all clients of this configuration. A disconnected Agent exits after five minutes without active scripts.
+
+Back up `scripts.json` and `scripts.json.sqlite` together after the Agent exits. The database holds inline scripts, settings and per-script run logs in plain text. The first library change backs up an existing config to `.bak` and converts legacy argument strings to arrays. Reference sensitive environment values with `${env:NAME}`. Avoid secrets in code, arguments and logs.
