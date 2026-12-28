@@ -7,7 +7,7 @@ Run local scripts from a desktop app or VS Code. Either client works independent
 ## Choose a build
 
 - **Bashboard** starts with an empty library on a fresh install and keeps existing libraries intact.
-- **Bashboard Test** has a separate library in the `Bashboard Test` folder. A new profile includes the six original Bash demos, interpreter and project examples, and six editable workflows. Use **Settings → Add examples** in an existing test profile to add missing samples while keeping your edits. Project files go into a new Bashboard-samples directory beside the configuration. Install the matching interpreter or tool to run a sample. Windows PowerShell, CMD and BAT target Windows. Workflow examples require Node.js on PATH. Examples 05 and 06 fail intentionally. The desktop and VS Code test builds share this library. Use **Bashboard Test: Open Dashboard** in the editor. Deleted samples stay deleted until you add examples again.
+- **Bashboard Test** has a separate library in the `Bashboard Test` folder. A new profile includes 28 scripts and six editable workflows. The scripts cover the six original Bash demos, all listed interpreters, project tasks and run parameters. Use **Settings → Add examples** in an existing test profile to add missing samples while keeping your edits. Project files go into a new Bashboard-samples directory beside the configuration. Install the matching interpreter or tool to run a sample. Windows PowerShell, CMD and BAT target Windows. Workflow examples require Node.js on PATH. Examples 05 and 06 fail intentionally. The desktop and VS Code test builds share this library. Use **Bashboard Test: Open Dashboard** in the editor. Deleted samples stay deleted until you add examples again.
 
 ## First run
 
@@ -25,6 +25,17 @@ New libraries default to English and the dark theme. Open **Settings** with the 
 - **Output.** Ctrl+F opens search, Enter and Shift+Enter navigate matches and Esc closes search. Local echo of sent lines is off by default. Clear resets the shared output view and preserves history. The Agent restores the latest completed log on restart.
 - **History and statistics** cover only the selected script. Filter by period, status or exit code. Choose a chart metric and click a bar to see that run's log. Compare two runs in the table below the chart.
 - **Execution.** Different scripts can run concurrently. A second run of the same script is blocked. Closing a window leaves processes running. **Stop all** asks for confirmation and affects all clients sharing the configuration. The Agent exits after five minutes without clients or active scripts.
+
+## Run parameters
+
+Open **Edit → Run parameters → Add parameter**. Choose a unique key, a label, a type, a default if appropriate and how to pass the value. Reorder fields with the arrows. Save the script and click **Run** to review the command. Scripts without fields start immediately.
+
+- **Text**, **Number**, **Checkbox**, **Choice**, **Path** and **Secret** are available. Numbers support minimum and maximum values. Put each choice on its own line. A path can be entered manually or selected with the file or folder picker. A checkbox passes `true` or `false`.
+- **Argument** appends one value after the fixed arguments. Spaces and quotes stay in that value. An empty optional argument preserves its position. **Environment variable** maps the key `region` to `BASHBOARD_PARAM_REGION`. CMD, batch files, npm, Make and VS Code tasks use the environment for parameters. Read these values as data in your scripts. Copied commands exclude the environment.
+- **Secret** uses a one-time environment value. No default, preview value or clipboard copy is stored. The Agent masks exact matches in new stdout and stderr. Avoid printing transformed secrets. Other defaults are saved in plain text with the script.
+- Workflows and the CLI use defaults. A missing required value prevents an unattended launch. Category runs skip scripts that need input. Stop and run a parameterized script again to supply new values.
+
+In **Bashboard Test**, open **Run form · All field types** to try all six fields. This example reports only whether a demo token was supplied.
 
 ## Reading the statistics
 
@@ -91,7 +102,7 @@ Set `BASHBOARD_CONFIG` or pass `-c PATH` or `--config PATH` to desktop to use a 
 **Back up `scripts.json` and `scripts.json.sqlite` together.** Stop your scripts, close the clients and wait for the Agent to exit before copying them. JSON holds IDs, order, categories and launch options. SQLite holds workflow definitions, inline source, run history and preferences. Copy external files separately, including the old `scripts/` directory, preserving relative paths.
 
 - Bashboard reads legacy categories and argument strings. The first library change backs up an existing configuration to `.bak` unless one already exists. Arguments are saved as arrays. Use the original copy to return to the Python client, available in Git at `bde3a06`.
-- On database initialization the Agent imports existing sibling `scripts.json.runs.json` and `settings.json` files once. Both remain on disk. Version 0.5 uses Agent protocol v5. Finish active scripts, close older clients, and allow up to five minutes for an idle older Agent to exit before opening the new clients.
+- On database initialization the Agent imports existing sibling `scripts.json.runs.json` and `settings.json` files once. Both remain on disk. Version 0.6 uses Agent protocol v6. Finish active scripts, close older clients, and allow up to five minutes for an idle older Agent to exit before opening the new clients.
 - Relative paths and working directories resolve from the configuration directory. The default working directory is the file's parent or the configuration directory for inline scripts. Running, copying a command or externally editing an inline script creates a temporary file. Save changes while the Agent is running. Normal shutdown removes the temporary file.
 - Copy command targets PowerShell on Windows and POSIX shells on Linux and macOS. It omits per-script environment values. Select `wsl` for Bash on Windows. The System32 `bash.exe` launcher uses WSL automatically. CMD rejects arguments containing double quotes or newlines.
 
