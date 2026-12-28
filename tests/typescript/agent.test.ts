@@ -1,3 +1,4 @@
+import { newStep } from '../../packages/core/workflow.ts';
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -383,4 +384,33 @@ test('opt-in alerts go to one authenticated host and never include logs', async 
   await ext.request({ action: 'run', id: 'a' });
   await until(() => other.length > 0);
   assert.deepEqual(other, ['First · Script failed']);
+});
+
+test('workflow lives through disconnect and another client approves a reserved step', async (t) => {
+  const f = fixture(t);
+  const a = f.client();
+  const id = String(
+    await a.request({
+      action: 'saveWorkflow',
+      plan: { name: 'Approve', failFast: true, steps: [{ ...newStep('a', 0), confirm: true }] },
+    }),
+  );
+  const run = String(await a.request({ action: 'runWorkflow', id, revision: 1 }));
+  const pid = a.pid;
+  a.close();
+  await delay(700);
+  const b = f.client(extension);
+  try {
+    assert.equal((await snapshot(b)).workflowRuns[0].steps[0].status, 'approval');
+    assert.equal(b.pid, pid);
+    await assert.rejects(b.request({ action: 'deleteWorkflow', id, revision: 1 }), /Stop/);
+    await b.request({ action: 'approveStep', id: run, step: 1 });
+    await until(async () => (await first(b)).log.includes('ready'));
+    await assert.rejects(b.request({ action: 'restart', id: 'a' }), /Stop/);
+    await b.request({ action: 'input', id: 'a', value: 'approved' });
+    await until(async () => (await snapshot(b)).workflowRuns[0].status === 'success');
+    assert.match((await first(b)).log, /received:approved/);
+  } finally {
+    await b.request({ action: 'stopAll' });
+  }
 });

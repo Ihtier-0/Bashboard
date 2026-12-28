@@ -1,3 +1,4 @@
+import type { Workflow, WorkflowRun, WorkflowRequest } from './workflow.ts';
 export type Status = 'idle' | 'running' | 'waiting' | 'success' | 'failed' | 'cancelled';
 export interface Script {
   id: string;
@@ -65,6 +66,8 @@ export type Row = { id: string } | { category: string };
 export type Move = { action: 'move'; from: Row; to?: Row; position: 'before' | 'after' | 'on' };
 export type SourceEdit = { value: string; original: string | null };
 export interface Snapshot {
+  workflows: Workflow[];
+  workflowRuns: WorkflowRun[];
   preferences: Preferences;
   configPath: string;
   scripts: ScriptView[];
@@ -91,6 +94,7 @@ export interface ProcessInfo {
   partial: boolean;
 }
 export type Request =
+  | WorkflowRequest
   | { action: 'processes' }
   | { action: 'restart'; id: string; startedAt?: number }
   | { action: 'discover' }

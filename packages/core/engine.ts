@@ -1,3 +1,4 @@
+import { WorkflowRunner, type StepExecution } from './workflow-runner.ts';
 import { LogBuffer } from './log-buffer.ts';
 import { inspectProcesses } from './processes.ts';
 import { ResourceMonitor, type Resources } from './resources.ts';
@@ -54,6 +55,7 @@ export class Engine extends EventEmitter {
   private histories: Record<string, RunSummary[]> = Object.create(null);
   private logs = new Map<string, string>();
   private storage: Storage;
+  private workflows: WorkflowRunner;
   private working: WorkingFiles;
   private preferences: Preferences;
   private privateDir?: string;
@@ -68,6 +70,16 @@ export class Engine extends EventEmitter {
       !existsSync(this.path) &&
       !existsSync(this.path + '.sqlite');
     this.storage = new Storage(this.path);
+    this.workflows = new WorkflowRunner(
+      {
+        name: (id) => this.script(id).name,
+        active: (id) => this.active.has(id),
+        launch: (id, step) => this.launch(id, step),
+        stop: (id) => this.stopProcess(id),
+        update: () => this.update(),
+      },
+      this.storage,
+    );
     if (seed) {
       this.storage.transaction(() => {
         this.scripts = __DEMO_SCRIPTS__.map(({ name, category, source }) => {
@@ -91,7 +103,7 @@ export class Engine extends EventEmitter {
     this.storage.close();
   }
   get busy() {
-    return this.active.size > 0;
+    return this.active.size > 0 || this.workflows.busy;
   }
   private notify(id: string, kind: AlertKind) {
     if (!this.preferences[kind]) return;
@@ -113,6 +125,7 @@ export class Engine extends EventEmitter {
   }
   snapshot(includeLogs = true): Snapshot {
     return {
+      ...this.workflows.snapshot(),
       configPath: this.path,
       preferences: this.preferences,
       platform: process.platform,
@@ -152,7 +165,8 @@ export class Engine extends EventEmitter {
   }
   private writable = (file: string) => {
     const actual = (path: string) => (existsSync(path) ? realpathSync.native(path) : path);
-    for (const id of this.active.keys()) {
+    for (const { id } of this.scripts) {
+      if (!this.active.has(id) && !this.workflows.owner(id)) continue;
       if (actual(this.source(id)) === actual(file)) throw new Error('Stop before editing');
     }
   };
@@ -165,6 +179,7 @@ export class Engine extends EventEmitter {
     };
     if (!s.name || !Array.isArray(s.args) || !s.args.every((a) => typeof a === 'string'))
       throw new Error('Specify a name and valid arguments.');
+    this.workflows.available(s.id);
     if (this.active.has(s.id)) throw new Error('Stop the script first');
     const before = this.scripts.find((old) => old.id === s.id);
     s.env = savedEnvironment(s.env, before?.env);
@@ -216,9 +231,14 @@ export class Engine extends EventEmitter {
     return invocation(this.script(id), this.source(id), dirname(this.path));
   }
   run(id: string) {
+    this.workflows.available(id);
+    return this.launch(id);
+  }
+  private launch(id: string, step?: StepExecution) {
     if (this.active.has(id)) throw new Error('Already running');
     const { executable, args, cwd, batch, wsl } = this.invocation(id);
     const { env, secrets } = resolveEnvironment(this.script(id).env);
+    if (step) Object.assign(env, step.env);
     const filters = [redact(secrets), redact(secrets)];
     if (wsl && Object.keys(env).length) {
       env.WSLENV = [
@@ -265,10 +285,14 @@ export class Engine extends EventEmitter {
       : undefined;
     this.append(id, a, `\n--- Run ${new Date(a.startedAt).toISOString()} ---\n`);
     const decoders = [new StringDecoder('utf8'), new StringDecoder('utf8')];
+    const capture = (i: number, text: string) => {
+      if (i === 0) step?.stdout(text);
+      this.append(id, a, text);
+    };
     [child.stdout, child.stderr].forEach((stream, i) =>
       stream.on('data', (b: Buffer) => {
         a.bytes += b.length;
-        this.append(id, a, filters[i](decoders[i].write(b)));
+        capture(i, filters[i](decoders[i].write(b)));
       }),
     );
     child.stdin.on('error', () => {});
@@ -281,7 +305,7 @@ export class Engine extends EventEmitter {
       unwatch?.();
       const finishedAt = Date.now();
       if (a.waitSince !== undefined) a.waitMs += Math.max(0, finishedAt - a.waitSince);
-      decoders.forEach((d, i) => this.append(id, a, filters[i](d.end(), true)));
+      decoders.forEach((d, i) => capture(i, filters[i](d.end(), true)));
       this.append(id, a, `\n[exit code: ${code ?? 'none'}]\n`);
       const run: Run = {
         id: a.runId,
@@ -308,6 +332,10 @@ export class Engine extends EventEmitter {
       }
       if (run.status === 'failed') this.notify(id, 'notifyFailure');
       if (run.status === 'success') this.notify(id, 'notifySuccess');
+      if (step) {
+        step.done(summary);
+        return;
+      }
       if (a.restart) {
         try {
           this.run(id);
@@ -333,7 +361,7 @@ export class Engine extends EventEmitter {
           this.update();
         }
       }, 500);
-    this.update();
+    if (!step) this.update();
     return a.runId;
   }
   private processes() {
@@ -380,6 +408,15 @@ export class Engine extends EventEmitter {
     return this.inspection;
   }
   stop(id: string, restart = false) {
+    const owner = this.workflows.owner(id);
+    if (owner) {
+      if (restart) throw Error('Stop the workflow first.');
+      if (this.active.has(id)) this.workflows.cancel(owner);
+      return;
+    }
+    this.stopProcess(id, restart);
+  }
+  private stopProcess(id: string, restart = false) {
     const a = this.active.get(id);
     if (!a) return;
     if (a.cancelled) {
@@ -424,6 +461,7 @@ export class Engine extends EventEmitter {
     }
   }
   stopAll() {
+    this.workflows.stopAll();
     for (const id of this.active.keys()) this.stop(id);
   }
   request(req: Request): unknown {
@@ -442,6 +480,13 @@ export class Engine extends EventEmitter {
       return this.save(req.script, req.content);
     }
     switch (req.action) {
+      case 'runWorkflow':
+      case 'saveWorkflow':
+      case 'deleteWorkflow':
+      case 'stopWorkflow':
+      case 'approveStep':
+      case 'runSequence':
+        return this.workflows.request(req);
       case 'discover':
         throw new Error('Host dialog required');
       case 'import': {
@@ -520,6 +565,7 @@ export class Engine extends EventEmitter {
         );
         break;
       case 'delete':
+        this.workflows.available(id);
         if (this.active.has(id)) throw new Error('Stop the script first');
         this.persist(
           flatten(
@@ -547,6 +593,7 @@ export class Engine extends EventEmitter {
       case 'copy':
         return copyCommand(this.invocation(id));
       case 'open': {
+        this.workflows.available(id);
         if (this.active.has(id)) throw new Error('Stop before editing');
         const file = this.source(id);
         this.writable(file);
@@ -555,6 +602,7 @@ export class Engine extends EventEmitter {
       case 'readSource':
         return this.read(this.script(id));
       case 'writeSource': {
+        this.workflows.available(id);
         if (this.active.has(id)) throw new Error('Stop before editing');
         const s = this.script(id);
         const before = this.read(s);

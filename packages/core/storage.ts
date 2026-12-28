@@ -1,3 +1,4 @@
+import type { Workflow } from './workflow.ts';
 import { MAX_ARCHIVE } from './log-buffer.ts';
 import { DatabaseSync } from 'node:sqlite';
 import { closeSync, lstatSync, existsSync, mkdirSync, openSync } from 'node:fs';
@@ -24,6 +25,7 @@ export class Storage {
       this.db.exec(`
        PRAGMA trusted_schema = OFF;
        PRAGMA busy_timeout = 2500;
+       CREATE TABLE IF NOT EXISTS workflows(id TEXT PRIMARY KEY, definition TEXT NOT NULL);
        CREATE TABLE IF NOT EXISTS scripts(id TEXT PRIMARY KEY, source TEXT NOT NULL);
        CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
        CREATE TABLE IF NOT EXISTS runs(
@@ -112,6 +114,22 @@ export class Storage {
       theme: theme === 'system' || theme === 'light' ? theme : 'dark',
       vscodeTheme: vscodeTheme === 'system' || vscodeTheme === 'light' ? vscodeTheme : 'dark',
     };
+  }
+  workflows(): Workflow[] {
+    return this.db
+      .prepare('SELECT definition FROM workflows ORDER BY rowid')
+      .all()
+      .map((row) => JSON.parse(String(row.definition)));
+  }
+  saveWorkflow(item: Workflow) {
+    this.db
+      .prepare(
+        'INSERT INTO workflows VALUES(?,?) ON CONFLICT(id) DO UPDATE SET definition=excluded.definition',
+      )
+      .run(item.id, JSON.stringify(item));
+  }
+  deleteWorkflow(id: string) {
+    this.db.prepare('DELETE FROM workflows WHERE id=?').run(id);
   }
   content(id: string) {
     const text = this.db.prepare('SELECT source FROM scripts WHERE id=?').get(id)?.source;

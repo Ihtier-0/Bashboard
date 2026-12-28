@@ -1,10 +1,11 @@
+import { stepLimit } from '../core/workflow.ts';
 import { validRetention, notificationKeys, type RunAlert } from '../core/model.ts';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Socket } from 'node:net';
 import type { AgentRequest, Change, Reply, Script } from '../core/model.ts';
 
-// v4 returns a run ID on launch and routes alerts to a single native host.
-export const VERSION = 4;
+// v5 adds Agent-owned workflow definitions, runs and approval requests.
+export const VERSION = 5;
 export const HOST = '127.0.0.1';
 export const REQUEST_LIMIT = 4 * 1024 * 1024;
 const FRAME_LIMIT = 16 * 1024 * 1024;
@@ -96,6 +97,29 @@ function validScript(s: Script): boolean {
 }
 export function validRequest(r: AgentRequest): boolean {
   if (!r || typeof r !== 'object') return false;
+  switch (r.action) {
+    case 'saveWorkflow':
+      return (
+        !!r.plan &&
+        typeof r.plan === 'object' &&
+        ((r.id === undefined && r.revision === undefined) ||
+          (id(r.id) && Number.isSafeInteger(r.revision)))
+      );
+    case 'deleteWorkflow':
+    case 'runWorkflow':
+      return id(r.id) && Number.isSafeInteger(r.revision);
+    case 'runSequence':
+      return (
+        Array.isArray(r.scripts) &&
+        !!r.scripts.length &&
+        r.scripts.length <= stepLimit &&
+        r.scripts.every(id)
+      );
+    case 'stopWorkflow':
+      return id(r.id);
+    case 'approveStep':
+      return id(r.id) && Number.isInteger(r.step) && r.step > 0 && r.step <= stepLimit;
+  }
   if (r.action === 'import')
     return (
       Array.isArray(r.scripts) &&

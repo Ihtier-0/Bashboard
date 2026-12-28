@@ -67,7 +67,10 @@ export async function startAgent(location: Location, idleMs = 300_000) {
     engine.stopAll();
     if (!engine.busy) finish();
   }
+  let finished = false;
   function finish() {
+    if (finished) return;
+    finished = true;
     flush();
     for (const peer of peers) peer.destroy();
     engine.close();

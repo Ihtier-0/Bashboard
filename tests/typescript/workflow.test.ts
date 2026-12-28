@@ -1,0 +1,185 @@
+import test, { type TestContext } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, writeFileSync, rmSync, readFileSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { setTimeout as delay } from 'node:timers/promises';
+import { Engine } from '../../packages/core/engine.ts';
+import {
+  newStep,
+  validatePlan,
+  type Plan,
+  type WorkflowStep,
+} from '../../packages/core/workflow.ts';
+
+async function until(check: () => boolean) {
+  const limit = Date.now() + 12000;
+  while (!check()) {
+    assert.ok(Date.now() < limit, 'Timed out waiting for workflow');
+    await delay(25);
+  }
+}
+function step(script: string, after: number[] = [], extra: Partial<WorkflowStep> = {}) {
+  return { ...newStep(script, 0), after, ...extra };
+}
+function flow(...steps: WorkflowStep[]): Plan {
+  return { name: 'CI', steps, failFast: true };
+}
+function setup(t: TestContext) {
+  const root = mkdtempSync(join(tmpdir(), 'workflow-'));
+  const config = join(root, 'scripts.json');
+  const scripts = ['a', 'b', 'join', 'bad', 'flaky', 'slow', 'large', 'noenv'].map((id) => ({
+    id,
+    name: id,
+    path: 'fixture.cjs',
+    cwd: '',
+    shell: process.execPath,
+    args: [id],
+    category: '',
+    env:
+      id === 'a'
+        ? { TEST_TOKEN: 'test-private-123' }
+        : id === 'noenv'
+          ? { VALUE: '${env:BASHBOARD_WORKFLOW_MISSING_TEST_VAR}' }
+          : {},
+  }));
+  writeFileSync(config, JSON.stringify(scripts));
+  writeFileSync(
+    join(root, 'fixture.cjs'),
+    `
+    const fs=require('node:fs');
+    switch(process.argv[2]){
+      case 'a': console.error('stderr');console.log('price $5 & 7',process.env.TEST_TOKEN);break;
+      case 'b': console.log('branch');break;
+      case 'join': console.log(JSON.stringify([process.env.BASHBOARD_STEP_1,process.env.BASHBOARD_STEP_2]));break;
+      case 'bad': process.exit(8);break;
+      case 'large': console.log('x'.repeat(5000));break;
+      case 'flaky': if(!fs.existsSync('attempt')){fs.writeFileSync('attempt','a');process.exit(5)}break;
+      case 'slow': setTimeout(()=>{},25000);break;
+    }`,
+  );
+  let engine = new Engine(config);
+  t.after(async () => {
+    engine.stopAll();
+    await until(() => !engine.busy);
+    engine.close();
+    rmSync(root, { recursive: true, force: true, maxRetries: 4 });
+  });
+  const start = (plan: Plan) => {
+    const id = engine.request({ action: 'saveWorkflow', plan }) as string;
+    return engine.request({ action: 'runWorkflow', id, revision: 1 }) as string;
+  };
+  return {
+    engine,
+    root,
+    config,
+    start,
+    reopen() {
+      engine.close();
+      engine = new Engine(config);
+      return engine;
+    },
+  };
+}
+test('workflow validation rejects invalid edges, unordered duplicate scripts and unbounded retries', () => {
+  for (const plan of [
+    flow(),
+    flow(step('b', [1])),
+    flow(step('a'), step('b', [1, 1])),
+    flow(step('a'), step('a')),
+    flow(step('a', [], { retries: 6 })),
+    flow(step('a', [], { passOutput: true })),
+  ])
+    assert.throws(() => validatePlan(plan));
+  assert.equal(validatePlan(flow(step('a'), step('b', [1]), step('a', [2]))).steps.length, 3);
+});
+test('workflow definitions survive SQLite reopen and stale clients cannot overwrite or launch edits', (t) => {
+  const { engine, config, reopen } = setup(t);
+  const plan = flow(step('a'));
+  const id = engine.request({ action: 'saveWorkflow', plan }) as string;
+  assert.throws(() => engine.request({ action: 'saveWorkflow', plan }), /unique/);
+  const other = reopen();
+  assert.equal(other.snapshot().workflows[0].name, 'CI');
+  assert.ok(!readFileSync(config, 'utf8').includes('CI'));
+  other.request({ action: 'saveWorkflow', id, revision: 1, plan: { ...plan, name: 'Changed' } });
+  for (const action of ['deleteWorkflow', 'runWorkflow'] as const)
+    assert.throws(() => other.request({ action, id, revision: 1 }), /changed/);
+  assert.throws(() => other.request({ action: 'saveWorkflow', id, revision: 1, plan }), /changed/);
+  other.request({ action: 'deleteWorkflow', id, revision: 2 });
+  assert.equal(reopen().snapshot().workflows.length, 0);
+});
+test('workflow forks, joins after approval and passes only redacted stdout as data', async (t) => {
+  const { engine, start } = setup(t);
+  const id = start(
+    flow(step('a'), step('b'), step('join', [1, 2], { confirm: true, passOutput: true })),
+  );
+  const run = () => engine.snapshot().workflowRuns[0];
+  assert.deepEqual(
+    run().steps.map((s) => s.status),
+    ['running', 'running', 'queued'],
+  );
+  assert.throws(() => engine.request({ action: 'approveStep', id, step: 3 }), /approval/);
+  await until(() => run().steps[2].status === 'approval');
+  assert.ok(engine.busy);
+  assert.throws(() => engine.run('join'), /reserved/);
+  assert.throws(() => engine.request({ action: 'delete', id: 'join' }), /reserved/);
+  assert.throws(
+    () => engine.request({ action: 'writeSource', id: 'join', value: 'changed' }),
+    /reserved/,
+  );
+  engine.request({ action: 'approveStep', id, step: 3 });
+  assert.throws(() => engine.request({ action: 'approveStep', id, step: 3 }), /approval/);
+  await until(() => !engine.busy);
+  assert.equal(run().status, 'success');
+  assert.ok(engine.snapshot().scripts[2].log.includes('["price $5 & 7 [redacted]","branch"]'));
+  assert.ok(!JSON.stringify(engine.snapshot()).includes('test-private-123'));
+  assert.ok(!JSON.stringify(run()).includes('price'));
+});
+test('workflow retries once, keeps attempt history and launches the dependent once', async (t) => {
+  const { engine, start } = setup(t);
+  start(flow(step('flaky', [], { retries: 1 }), step('b', [1])));
+  await until(() => !engine.busy);
+  const { workflowRuns, scripts } = engine.snapshot();
+  assert.equal(workflowRuns[0].status, 'success');
+  assert.equal(workflowRuns[0].steps[0].attempts, 2);
+  assert.deepEqual(
+    scripts.find((s) => s.id === 'flaky')!.history.map((r) => r.exitCode),
+    [0, 5],
+  );
+  assert.equal(scripts[1].history.length, 1);
+});
+test('fail-fast stops siblings, continue mode skips blocked branches, oversized output never reaches a consumer', async (t) => {
+  const { engine, start } = setup(t);
+  const statuses = () => engine.snapshot().workflowRuns[0].steps.map((s) => s.status);
+  start(flow(step('bad'), step('slow'), step('a', [1])));
+  await until(() => !engine.busy);
+  assert.deepEqual(statuses(), ['failed', 'cancelled', 'skipped']);
+  start({
+    ...flow(step('noenv'), step('b'), step('join', [1]), step('a', [2])),
+    name: 'Independent',
+    failFast: false,
+  });
+  await until(() => !engine.busy);
+  assert.deepEqual(statuses(), ['failed', 'success', 'skipped', 'success']);
+  start({ ...flow(step('large'), step('join', [1], { passOutput: true })), name: 'Large' });
+  await until(() => !engine.busy);
+  assert.deepEqual(statuses(), ['success', 'failed']);
+  assert.equal(engine.snapshot().scripts[2].history.length, 0);
+});
+test('cancel and stop all clear pending retries and approvals without affecting unrelated scripts', async (t) => {
+  const { engine, start, root } = setup(t);
+  const id = start(flow(step('flaky', [], { retries: 2 }), step('b', [], { confirm: true })));
+  engine.run('slow');
+  await until(() => engine.snapshot().workflowRuns[0].steps[0].status === 'retrying');
+  engine.request({ action: 'stopWorkflow', id });
+  assert.equal(engine.snapshot().workflowRuns[0].status, 'cancelled');
+  assert.ok(engine.busy);
+  assert.throws(() => engine.request({ action: 'approveStep', id, step: 2 }));
+  start({ ...flow(step('a', [], { confirm: true })), name: 'Waiting' });
+  engine.stopAll();
+  await until(() => !engine.busy);
+  await delay(1100);
+  assert.ok(existsSync(join(root, 'attempt')));
+  assert.equal(engine.snapshot().scripts.find((s) => s.id === 'flaky')!.history.length, 1);
+  assert.equal(engine.snapshot().scripts[0].history.length, 0);
+});
