@@ -3,7 +3,7 @@
   "private": true,
   "license": "MIT",
   "desktopName": "bashboard-next.desktop",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "main": "dist/desktop/main.cjs",
   "scripts": {
@@ -14,8 +14,14 @@
     "package:vscode": "npm run build && cd apps/vscode && vsce package --no-dependencies",
     "typecheck": "tsc --noEmit",
     "smoke:desktop": "node --experimental-strip-types tests/smoke/desktop.ts",
-    "format": "prettier --write apps/*/*.ts packages scripts/build.mjs tests/typescript tests/smoke",
-    "smoke:vscode": "node tests/smoke/vscode.mjs"
+    "format": "prettier --write apps/*/*.ts packages scripts tests/typescript tests/smoke",
+    "smoke:vscode": "node tests/smoke/vscode.mjs",
+    "build:test": "node scripts/build.mjs --test-edition",
+    "desktop:test": "npm run build:test && electron dist/test/desktop/main.cjs",
+    "package:desktop:test": "npm run build:test && electron-builder --publish never --config scripts/test-builder.cjs",
+    "package:vscode:test": "npm run build:test && cd dist/test/vscode && vsce package --no-dependencies",
+    "smoke:editions": "npm run build && npm run build:test && node --experimental-strip-types tests/smoke/editions.ts",
+    "smoke:vscode:test": "node tests/smoke/vscode.mjs --test-edition"
   },
   "dependencies": {
     "@xterm/addon-fit": "^0.10.0",

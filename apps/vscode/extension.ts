@@ -1,3 +1,4 @@
+import { testEdition } from '../../packages/core/config.ts';
 import * as vscode from 'vscode';
 import { randomBytes } from 'node:crypto';
 import { isAbsolute, join } from 'node:path';
@@ -29,7 +30,10 @@ const native: NativeActions = {
 };
 export function activate(context: vscode.ExtensionContext) {
   if (!vscode.workspace.isTrusted) return;
-  const config = vscode.workspace.getConfiguration('bashboard').get<string>('configPath');
+  const prefix = testEdition ? 'bashboard-test' : 'bashboard';
+  const config = testEdition
+    ? undefined
+    : vscode.workspace.getConfiguration('bashboard').get<string>('configPath');
   if (config && !isAbsolute(config)) {
     void vscode.window.showErrorMessage('Bashboard requires an absolute config path.');
     return;
@@ -96,7 +100,7 @@ export function activate(context: vscode.ExtensionContext) {
     );
   };
   context.subscriptions.push(
-    vscode.window.registerWebviewViewProvider('bashboard.scripts', {
+    vscode.window.registerWebviewViewProvider(prefix + '.scripts', {
       resolveWebviewView(view) {
         const ds: vscode.Disposable[] = [];
         attach(view.webview, ds);
@@ -108,10 +112,10 @@ export function activate(context: vscode.ExtensionContext) {
         view.onDidDispose(() => ds.forEach((d) => d.dispose()));
       },
     }),
-    vscode.commands.registerCommand('bashboard.open', () => {
+    vscode.commands.registerCommand(prefix + '.open', () => {
       const p = vscode.window.createWebviewPanel(
-        'bashboard.dashboard',
-        'Bashboard',
+        prefix + '.dashboard',
+        testEdition ? 'Bashboard Test' : 'Bashboard',
         vscode.ViewColumn.One,
         { enableScripts: true, retainContextWhenHidden: true },
       );

@@ -1,4 +1,4 @@
-import { cliConfig } from '../../packages/core/config.ts';
+import { cliConfig, testEdition } from '../../packages/core/config.ts';
 import { app, BrowserWindow, ipcMain, dialog, clipboard, shell } from 'electron';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -7,6 +7,8 @@ import { AgentClient } from '../../packages/agent/client.ts';
 import { handle, type NativeActions } from '../../packages/agent/host.ts';
 import type { Request, Change } from '../../packages/core/model.ts';
 
+const productName = testEdition ? 'Bashboard Test' : 'Bashboard';
+app.setName(productName);
 const native: NativeActions = {
   async confirm(message, ru) {
     const { response } = await dialog.showMessageBox({
@@ -63,7 +65,7 @@ app.whenReady().then(() => {
   function open() {
     try {
       client = new AgentClient({
-        config: cliConfig(process.argv.slice(1)),
+        config: testEdition ? undefined : cliConfig(process.argv.slice(1)),
         entry: join(app.isPackaged ? process.resourcesPath : __dirname, 'agent.cjs'),
       });
     } catch (e) {
@@ -79,7 +81,7 @@ app.whenReady().then(() => {
       height: 750,
       minWidth: 720,
       minHeight: 450,
-      title: 'Bashboard',
+      title: productName,
       backgroundColor: '#1c2028',
       webPreferences: {
         preload: join(__dirname, 'preload.cjs'),

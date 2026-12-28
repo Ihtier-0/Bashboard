@@ -11,16 +11,18 @@ import { homedir } from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
 import { splitArgs } from './model.ts';
 import type { Script } from './model.ts';
+declare const __TEST_EDITION__: boolean;
+export const testEdition = typeof __TEST_EDITION__ !== 'undefined' && __TEST_EDITION__;
 export function configPath() {
   return resolve(
-    process.env.BASHBOARD_CONFIG ||
+    (testEdition ? process.env.BASHBOARD_TEST_CONFIG : process.env.BASHBOARD_CONFIG) ||
       join(
         process.platform === 'win32'
           ? process.env.APPDATA || homedir()
           : process.platform === 'darwin'
             ? join(homedir(), 'Library', 'Application Support')
             : process.env.XDG_CONFIG_HOME || join(homedir(), '.config'),
-        process.platform === 'linux' ? 'bashboard' : 'Bashboard',
+        testEdition ? 'Bashboard Test' : process.platform === 'linux' ? 'bashboard' : 'Bashboard',
         'scripts.json',
       ),
   );

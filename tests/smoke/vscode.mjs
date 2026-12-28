@@ -13,8 +13,10 @@ import { startAgent } from '../../packages/agent/server.ts';
 
 const vscodeExecutablePath = process.env.VSCODE_EXECUTABLE_PATH || (await downloadAndUnzipVSCode());
 const cli = resolveCliPathFromVSCodeExecutablePath(vscodeExecutablePath);
-const { version } = JSON.parse(readFileSync('apps/vscode/package.json', 'utf8'));
-const vsix = resolve('apps/vscode/bashboard-' + version + '.vsix');
+const test = process.argv.includes('--test-edition');
+const folder = test ? 'dist/test/vscode' : 'apps/vscode';
+const { version, name } = JSON.parse(readFileSync(folder + '/package.json', 'utf8'));
+const vsix = resolve(folder, name + '-' + version + '.vsix');
 assert(existsSync(vsix), 'Run npm run package:vscode before this test');
 const dir = mkdtempSync(join(tmpdir(), 'bashboard-vsix-'));
 const profile = [
@@ -57,6 +59,8 @@ try {
     extensionTestsPath: resolve('tests/smoke/probe/test.cjs'),
     extensionTestsEnv: {
       BASHBOARD_CONFIG: config,
+      BASHBOARD_TEST_CONFIG: config,
+      BASHBOARD_TEST_NAME: name,
       BASHBOARD_TEST_READY: ready,
       BASHBOARD_TEST_VERSION: version,
     },

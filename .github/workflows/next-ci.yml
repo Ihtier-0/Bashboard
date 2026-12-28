@@ -20,7 +20,14 @@ jobs:
         if: runner.os == 'Linux'
       - run: npm run smoke:desktop
         if: runner.os != 'Linux'
+      - run: npm run smoke:editions
       - run: npm run package:desktop
+      - run: npm run package:desktop:test
+      - run: npm run package:vscode:test
+      - run: xvfb-run -a npm run smoke:vscode:test
+        if: runner.os == 'Linux'
+      - run: npm run smoke:vscode:test
+        if: runner.os != 'Linux'
       - run: npm run package:vscode
       - run: xvfb-run -a npm run smoke:vscode
         if: runner.os == 'Linux'
@@ -35,3 +42,7 @@ jobs:
             release/*.AppImage
             release/*.deb
             apps/vscode/*.vsix
+            release/test/*.exe
+            release/test/*.AppImage
+            release/test/*.dmg
+            dist/test/vscode/*.vsix

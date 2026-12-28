@@ -22,6 +22,7 @@ import type {
 import { Storage } from './storage.ts';
 import { move, flatten, ordered } from './library.ts';
 import { WorkingFiles, sourcePath, checkContent, saveContent, readText } from './source.ts';
+declare const __DEMO_SCRIPTS__: { name: string; category: string; source: string }[];
 type Active = {
   child: ChildProcessWithoutNullStreams;
   startedAt: number;
@@ -48,7 +49,22 @@ export class Engine extends EventEmitter {
     this.path = resolve(path);
     this.privateDir = privateDir;
     this.scripts = ordered(loadScripts(this.path));
+    const seed =
+      typeof __DEMO_SCRIPTS__ !== 'undefined' &&
+      __DEMO_SCRIPTS__.length > 0 &&
+      !existsSync(this.path) &&
+      !existsSync(this.path + '.sqlite');
     this.storage = new Storage(this.path);
+    if (seed) {
+      this.storage.transaction(() => {
+        this.scripts = __DEMO_SCRIPTS__.map(({ name, category, source }) => {
+          const id = randomUUID();
+          this.storage.write(id, source);
+          return { id, name, category, path: '', shell: 'bash', args: [], cwd: '', env: {} };
+        });
+        saveScripts(this.path, this.scripts);
+      });
+    }
     this.preferences = this.storage.preferences();
     this.working = new WorkingFiles(this.storage, (error) => this.emit('warning', error));
     for (const s of this.scripts) {
