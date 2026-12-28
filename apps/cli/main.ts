@@ -112,6 +112,7 @@ function summary(s: ScriptView) {
     status: s.status,
     pid: s.pid ?? null,
     runId: s.runId ?? null,
+    workflowRunId: s.workflowRunId ?? null,
   };
 }
 async function main(args: string[]) {
@@ -267,6 +268,8 @@ async function main(args: string[]) {
       return;
     }
     if (action === 'stop' || action === 'restart') {
+      if (s.workflowRunId)
+        throw Error('Use bashboard workflow --stop ' + s.workflowRunId + ' to stop this workflow.');
       if (!s.runId && action === 'stop') throw Error('Not running');
       if (!s.runId) await client.request({ action: 'run', id: s.id });
       else {

@@ -30,6 +30,7 @@ export interface ScriptView extends Script {
   status: Status;
   pid?: number;
   runId?: string;
+  workflowRunId?: string;
   bytes?: number;
   startedAt?: number;
   log: string;

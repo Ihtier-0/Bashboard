@@ -53,7 +53,32 @@ async function run() {
   await click('.process-toggle');
   await waitFor("document.querySelector('.processes')?.textContent.includes('No active scripts')");
   await click('.processes .bare');
-  await contents.executeJavaScript("document.querySelector('.controls .primary').click()");
+  await click('.workflow-toggle');
+  await click('.wf-new');
+  await contents.executeJavaScript(
+    `const wfTitle=document.querySelector('.wf-input');wfTitle.focus();document.execCommand('insertText',false,'Build & test')`,
+  );
+  await click('.wf-gate');
+  await click('.wf-add');
+  await click('.wf-pass');
+  await waitFor(
+    "document.querySelector('.workflows code')?.textContent.includes('BASHBOARD_STEP_1')",
+  );
+  await capture('workflow-editor');
+  await click('.wf-card:last-of-type .wf-remove');
+  await click('.wf-save');
+  await waitFor("!!document.querySelector('.wf-start')");
+  await click('.wf-start');
+  await waitFor("!!document.querySelector('.wf-approve')");
+  await capture('workflow-approval');
+  await click('.workflows .bare');
+  await waitFor(
+    "document.querySelector('.workflow-toggle').textContent.includes('Approval needed')",
+  );
+  await click('.workflow-toggle');
+  await click('.wf-approve');
+  await waitFor("!!document.querySelector('.wf-item .status.running,.wf-item .status.waiting')");
+  await click('.workflows .bare');
   await waitFor("!!document.querySelector('.status.running,.status.waiting')");
   await click('.process-toggle');
   await waitFor("document.querySelector('.processes')?.textContent.includes('MiB')");
@@ -64,6 +89,15 @@ async function run() {
     'ok',
   );
   await waitFor("!!document.querySelector('.status.success')");
+  await click('.workflow-toggle');
+  await waitFor("!!document.querySelector('.wf-run.success')");
+  await click('.wf-delete');
+  await click('.wf-confirm');
+  await waitFor(
+    "!document.querySelector('.wf-start') && !!document.querySelector('.wf-run.success')",
+  );
+  await click('.workflows .bare');
+  console.log('Workflow edit, save, approval, launch, result and deletion OK');
   await click('nav button:nth-child(2)');
   await waitFor("document.querySelectorAll('.bar-slot').length===17");
   await capture('statistics');

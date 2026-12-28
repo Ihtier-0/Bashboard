@@ -114,16 +114,24 @@ export function Processes({
                 <div className="controls">
                   <button
                     className="restart"
-                    disabled={info?.health === 'restarting' || info?.health === 'stopping'}
+                    disabled={
+                      !!s.workflowRunId ||
+                      info?.health === 'restarting' ||
+                      info?.health === 'stopping'
+                    }
                     onClick={() => execute({ action: 'restart', id: s.id, startedAt: s.startedAt })}
                   >
                     {t('Restart')}
                   </button>
                   <button
                     className="delete-action"
-                    onClick={() => execute({ action: 'stop', id: s.id, startedAt: s.startedAt })}
+                    onClick={() =>
+                      s.workflowRunId
+                        ? execute({ action: 'stopWorkflow', id: s.workflowRunId })
+                        : execute({ action: 'stop', id: s.id, startedAt: s.startedAt })
+                    }
                   >
-                    {t('Stop tree')}
+                    {s.workflowRunId ? t('Stop workflow') : t('Stop tree')}
                   </button>
                 </div>
               </section>

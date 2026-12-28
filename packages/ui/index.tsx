@@ -417,7 +417,20 @@ function App() {
   return (
     <main className="app" style={{ '--sidebar': width + 'px' } as React.CSSProperties}>
       <Library
-        {...{ snap, current, t, clock, execute, edit, choose, command, discover, scanning }}
+        {...{
+          snap,
+          current,
+          t,
+          clock,
+          execute,
+          edit,
+          choose,
+          command,
+          discover,
+          scanning,
+          error,
+          dirty,
+        }}
       />
       <div
         role="separator"
@@ -468,18 +481,36 @@ function App() {
             <div className="controls">
               <button
                 className="primary"
-                onClick={() => command(isRunning(current) ? 'stop' : 'run')}
+                onClick={() =>
+                  current.workflowRunId
+                    ? execute({ action: 'stopWorkflow', id: current.workflowRunId })
+                    : command(isRunning(current) ? 'stop' : 'run')
+                }
               >
-                {isRunning(current) ? '■ ' + t('Stop') : '▶ ' + t('Run')}
+                {current.workflowRunId
+                  ? '■ ' + t('Stop workflow')
+                  : isRunning(current)
+                    ? '■ ' + t('Stop')
+                    : '▶ ' + t('Run')}
               </button>
-              <button disabled={isRunning(current)} onClick={() => edit(current)}>
+              <button
+                disabled={isRunning(current) || !!current.workflowRunId}
+                onClick={() => edit(current)}
+              >
                 {t('Edit')}
               </button>
               <button onClick={() => command('copy')}>{t('Copy command')}</button>
-              <button disabled={isRunning(current)} onClick={() => command('open')}>
+              <button
+                disabled={isRunning(current) || !!current.workflowRunId}
+                onClick={() => command('open')}
+              >
                 {t('Open file')}
               </button>
-              <button className="delete-action" onClick={() => command('delete')}>
+              <button
+                className="delete-action"
+                disabled={!!current.workflowRunId}
+                onClick={() => command('delete')}
+              >
                 <Glyph name="delete" size={16} />
                 {t('Delete')}
               </button>
@@ -610,11 +641,11 @@ function App() {
                   path={current.path}
                   value={source ?? ''}
                   onChange={setSource}
-                  readOnly={source === null || isRunning(current)}
+                  readOnly={source === null || isRunning(current) || !!current.workflowRunId}
                 />
                 <button
                   className="primary"
-                  disabled={!dirty || isRunning(current)}
+                  disabled={!dirty || isRunning(current) || !!current.workflowRunId}
                   onClick={async () => {
                     const previous = original.current;
                     if (

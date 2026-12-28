@@ -1,6 +1,58 @@
 import type { Request } from '../core/model.ts';
 export type Execute = (request: Request) => Promise<unknown>;
 export const ru = {
+  Workflows: 'Сценарии',
+  'Approval needed': 'Нужно подтверждение',
+  'Delete workflow?': 'Удалить сценарий?',
+  'Discard changes?': 'Отменить изменения?',
+  'Edit workflow': 'Изменить сценарий',
+  'New workflow': 'Новый сценарий',
+  'Scripts and their history will stay in the library.':
+    'Скрипты и история запусков останутся в библиотеке.',
+  'Unsaved workflow changes will be lost.': 'Несохранённые изменения сценария будут потеряны.',
+  Discard: 'Не сохранять',
+  'Stop all steps on failure': 'Остановить все шаги при ошибке',
+  'New steps follow the previous one. Clear dependencies to run in parallel.':
+    'Новый шаг ждёт предыдущего. Снимите зависимости, чтобы запустить шаги параллельно.',
+  Options: 'Параметры',
+  'Remove step': 'Удалить шаг',
+  After: 'После',
+  'Stop workflow': 'Остановить сценарий',
+  'No dependencies': 'Без зависимостей',
+  'Require approval': 'Запросить подтверждение',
+  Retries: 'Повторы',
+  'Pass output': 'Передать вывод',
+  'Redacted stdout, up to 4 KiB per step': 'Вывод stdout с маскировкой секретов, до 4 КиБ на шаг',
+  'Add step': 'Добавить шаг',
+  'Saved workflows': 'Сохранённые сценарии',
+  'Group scripts into reusable sequences or parallel branches.':
+    'Объедините скрипты в последовательность или параллельные ветки.',
+  'This session': 'В этом сеансе',
+  Attempts: 'Попытки',
+  Approve: 'Подтвердить',
+  approval: 'Нужно подтверждение',
+  queued: 'В очереди',
+  retrying: 'Повтор',
+  skipped: 'Пропущен',
+  'Save or discard your script edits before launching a workflow.':
+    'Перед запуском сценария сохраните или отмените правки скрипта.',
+  'Workflow changed. Reopen it and try again.':
+    'Сценарий изменён в другом окне. Откройте его заново.',
+  'Stop the workflow first.': 'Сначала остановите сценарий.',
+  'Choose a unique workflow name.': 'Укажите уникальное имя сценария.',
+  'This script is reserved by a workflow.': 'Скрипт занят сценарием.',
+  'Workflow is no longer running.': 'Сценарий уже завершён.',
+  'Approval expired.': 'Время подтверждения истекло.',
+  'Step is no longer awaiting approval.': 'Этот шаг уже не ожидает подтверждения.',
+  'Workflow limit reached.': 'Достигнут лимит сценариев.',
+  'Dependency output is too large or contains a null byte.':
+    'Вывод предыдущих шагов слишком длинный или содержит нулевой байт.',
+  'Enter a workflow name.': 'Введите название сценария.',
+  'Choose between 1 and 64 steps.': 'Добавьте от 1 до 64 шагов.',
+  'Invalid workflow step.': 'Проверьте параметры шага.',
+  'Select valid earlier steps.': 'Выберите существующие предыдущие шаги.',
+  'Repeated scripts must run in sequence.':
+    'Повторный запуск скрипта должен зависеть от его предыдущего запуска.',
   'Log tools': 'Работа с логами',
   'Log level': 'Уровень лога',
   'Combine output': 'Объединить вывод',

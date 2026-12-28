@@ -138,6 +138,7 @@ export class Engine extends EventEmitter {
           status: a?.status || h[0]?.status || 'idle',
           pid: a?.child.pid,
           runId: a?.runId,
+          workflowRunId: this.workflows.owner(s.id),
           bytes: a?.bytes,
           startedAt: a?.startedAt,
           log: includeLogs ? (this.logs.get(s.id) ?? '') : '',
@@ -408,12 +409,7 @@ export class Engine extends EventEmitter {
     return this.inspection;
   }
   stop(id: string, restart = false) {
-    const owner = this.workflows.owner(id);
-    if (owner) {
-      if (restart) throw Error('Stop the workflow first.');
-      if (this.active.has(id)) this.workflows.cancel(owner);
-      return;
-    }
+    if (this.workflows.owner(id)) throw Error('Stop the workflow first.');
     this.stopProcess(id, restart);
   }
   private stopProcess(id: string, restart = false) {
@@ -462,7 +458,7 @@ export class Engine extends EventEmitter {
   }
   stopAll() {
     this.workflows.stopAll();
-    for (const id of this.active.keys()) this.stop(id);
+    for (const id of this.active.keys()) this.stopProcess(id);
   }
   request(req: Request): unknown {
     if (req.action === 'snapshot') return this.snapshot();

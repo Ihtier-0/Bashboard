@@ -1,3 +1,4 @@
+import { Workflows } from './Workflows.tsx';
 import { Processes } from './Processes.tsx';
 import { Logo, Glyph, Settings } from './Dialogs.tsx';
 declare const __TEST_EDITION__: boolean;
@@ -15,6 +16,8 @@ interface Props {
   choose: (s: ScriptView) => Promise<boolean>;
   discover: () => void;
   scanning: boolean;
+  error: string;
+  dirty: boolean;
   command: (action: 'run' | 'stop' | 'copy' | 'delete', id: string) => void;
 }
 const recent = (s: ScriptView) => s.startedAt ?? s.history[0]?.startedAt ?? 0;
@@ -30,9 +33,14 @@ export function Library({
   command,
   discover,
   scanning,
+  error,
+  dirty,
 }: Props) {
   const [filter, setFilter] = useState(''),
     [mode, setMode] = useState<'All' | 'Favorites' | 'Recent'>('All');
+  const [workflows, setWorkflows] = useState(false);
+  const pending = snap.workflowRuns.filter((r) => !r.finishedAt);
+  const approval = pending.some((r) => r.steps.some((s) => s.status === 'approval'));
   const [monitor, setMonitor] = useState(false);
   const [settings, setSettings] = useState(false),
     [collapsed, setCollapsed] = useState<string[]>([]),
@@ -175,13 +183,17 @@ export function Library({
           </button>
           <button
             className="icon"
-            title={active ? t('Stop') : t('Run')}
+            title={s.workflowRunId ? t('Workflows') : active ? t('Stop') : t('Run')}
             onClick={async () => {
+              if (s.workflowRunId) {
+                setWorkflows(true);
+                return;
+              }
               if (active) command('stop', s.id);
               else if (await choose(s)) command('run', s.id);
             }}
           >
-            {active ? '■' : '▶'}
+            {s.workflowRunId ? '↗' : active ? '■' : '▶'}
           </button>
           <button
             className="more"
@@ -194,10 +206,12 @@ export function Library({
         {menu === s.id && (
           <div className="row-menu" onClick={() => setMenu('')}>
             <button onClick={() => command('copy', s.id)}>{t('Copy command')}</button>
-            <button disabled={active} onClick={() => edit(s)}>
+            <button disabled={active || !!s.workflowRunId} onClick={() => edit(s)}>
               {t('Edit')}
             </button>
-            <button onClick={() => command('delete', s.id)}>{t('Delete')}</button>
+            <button disabled={!!s.workflowRunId} onClick={() => command('delete', s.id)}>
+              {t('Delete')}
+            </button>
           </div>
         )}
       </div>,
@@ -266,6 +280,37 @@ export function Library({
           </div>
         )}
       </div>
+      <button
+        className={'workflow-toggle' + (approval ? ' approval' : '')}
+        onClick={() => setWorkflows(true)}
+      >
+        <svg
+          width="17"
+          height="17"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          aria-hidden="true"
+        >
+          <rect x="3" y="3" width="6" height="6" rx="1.6" />
+          <rect x="15" y="15" width="6" height="6" rx="1.6" />
+          <path d="M6 9v5a4 4 0 0 0 4 4h5M9 6h5a4 4 0 0 1 4 4v5" />
+        </svg>
+        {t('Workflows')}
+        <span className="spacer" />
+        {approval
+          ? t('Approval needed')
+          : pending.length
+            ? t('Running') + ' · ' + pending.length
+            : snap.workflows.length || <span aria-hidden="true">›</span>}
+      </button>
+      {workflows && (
+        <Workflows
+          {...{ snap, t, execute, choose, error, dirty }}
+          close={() => setWorkflows(false)}
+        />
+      )}
       {monitor && (
         <Processes {...{ snap, t, execute, clock, choose }} close={() => setMonitor(false)} />
       )}
@@ -274,7 +319,7 @@ export function Library({
           <span className={'dot ' + (active ? 'running' : 'idle')} /> {t('Processes')} · {active}
         </button>
         <span className="spacer" />
-        {active ? (
+        {active || pending.length ? (
           <button onClick={() => execute({ action: 'stopAll' })}>{t('Stop all')}</button>
         ) : (
           snap.platform

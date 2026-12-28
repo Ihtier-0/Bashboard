@@ -73,6 +73,7 @@ export async function handle(
       const ru = before.preferences.language === 'ru';
       const removing =
         request.action === 'delete' ? before.scripts.find((s) => s.id === request.id) : undefined;
+      if (removing?.workflowRunId) throw Error('Stop the workflow first.');
       const running = removing?.startedAt !== undefined;
       const prompts = {
         discard: ['Discard unsaved changes?', 'Отменить несохранённые изменения?'],

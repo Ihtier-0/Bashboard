@@ -1,0 +1,237 @@
+.workflow-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 10px 9px;
+  padding: 8px 10px;
+  color: var(--text);
+  background: transparent;
+  flex-shrink: 0;
+  font-size: 12px;
+}
+.workflow-toggle svg,
+.wf-index,
+.wf-preview b,
+.workflow-toggle.approval {
+  color: var(--accent);
+}
+.workflow-toggle.approval {
+  border-color: var(--accent);
+}
+.dialog.popover.workflows {
+  width: min(708px, calc(100vw - 24px));
+  max-height: min(86vh, 850px);
+  gap: 14px;
+  overflow: hidden;
+  color: var(--text);
+}
+.wf-scroll {
+  overflow: auto;
+  min-height: 0;
+  padding: 3px 6px 3px 3px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.wf-scroll > * {
+  flex-shrink: 0;
+}
+.workflows :is(h3, p) {
+  margin: 0;
+}
+.workflows h3 {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+.workflows section + :is(h3, .wf-row) {
+  margin-top: 8px;
+}
+.wf-row,
+.wf-deps {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.wf-row button,
+.wf-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 10px;
+  min-height: 32px;
+}
+.wf-title {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.workflows .wf-check {
+  flex-direction: row;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  color: var(--text);
+  font-size: 12px;
+}
+.workflows .wf-check input {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent);
+  margin: 0;
+}
+.wf-card {
+  border-radius: 10px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg) 67%, transparent);
+}
+.wf-card.selected,
+.wf-run.running {
+  border-color: color-mix(in srgb, var(--accent) 56%, var(--border));
+}
+.wf-row > select,
+.wf-name {
+  flex: 1 1 110px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.wf-row > select {
+  height: 34px;
+  background: var(--panel);
+}
+.wf-index {
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  font-variant-numeric: tabular-nums;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.wf-row button.wf-name {
+  text-align: left;
+  justify-content: flex-start;
+  background: none;
+  padding: 0;
+  font-weight: 600;
+  color: var(--text);
+  border: none;
+  opacity: 1;
+}
+.wf-name:not(:disabled):hover {
+  color: var(--accent);
+}
+.wf-row :is(.wf-delete, .wf-remove) {
+  padding: 6px;
+  color: var(--muted);
+  background: none;
+  border-color: transparent;
+}
+.wf-row :is(.wf-delete, .wf-remove):enabled:hover,
+.wf-error,
+.wf-stop {
+  color: var(--danger);
+}
+.wf-row .wf-options,
+.wf-add {
+  background: none;
+  color: var(--muted);
+}
+.wf-add {
+  align-self: flex-start;
+  border-style: dashed;
+}
+.wf-options-body {
+  display: grid;
+  gap: 12px;
+  margin: 12px 0 0 32px;
+}
+.wf-options-body > .wf-row {
+  gap: 10px 22px;
+}
+.wf-deps,
+.wf-preview,
+.wf-summary {
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.wf-deps button {
+  padding: 4px 8px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-radius: 8px;
+  background: transparent;
+}
+.wf-deps button[aria-pressed='true'] {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.wf-preview {
+  display: flex;
+  gap: 6px 14px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.wf-summary {
+  margin: 6px 0 0 32px;
+}
+.wf-item {
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+  margin-top: 8px;
+}
+.workflows .status {
+  font-size: 12px;
+  white-space: nowrap;
+  margin: 0;
+}
+.workflows .status:is(.approval, .retrying) {
+  color: var(--blue);
+}
+.workflows .status:is(.queued, .skipped, .cancelled) {
+  color: var(--muted);
+}
+.workflows :is(p, small, .wf-error, code) {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 650px) {
+  .dialog.popover.workflows {
+    padding: 14px;
+    max-height: 94vh;
+  }
+  .workflow-toggle {
+    margin: 3px 8px;
+    padding: 4px 8px;
+  }
+  .wf-row {
+    gap: 6px;
+  }
+  .wf-card {
+    padding: 9px;
+  }
+  .wf-row > .wf-name {
+    flex-basis: 100%;
+  }
+  .wf-options-body,
+  .wf-summary {
+    margin-left: 0;
+  }
+  .wf-row > select {
+    flex: 1 1 60%;
+  }
+  .wf-card .wf-row .wf-options {
+    margin-left: auto;
+  }
+}
+
+.wf-title + .wf-check {
+  align-self: flex-end;
+  min-height: 38px;
+  margin-inline: 6px;
+}
