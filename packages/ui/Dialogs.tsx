@@ -55,7 +55,7 @@ export function Glyph({
   );
 }
 
-function useModal() {
+export function useModal() {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current!;

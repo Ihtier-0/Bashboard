@@ -28,6 +28,7 @@ export interface Run extends RunSummary {
 export interface ScriptView extends Script {
   status: Status;
   pid?: number;
+  runId?: string;
   bytes?: number;
   startedAt?: number;
   log: string;
@@ -69,7 +70,20 @@ export interface DeletePrompt {
   path: string;
   running: boolean;
 }
+export interface ProcessInfo {
+  id: string;
+  pid: number;
+  startedAt: number;
+  cpuPercent?: number;
+  rssBytes?: number;
+  health: 'alive' | 'waiting' | 'stopping' | 'exited' | 'restarting';
+  children: number[];
+  ports: { pid: number; protocol: 'TCP' | 'UDP'; port: number }[];
+  partial: boolean;
+}
 export type Request =
+  | { action: 'processes' }
+  | { action: 'restart'; id: string; startedAt?: number }
   | { action: 'discover' }
   | { action: 'import'; scripts: Script[] }
   | { action: 'snapshot' }

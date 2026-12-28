@@ -1,0 +1,65 @@
+.app aside footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 8px;
+}
+.process-toggle {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--text);
+  background: transparent;
+  border-color: transparent;
+}
+.dialog.processes {
+  width: min(590px, calc(100vw - 20px));
+  gap: 12px;
+}
+.processes section {
+  border: 1px solid var(--border);
+  background: var(--bg);
+  border-radius: 11px;
+  padding: 13px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.processes section header {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.process-name {
+  font-weight: 600;
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--blue);
+  font-size: 15px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.processes dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
+  gap: 8px;
+}
+.processes dt {
+  color: var(--muted);
+}
+.processes dd {
+  margin: 0;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.processes .controls {
+  margin-top: 12px;
+}
+@media (max-width: 650px) {
+  .app aside footer {
+    padding: 2px 6px;
+    font-size: 11px;
+  }
+  .app aside footer button {
+    padding: 2px 5px;
+  }
+}

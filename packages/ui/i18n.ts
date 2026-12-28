@@ -1,6 +1,22 @@
 import type { Request } from '../core/model.ts';
 export type Execute = (request: Request) => Promise<unknown>;
 export const ru = {
+  Processes: 'Процессы',
+  'Active processes': 'Активные процессы',
+  'No active scripts.': 'Нет запущенных скриптов.',
+  Restart: 'Перезапустить',
+  'Stop tree': 'Остановить дерево',
+  'Child PIDs': 'Дочерние PID',
+  'Listening ports': 'Открытые порты',
+  Uptime: 'Время работы',
+  Alive: 'Активен',
+  Stopping: 'Остановка',
+  Restarting: 'Перезапуск',
+  'Waiting for input': 'Ожидание ввода',
+  'Root exited': 'Процесс завершён',
+  'Some process details are unavailable.': 'Часть данных о процессах недоступна.',
+  'CPU and memory refer to the main process. Health checks whether it is still running.':
+    'CPU и память относятся к основному процессу. Статус показывает, работает ли он.',
   'Output size': 'Объём вывода',
   'CPU time': 'Время CPU',
   'Peak RAM': 'Пик памяти',

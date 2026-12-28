@@ -17,7 +17,7 @@ import { join, resolve } from 'node:path';
 import { AgentClient } from '../../packages/agent/client.ts';
 import { locate, readEndpoint } from '../../packages/agent/endpoint.ts';
 import { HOST, nonce, VERSION, REQUEST_LIMIT } from '../../packages/agent/protocol.ts';
-import type { Change, Script, Snapshot } from '../../packages/core/model.ts';
+import type { Change, Script, Snapshot, ProcessInfo } from '../../packages/core/model.ts';
 
 const desktop = resolve('dist/desktop/agent.cjs');
 const extension = resolve('apps/vscode/dist/agent.cjs');
@@ -315,4 +315,43 @@ test('deleting a running script confirms first, protects a new run and preserves
   assert.deepEqual(await remove(async () => true), { ok: true, value: true });
   await until(async () => !(await snapshot(a)).scripts.length);
   assert.equal(readFileSync(join(f.dir, sample.path), 'utf8'), source);
+});
+
+test('monitor reports only owned descendants and sockets, restart and stop guard the selected run', async (t) => {
+  const f = fixture(t),
+    a = f.client(),
+    b = f.client(extension);
+  writeFileSync(
+    join(f.dir, 'sample.cjs'),
+    `
+    const child=require('node:child_process').spawn(process.execPath,['-e','setInterval(()=>{},1000)']);
+    const server=require('node:net').createServer();
+    server.listen(0,'127.0.0.1',()=>console.log('bound',server.address().port,child.pid));
+  `,
+  );
+  await a.request({ action: 'run', id: 'a' });
+  await until(async () => (await first(b)).log.includes('bound'));
+  const before = await first(b);
+  const [, port, child] = /bound (\d+) (\d+)/.exec(before.log)!;
+  await delay(1650);
+  const [info] = (await b.request({ action: 'processes' })) as ProcessInfo[];
+  assert.equal(info.pid, before.pid);
+  assert.equal(info.health, 'alive');
+  if (!info.partial) {
+    assert.ok(info.children.includes(Number(child)));
+    assert.ok(info.ports.some((p) => p.port === Number(port) && p.protocol === 'TCP'));
+  }
+  assert.ok(info.rssBytes && info.rssBytes > 0);
+  await b.request({ action: 'restart', id: 'a', startedAt: before.startedAt });
+  await until(async () => (await first(a)).pid !== before.pid && !!(await first(a)).pid);
+  const after = await first(a);
+  assert.equal(after.history[0].id, before.runId);
+  assert.equal(after.history[0].status, 'cancelled');
+  await assert.rejects(
+    a.request({ action: 'restart', id: 'a', startedAt: before.startedAt }),
+    /run changed/,
+  );
+  await a.request({ action: 'stop', id: 'a', startedAt: after.startedAt });
+  await until(async () => !(await first(a)).pid);
+  assert.deepEqual(await a.request({ action: 'processes' }), []);
 });

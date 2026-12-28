@@ -1,3 +1,4 @@
+import { Processes } from './Processes.tsx';
 import { Logo, Glyph, Settings } from './Dialogs.tsx';
 declare const __TEST_EDITION__: boolean;
 import React, { useState, useRef } from 'react';
@@ -32,6 +33,7 @@ export function Library({
 }: Props) {
   const [filter, setFilter] = useState(''),
     [mode, setMode] = useState<'All' | 'Favorites' | 'Recent'>('All');
+  const [monitor, setMonitor] = useState(false);
   const [settings, setSettings] = useState(false),
     [collapsed, setCollapsed] = useState<string[]>([]),
     [menu, setMenu] = useState('');
@@ -264,8 +266,13 @@ export function Library({
           </div>
         )}
       </div>
+      {monitor && (
+        <Processes {...{ snap, t, execute, clock, choose }} close={() => setMonitor(false)} />
+      )}
       <footer>
-        <span className="dot running" /> {t('Running')} · {active}
+        <button className="process-toggle" onClick={() => setMonitor(true)}>
+          <span className={'dot ' + (active ? 'running' : 'idle')} /> {t('Processes')} · {active}
+        </button>
         <span className="spacer" />
         {active ? (
           <button onClick={() => execute({ action: 'stopAll' })}>{t('Stop all')}</button>

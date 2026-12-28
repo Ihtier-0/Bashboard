@@ -159,7 +159,13 @@ export async function startAgent(location: Location, idleMs = 300_000) {
         try {
           if (!validRequest(request)) throw new Error('Invalid agent request');
           const value = engine.request(request);
-          send(socket, { type: 'reply', seq, reply: { ok: true, value } });
+          if (value instanceof Promise) {
+            void value.then(
+              (value) => send(socket, { type: 'reply', seq, reply: { ok: true, value } }),
+              (error) =>
+                send(socket, { type: 'reply', seq, reply: { ok: false, error: String(error) } }),
+            );
+          } else send(socket, { type: 'reply', seq, reply: { ok: true, value } });
         } catch (e) {
           send(socket, { type: 'reply', seq, reply: { ok: false, error: String(e) } });
         }

@@ -1,3 +1,4 @@
+import { inspectProcesses } from './processes.ts';
 import { ResourceMonitor, type Resources } from './resources.ts';
 import { invocation, copyCommand } from './command.ts';
 import { resolveEnvironment, publicScript, savedEnvironment, redact } from './environment.ts';
@@ -12,6 +13,7 @@ import { configPath, loadScripts, saveScripts } from './config.ts';
 import { definition, MAX_LOG } from './model.ts';
 import type {
   Script,
+  ProcessInfo,
   Run,
   Snapshot,
   Status,
@@ -36,12 +38,17 @@ type Active = {
   waitSince?: number;
   waitMs: number;
   sample?: Resources;
+  sampledAt?: number;
+  cpuPercent?: number;
+  runId: string;
+  restart?: boolean;
 };
 export class Engine extends EventEmitter {
   readonly path: string;
   private scripts: Script[];
   private monitor = new ResourceMonitor();
   private active = new Map<string, Active>();
+  private inspection?: Promise<ProcessInfo[]>;
   private histories: Record<string, RunSummary[]> = Object.create(null);
   private logs = new Map<string, string>();
   private storage: Storage;
@@ -100,6 +107,7 @@ export class Engine extends EventEmitter {
           ...publicScript(s),
           status: a?.status || h[0]?.status || 'idle',
           pid: a?.child.pid,
+          runId: a?.runId,
           bytes: a?.bytes,
           startedAt: a?.startedAt,
           log: includeLogs ? (this.logs.get(s.id) ?? '') : '',
@@ -213,6 +221,7 @@ export class Engine extends EventEmitter {
     });
     const a: Active = {
       child,
+      runId: randomUUID(),
       startedAt: Date.now(),
       log: '',
       bytes: 0,
@@ -224,8 +233,15 @@ export class Engine extends EventEmitter {
     this.active.set(id, a);
     const unwatch = child.pid
       ? this.monitor.watch(child.pid, (sample) => {
+          const now = performance.now();
+          if (a.sample && a.sampledAt !== undefined && now > a.sampledAt)
+            a.cpuPercent = Math.max(
+              0,
+              Math.round(((sample.cpuMs - a.sample.cpuMs) * 1000) / (now - a.sampledAt)) / 10,
+            );
+          a.sampledAt = now;
           a.sample = {
-            cpuMs: sample.cpuMs,
+            ...sample,
             peakRssBytes: Math.max(a.sample?.peakRssBytes ?? 0, sample.peakRssBytes),
           };
         })
@@ -251,7 +267,7 @@ export class Engine extends EventEmitter {
       decoders.forEach((d, i) => this.append(id, a, filters[i](d.end(), true)));
       this.append(id, a, `\n[exit code: ${code ?? 'none'}]\n`);
       const run: Run = {
-        id: randomUUID(),
+        id: a.runId,
         startedAt: a.startedAt,
         finishedAt,
         waitMs: process.platform === 'linux' ? a.waitMs : null,
@@ -273,6 +289,14 @@ export class Engine extends EventEmitter {
       } catch (e) {
         this.emit('warning', String(e));
       }
+      if (a.restart) {
+        try {
+          this.run(id);
+          return;
+        } catch (error) {
+          this.emit('warning', String(error));
+        }
+      }
       this.update();
     });
     if (process.platform === 'linux')
@@ -291,9 +315,54 @@ export class Engine extends EventEmitter {
       }, 500);
     this.update();
   }
-  stop(id: string) {
+  private processes() {
+    if (this.inspection) return this.inspection;
+    const runs = [...this.active].flatMap(([id, run]) =>
+      run.child.pid ? [{ id, run, pid: run.child.pid }] : [],
+    );
+    this.inspection = inspectProcesses(
+      runs
+        .filter(({ run }) => run.child.exitCode === null && run.child.signalCode === null)
+        .map((r) => r.pid),
+    )
+      .then((details) =>
+        runs.flatMap(({ id, run, pid }): ProcessInfo[] => {
+          if (this.active.get(id) !== run) return [];
+          const exited = run.child.exitCode !== null || run.child.signalCode !== null;
+          const info = exited ? undefined : details.get(pid);
+          return [
+            {
+              id,
+              pid,
+              startedAt: run.startedAt,
+              cpuPercent: run.cpuPercent,
+              rssBytes: run.sample?.rssBytes,
+              health: run.restart
+                ? 'restarting'
+                : run.cancelled
+                  ? 'stopping'
+                  : exited
+                    ? 'exited'
+                    : run.status === 'waiting'
+                      ? 'waiting'
+                      : 'alive',
+              children: info?.children ?? [],
+              ports: info?.ports ?? [],
+              partial: info?.partial ?? true,
+            },
+          ];
+        }),
+      )
+      .finally(() => {
+        this.inspection = undefined;
+      });
+    return this.inspection;
+  }
+  stop(id: string, restart = false) {
     const a = this.active.get(id);
     if (!a) return;
+    a.restart = restart;
+    if (a.cancelled) return;
     a.cancelled = true;
     const pid = a.child.pid;
     if (!pid) return;
@@ -332,6 +401,7 @@ export class Engine extends EventEmitter {
   }
   request(req: Request): unknown {
     if (req.action === 'snapshot') return this.snapshot();
+    if (req.action === 'processes') return this.processes();
     if (req.action === 'stopAll') {
       this.stopAll();
       return true;
@@ -409,10 +479,12 @@ export class Engine extends EventEmitter {
       case 'run':
         this.run(id);
         break;
+      case 'restart':
       case 'stop':
         if (req.startedAt !== undefined && this.active.get(id)?.startedAt !== req.startedAt)
           throw new Error('The run changed. Try again.');
-        this.stop(id);
+        if (req.action === 'restart' && !this.active.has(id)) this.run(id);
+        else this.stop(id, req.action === 'restart');
         break;
       case 'favorite':
         this.persist(

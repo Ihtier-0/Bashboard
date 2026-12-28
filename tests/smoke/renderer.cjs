@@ -48,6 +48,9 @@ async function run() {
   await capture('deletion');
   await click('.deletion .cancel');
   await waitFor("!document.querySelector('dialog.deletion')");
+  await click('.process-toggle');
+  await waitFor("document.querySelector('.processes')?.textContent.includes('No active scripts')");
+  await click('.processes .bare');
   await contents.executeJavaScript("document.querySelector('.controls .primary').click()");
   await waitFor("!!document.querySelector('.status.success')");
   await click('nav button:nth-child(2)');

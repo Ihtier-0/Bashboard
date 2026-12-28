@@ -108,7 +108,7 @@ export function validRequest(r: AgentRequest): boolean {
           !Object.keys(s.env).length,
       )
     );
-  if (r.action === 'stopAll') return true;
+  if (r.action === 'stopAll' || r.action === 'processes') return true;
   if (r.action === 'preferences')
     return (
       !!r.change &&
@@ -142,6 +142,7 @@ export function validRequest(r: AgentRequest): boolean {
     );
   if (!id(r.id)) return false;
   switch (r.action) {
+    case 'restart':
     case 'stop':
       return r.startedAt === undefined || Number.isSafeInteger(r.startedAt);
     case 'run':

@@ -11,6 +11,7 @@ import { createInterface } from 'node:readline';
 export interface Resources {
   cpuMs: number;
   peakRssBytes: number;
+  rssBytes: number;
 }
 
 let ticksPerSecond: number | undefined;
@@ -26,7 +27,8 @@ function linux(pid: number): Resources | undefined {
     const cpuMs = Math.round(((Number(fields[11]) + Number(fields[12])) * 1000) / ticksPerSecond);
     const status = readFileSync('/proc/' + pid + '/status', 'utf8');
     const peakRssBytes = Number(/^VmHWM:\s+(\d+) kB/m.exec(status)?.[1]) * 1024;
-    return { cpuMs, peakRssBytes };
+    const rssBytes = Number(/^VmRSS:\s+(\d+) kB/m.exec(status)?.[1]) * 1024;
+    return { cpuMs, peakRssBytes, rssBytes };
   } catch {
     return;
   }
@@ -44,7 +46,7 @@ while ($null -ne ($line=[Console]::ReadLine())) {
   foreach ($n in $line.Split(',')) {
     try {
       $p=[Diagnostics.Process]::GetProcessById([int]$n)
-      [Console]::WriteLine("$n $($p.TotalProcessorTime.Ticks) $($p.PeakWorkingSet64)")
+      [Console]::WriteLine("$n $($p.TotalProcessorTime.Ticks) $($p.PeakWorkingSet64) $($p.WorkingSet64)")
     } catch {} finally { if ($p) { $p.Dispose(); $p=$null } }
   }
   [Console]::WriteLine("done")
@@ -103,6 +105,7 @@ export class ResourceMonitor {
               this.accept(Number(id), {
                 cpuMs: parsePsTime(time),
                 peakRssBytes: Number(rss) * 1024,
+                rssBytes: Number(rss) * 1024,
               });
           }
           this.pending = undefined;
@@ -141,8 +144,8 @@ export class ResourceMonitor {
             this.pending = undefined;
             return;
           }
-          const [pid, ticks, peakRssBytes] = line.split(' ').map(Number);
-          this.accept(pid, { cpuMs: Math.round(ticks / 10000), peakRssBytes });
+          const [pid, ticks, peakRssBytes, rssBytes] = line.split(' ').map(Number);
+          this.accept(pid, { cpuMs: Math.round(ticks / 10000), peakRssBytes, rssBytes });
         });
       }
       this.reader.stdin.write([...batch.keys()].join(',') + '\n');
