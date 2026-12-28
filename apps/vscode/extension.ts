@@ -73,7 +73,9 @@ export function activate(context: vscode.ExtensionContext) {
     const nonce = randomBytes(18).toString('base64');
     const js = webview.asWebviewUri(vscode.Uri.joinPath(base, 'ui.js'));
     const css = webview.asWebviewUri(vscode.Uri.joinPath(base, 'ui.css'));
-    webview.html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src ${webview.cspSource} 'unsafe-inline'; font-src ${webview.cspSource};"><link rel="stylesheet" href="${css}"></head><body class="vscode"><div id="root"></div><script nonce="${nonce}" src="${js}"></script></body></html>`;
+    const editorJs = webview.asWebviewUri(vscode.Uri.joinPath(base, 'editor.js'));
+    const editorCss = webview.asWebviewUri(vscode.Uri.joinPath(base, 'editor.css'));
+    webview.html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src ${webview.cspSource} 'unsafe-inline'; font-src ${webview.cspSource} data:; worker-src blob:;"><link rel="stylesheet" href="${editorCss}"><link rel="stylesheet" href="${css}"></head><body class="vscode"><div id="root"></div><script data-editor="${editorJs}" nonce="${nonce}" src="${js}"></script></body></html>`;
     views.add(webview);
     disposables.push(
       webview.onDidReceiveMessage(async (m) => {

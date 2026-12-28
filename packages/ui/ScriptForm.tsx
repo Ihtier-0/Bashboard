@@ -1,0 +1,287 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Editor } from './Editor.tsx';
+import { joinArgs, splitArgs, type Script } from '../core/model.ts';
+import { describe, type Execute, type T } from './i18n.ts';
+interface Props {
+  initial: Script;
+  light: boolean;
+  t: T;
+  execute: Execute;
+  error: string;
+  close: (id?: string) => void;
+}
+const shells = [
+  'bash',
+  'sh',
+  'zsh',
+  'wsl',
+  'pwsh',
+  'powershell',
+  'cmd',
+  'python',
+  'python3',
+  'node',
+  'direct',
+];
+export function ScriptForm({ initial, light, t, execute, error, close }: Props) {
+  const [draft, setDraft] = useState(initial),
+    [args, setArgs] = useState(joinArgs(initial.args)),
+    [env, setEnv] = useState(JSON.stringify(initial.env, null, 2));
+  const [body, setBody] = useState(''),
+    [original, setOriginal] = useState<string | null>(null),
+    [loaded, setLoaded] = useState(initial.path);
+  const [busy, setBusy] = useState(!!initial.id),
+    [issue, setIssue] = useState('');
+  const ref = useRef<HTMLDialogElement>(null);
+  const patch = (change: Partial<Script>) => setDraft((d) => ({ ...d, ...change }));
+  useEffect(() => {
+    ref.current?.showModal();
+    if (initial.id)
+      void execute({ action: 'readSource', id: initial.id }).then((result) => {
+        if (typeof result === 'string') {
+          setBody(result);
+          setOriginal(result);
+        }
+        setBusy(false);
+      });
+  }, []);
+  const dirty = body !== (original ?? '');
+  const changed =
+    dirty ||
+    args !== joinArgs(initial.args) ||
+    env !== JSON.stringify(initial.env, null, 2) ||
+    JSON.stringify(draft) !== JSON.stringify(initial);
+  async function cancel() {
+    if (!changed || (await execute({ action: 'discard' }))) close();
+  }
+  async function load(path: string) {
+    if (busy) return;
+    setIssue('');
+    if (path === loaded) return true;
+    setBusy(true);
+    try {
+      const result = path ? await execute({ action: 'readDraft', path }) : null;
+      if (result === undefined) return false;
+      if (typeof result === 'string') {
+        if (dirty && !(await execute({ action: 'discard' }))) {
+          patch({ path: loaded });
+          return false;
+        }
+        setBody(result);
+        setOriginal(result);
+      } else setOriginal(null);
+      setLoaded(path);
+      patch({ path });
+      return true;
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function browse() {
+    const file = await execute({ action: 'pickFile' });
+    if (typeof file !== 'string') return;
+    if (await load(file)) {
+      const name = file
+        .split(/[\\/]/)
+        .pop()!
+        .replace(/\.[^.]+$/, '');
+      if (!draft.name.trim()) patch({ name });
+      if (!initial.id && draft.shell === 'bash') {
+        const ext = file.split('.').pop()!.toLowerCase();
+        const shell: Record<string, string> = {
+          ps1: 'pwsh',
+          cmd: 'cmd',
+          bat: 'cmd',
+          js: 'node',
+          mjs: 'node',
+          cjs: 'node',
+          py: 'python',
+        };
+        if (shell[ext]) patch({ shell: shell[ext] });
+      }
+    }
+  }
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setIssue('');
+    if (busy) return;
+    const path = draft.path.trim();
+    if (path !== loaded) {
+      await load(path);
+      return;
+    }
+    if (!path && !body.trim()) {
+      setIssue(t('Specify a file path or type the script content.'));
+      return;
+    }
+    try {
+      const variables = JSON.parse(env || '{}');
+      if (
+        !variables ||
+        typeof variables !== 'object' ||
+        Array.isArray(variables) ||
+        Object.values(variables).some((v) => typeof v !== 'string')
+      )
+        throw new Error(t('Enter an object with string values.'));
+      const script = { ...draft, path, args: splitArgs(args), env: variables };
+      setBusy(true);
+      const id = await execute({
+        action: 'save',
+        script,
+        previous: initial.id ? initial : undefined,
+        content:
+          dirty || (original === null && (!initial.id || path !== initial.path))
+            ? { value: body, original }
+            : undefined,
+      });
+      if (typeof id === 'string') close(id);
+    } catch (e) {
+      setIssue(describe(e, t));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <dialog
+      className="dialog script-form"
+      ref={ref}
+      onCancel={(e) => {
+        e.preventDefault();
+        void cancel();
+      }}
+    >
+      <form onSubmit={submit}>
+        <header>
+          <h2>{initial.id ? t('Edit script') : t('New script')}</h2>
+          <button type="button" aria-label={t('Close')} onClick={cancel}>
+            ×
+          </button>
+        </header>
+        {(issue || error) && (
+          <div className="error" role="alert">
+            {issue || error}
+          </div>
+        )}
+        <div className="pair">
+          <label>
+            {t('Name')}
+            <input
+              name="name"
+              required
+              autoFocus
+              value={draft.name}
+              onChange={(e) => patch({ name: e.target.value })}
+            />
+          </label>
+          <label>
+            {t('Category')}
+            <input value={draft.category} onChange={(e) => patch({ category: e.target.value })} />
+          </label>
+        </div>
+        <label>
+          {t('File (optional)')}
+          <div className="field-row">
+            <input
+              name="path"
+              value={draft.path}
+              placeholder={t('Leave blank to store in SQLite')}
+              onChange={(e) => patch({ path: e.target.value })}
+              onBlur={(e) => {
+                if (!e.relatedTarget?.closest('.path-browse')) void load(draft.path.trim());
+              }}
+            />
+            <button className="path-browse" type="button" disabled={busy} onClick={browse}>
+              {t('Browse')}
+            </button>
+          </div>
+        </label>
+        <div className="pair">
+          <label>
+            {t('Interpreter')}
+            <input
+              name="shell"
+              list="shells"
+              required
+              value={draft.shell}
+              onChange={(e) => patch({ shell: e.target.value })}
+            />
+            <datalist id="shells">
+              {shells.map((s) => (
+                <option key={s} value={s} />
+              ))}
+            </datalist>
+          </label>
+          <label>
+            {t('Arguments')}
+            <input
+              name="args"
+              value={args}
+              placeholder={'--name "Jane Doe"'}
+              onChange={(e) => setArgs(e.target.value)}
+            />
+          </label>
+        </div>
+        <label>
+          {t('Working directory')}
+          <div className="field-row">
+            <input
+              value={draft.cwd}
+              placeholder={t('Default folder')}
+              onChange={(e) => patch({ cwd: e.target.value })}
+            />
+            <button
+              type="button"
+              onClick={async () => {
+                const cwd = await execute({ action: 'pickDirectory' });
+                if (typeof cwd === 'string') patch({ cwd });
+              }}
+            >
+              {t('Browse')}
+            </button>
+          </div>
+        </label>
+        <details>
+          <summary>{t('Environment')}</summary>
+          <label>
+            {t('Use JSON for environment variables. Reference secrets with ${env:NAME}.')}
+            <textarea rows={3} value={env} onChange={(e) => setEnv(e.target.value)} />
+          </label>
+        </details>
+        <div className="field-row editor-header">
+          <strong>{t('Content')}</strong>
+          <span className="muted">{!draft.path ? t('Stored in SQLite') : ''}</span>
+          <span className="spacer" />
+          <button
+            type="button"
+            disabled={busy || original === null}
+            onClick={async () => {
+              if (changed && !(await execute({ action: 'discard' }))) return;
+              const opened = await execute(
+                loaded ? { action: 'openDraft', path: loaded } : { action: 'open', id: initial.id },
+              );
+              if (opened) close();
+            }}
+          >
+            {t('Open file')}
+          </button>
+        </div>
+        <Editor
+          light={light}
+          shell={draft.shell}
+          path={draft.path}
+          readOnly={busy}
+          value={body}
+          onChange={setBody}
+        />
+        <div className="dialog-actions">
+          <button type="button" onClick={cancel}>
+            {t('Cancel')}
+          </button>
+          <button type="submit" className="primary" disabled={busy}>
+            {t('Save script')}
+          </button>
+        </div>
+      </form>
+    </dialog>
+  );
+}

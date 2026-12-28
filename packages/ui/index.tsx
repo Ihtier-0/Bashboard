@@ -5,6 +5,10 @@ import { FitAddon } from '@xterm/addon-fit';
 import { SearchAddon } from '@xterm/addon-search';
 import '@xterm/xterm/css/xterm.css';
 import './style.css';
+import { Library } from './Library.tsx';
+import { ScriptForm } from './ScriptForm.tsx';
+import { Editor } from './Editor.tsx';
+import { translate, describe, type T } from './i18n.ts';
 import { applyChange, definition, stats } from '../core/model.ts';
 import type { Change, Request, Reply, Snapshot, Script, ScriptView } from '../core/model.ts';
 declare global {
@@ -40,7 +44,7 @@ function request(r: Request): Promise<Reply> {
     api.postMessage({ id, request: r });
     setTimeout(() => {
       if (pending.delete(id)) resolve({ ok: false, error: 'Host request timed out' });
-    }, 15000);
+    }, 60000);
   });
 }
 const duration = (ms: number) =>
@@ -56,7 +60,19 @@ const empty = (): Script => ({
   category: '',
   env: {},
 });
-function Console({ log }: { log: string }) {
+function Console({
+  log,
+  t,
+  echo,
+  light,
+}: {
+  log: string;
+  t: T;
+  echo?: { value: string };
+  light: boolean;
+}) {
+  const [finding, setFinding] = useState(false),
+    input = useRef<HTMLInputElement>(null);
   const mount = useRef<HTMLDivElement>(null),
     term = useRef<Terminal | null>(null),
     last = useRef(''),
@@ -104,65 +120,149 @@ function Console({ log }: { log: string }) {
     }
     last.current = log;
   }, [log]);
+  useEffect(() => {
+    const open = (event: KeyboardEvent) => {
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        event.key.toLowerCase() === 'f' &&
+        !document.querySelector('dialog[open]')
+      ) {
+        event.preventDefault();
+        setFinding(true);
+        requestAnimationFrame(() => {
+          input.current?.focus();
+          input.current?.select();
+        });
+      }
+    };
+    window.addEventListener('keydown', open);
+    return () => window.removeEventListener('keydown', open);
+  }, []);
+  useEffect(() => {
+    if (term.current)
+      term.current.options.theme = light
+        ? { background: '#f8fafc', foreground: '#19242c' }
+        : { background: '#10141b', foreground: '#d9e2ef' };
+  }, [light]);
+  useEffect(() => {
+    if (echo) term.current?.writeln('> ' + echo.value.replace(/[\x00-\x1f]/g, ''));
+  }, [echo]);
+  function find(back = false, incremental = false) {
+    if (!query || !finding) {
+      search.current?.clearDecorations();
+      return;
+    }
+    const options = {
+      regex,
+      incremental,
+      decorations: {
+        matchBackground: '#735f12',
+        matchOverviewRuler: '#e6c94b',
+        activeMatchBackground: '#206d88',
+        activeMatchColorOverviewRuler: '#3ebaf0',
+      },
+    };
+    try {
+      if (back) search.current?.findPrevious(query, options);
+      else search.current?.findNext(query, options);
+    } catch {
+      search.current?.clearDecorations();
+    }
+  }
+  useEffect(() => {
+    find(false, true);
+  }, [query, regex, finding]);
   return (
     <div className="console-wrap">
       <div className="log-search">
-        <input
-          aria-label="Search log"
-          placeholder="Search log…"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && query)
-              try {
-                if (e.shiftKey) search.current?.findPrevious(query, { regex });
-                else search.current?.findNext(query, { regex });
-              } catch {}
-          }}
-        />
-        <label>
-          <input type="checkbox" checked={regex} onChange={(e) => setRegex(e.target.checked)} />{' '}
-          Regex
-        </label>
-        <button
-          title="Previous match"
-          onClick={() => {
-            try {
-              if (query) search.current?.findPrevious(query, { regex });
-            } catch {}
-          }}
-        >
-          ↑
-        </button>
-        <button
-          title="Next match"
-          onClick={() => {
-            try {
-              if (query) search.current?.findNext(query, { regex });
-            } catch {}
-          }}
-        >
-          ↓
-        </button>
+        {finding ? (
+          <>
+            <input
+              ref={input}
+              aria-label={t('Search log')}
+              placeholder={t('Search log…')}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') setFinding(false);
+                if (e.key === 'Enter') find(e.shiftKey);
+              }}
+            />
+            <label>
+              <input type="checkbox" checked={regex} onChange={(e) => setRegex(e.target.checked)} />
+              {t('Regex')}
+            </label>
+            <button title={t('Previous match')} onClick={() => find(true)}>
+              ↑
+            </button>
+            <button title={t('Next match')} onClick={() => find()}>
+              ↓
+            </button>
+            <button title={t('Close')} onClick={() => setFinding(false)}>
+              ×
+            </button>
+          </>
+        ) : (
+          <button
+            className="find"
+            onClick={() => {
+              setFinding(true);
+              requestAnimationFrame(() => input.current?.focus());
+            }}
+          >
+            {t('Search log')} · Ctrl F
+          </button>
+        )}
       </div>
       <div className="console" ref={mount} />
     </div>
   );
 }
+
 function App() {
   const [snap, setSnap] = useState<Snapshot | null>(null),
     [selected, setSelected] = useState(''),
-    [filter, setFilter] = useState(''),
-    [tab, setTab] = useState('output'),
+    [tab, setTab] = useState('Output'),
     [input, setInput] = useState(''),
     [error, setError] = useState(''),
+    [notice, setNotice] = useState(''),
     [draft, setDraft] = useState<Script | null>(null),
-    [argText, setArgText] = useState('[]'),
-    [envText, setEnvText] = useState('{}'),
     [source, setSource] = useState<string | null>(null),
     [past, setPast] = useState(''),
-    [collapsed, setCollapsed] = useState<string[]>([]),
-    [clock, setClock] = useState(Date.now());
+    [clock, setClock] = useState(Date.now()),
+    [showInput, setShowInput] = useState(false),
+    [echo, setEcho] = useState<{ value: string } | undefined>(),
+    [width, setWidth] = useState(300);
+  const pref = snap?.preferences ?? { theme: 'system', language: 'en' };
+  const t = translate(pref.language);
+  const detect = () =>
+    api
+      ? document.body.classList.contains('vscode-light') ||
+        document.body.classList.contains('vscode-high-contrast-light')
+      : matchMedia('(prefers-color-scheme: light)').matches;
+  const [systemLight, setSystemLight] = useState(detect);
+  const light = pref.theme === 'light' || (pref.theme === 'system' && systemLight);
+  useEffect(() => {
+    document.documentElement.lang = pref.language;
+    document.body.dataset.theme = light ? 'light' : 'dark';
+    document.body.dataset.follow = String(pref.theme === 'system');
+  }, [pref.language, pref.theme, light]);
+  useEffect(() => {
+    const media = matchMedia('(prefers-color-scheme: light)'),
+      update = () => setSystemLight(detect());
+    const observer = new MutationObserver(update);
+    observer.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    media.addEventListener('change', update);
+    return () => {
+      media.removeEventListener('change', update);
+      observer.disconnect();
+    };
+  }, []);
+  useEffect(() => {
+    if (!notice) return;
+    const timeout = setTimeout(() => setNotice(''), 2500);
+    return () => clearTimeout(timeout);
+  }, [notice]);
   useEffect(() => {
     const onChange = (change: Change) => setSnap((value) => applyChange(value, change));
     const unsub = window.bashboard?.subscribe(onChange);
@@ -179,31 +279,30 @@ function App() {
     setError('');
     const reply = await request(r);
     if (!reply.ok) {
-      setError(reply.error);
+      setError(describe(reply.error, t));
       return;
     }
     if (reply.value && typeof reply.value === 'object' && 'scripts' in reply.value)
       setSnap((previous) => previous ?? (reply.value as Snapshot));
-    return reply.value;
+    return reply.value === undefined &&
+      (r.action === 'open' || r.action === 'openDraft' || r.action === 'copy')
+      ? true
+      : reply.value;
   }
   const scripts = snap?.scripts || [],
     current = scripts.find((s) => s.id === selected) || scripts[0];
-  const visible = scripts.filter((s) =>
-    `${s.name} ${s.path} ${s.category}`.toLowerCase().includes(filter.toLowerCase()),
-  );
-  const groups = [...new Set(visible.map((s) => s.category))];
   const selectedRun = current?.history.find((r) => r.id === past);
-  const editing = useRef<Script | undefined>(undefined);
+
   const original = useRef<string | undefined>(undefined);
-  const active = scripts.filter(isRunning).length;
+
   useEffect(() => {
     setSource(null);
     original.current = undefined;
-    if (tab !== 'source' || !current) return;
+    if (tab !== 'Source' || !current) return;
     let dropped = false;
     request({ action: 'readSource', id: current.id }).then((reply) => {
       if (dropped) return;
-      if (!reply.ok) setError(reply.error);
+      if (!reply.ok) setError(describe(reply.error, t));
       else if (typeof reply.value === 'string') {
         original.current = reply.value;
         setSource(reply.value);
@@ -220,56 +319,52 @@ function App() {
     let dropped = false;
     request({ action: 'runLog', id: current.id, runId: selectedRun.id }).then((reply) => {
       if (dropped) return;
-      if (!reply.ok) setError(reply.error);
+      if (!reply.ok) setError(describe(reply.error, t));
       else if (typeof reply.value === 'string') setPastLog(reply.value);
     });
     return () => {
       dropped = true;
     };
   }, [current?.id, selectedRun?.id]);
-  function choose(s: ScriptView) {
+  const dirty = tab === 'Source' && source !== null && source !== original.current;
+  async function allowDiscard() {
+    return !dirty || !!(await execute({ action: 'discard' }));
+  }
+  async function choose(s: ScriptView) {
+    if (!(await allowDiscard())) return false;
     setSelected(s.id);
     setPast('');
     setSource(null);
-    setTab('output');
+    setTab('Output');
+    setInput('');
+    setEcho(undefined);
+    return true;
   }
-  function edit(s: Script = empty()) {
-    editing.current = s.id ? definition(s) : undefined;
-    setDraft(definition(s));
-    setArgText(JSON.stringify(s.args));
-    setEnvText(JSON.stringify(s.env, null, 2));
-  }
-  async function save(e: React.FormEvent) {
-    e.preventDefault();
-    if (!draft) return;
-    try {
-      const args = JSON.parse(argText),
-        env = JSON.parse(envText);
-      if (
-        !Array.isArray(args) ||
-        args.some((a) => typeof a !== 'string') ||
-        !env ||
-        Array.isArray(env) ||
-        typeof env !== 'object' ||
-        Object.values(env).some((v) => typeof v !== 'string')
-      )
-        throw new Error(
-          'Arguments must be a JSON string array; environment must be a string object.',
-        );
-      const result = await execute({
-        action: 'save',
-        script: { ...draft, args, env },
-        previous: editing.current,
-      });
-      if (result) setDraft(null);
-    } catch (e) {
-      setError(String(e));
+  async function edit(s?: ScriptView) {
+    if (dirty) {
+      if (!(await allowDiscard())) return;
+      setTab('Output');
     }
+    setError('');
+    setDraft(s ? definition(s) : empty());
   }
-  const command = (
+  async function command(
     action: 'run' | 'stop' | 'clear' | 'copy' | 'open' | 'delete',
     id = current?.id,
-  ) => id && execute({ action, id });
+  ) {
+    if (!id) return;
+    if (
+      (action === 'delete' || action === 'open' || action === 'run') &&
+      id === current?.id &&
+      dirty
+    ) {
+      if (!(await allowDiscard())) return;
+      setTab('Output');
+    }
+    const result = await execute({ action, id });
+    if (action === 'copy' && result) setNotice(t('Copied'));
+    if (action === 'clear') setEcho(undefined);
+  }
   if (!snap)
     return (
       <main className="welcome connecting">
@@ -277,202 +372,182 @@ function App() {
         {error ? (
           <>
             <p role="alert">{error}</p>
-            <button onClick={() => execute({ action: 'snapshot' })}>Reconnect</button>
+            <button onClick={() => execute({ action: 'snapshot' })}>{t('Reconnect')}</button>
           </>
         ) : (
-          <p>Connecting to local agent…</p>
+          <p>{t('Connecting to local agent…')}</p>
         )}
       </main>
     );
+  const last = current?.history[0];
+  const started = current?.startedAt ?? last?.startedAt;
   return (
-    <main className="app">
-      <aside>
-        <header className="brand">
-          <div className="logo">&gt;_</div>
-          <div>
-            <strong>Bashboard</strong>
-            <small>Script manager</small>
-          </div>
-          <button title="Add script" className="primary icon" onClick={() => edit()}>
-            +
-          </button>
-        </header>
-        <div className="search">
-          <input
-            aria-label="Search scripts"
-            placeholder="Find script…"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-          />
-        </div>
-        <div className="tree">
-          {groups.map((g) => (
-            <section key={g}>
-              {g && (
-                <button
-                  className="group"
-                  onClick={() =>
-                    setCollapsed((c) => (c.includes(g) ? c.filter((x) => x !== g) : [...c, g]))
-                  }
-                >
-                  {collapsed.includes(g) ? '▸' : '▾'} {g}
-                </button>
-              )}
-              {!collapsed.includes(g) &&
-                visible
-                  .filter((s) => s.category === g)
-                  .map((s) => (
-                    <div className={`script ${s.id === current?.id ? 'selected' : ''}`} key={s.id}>
-                      <button className="script-label" onClick={() => choose(s)}>
-                        <span className={`dot ${s.status}`} />
-                        <span>
-                          <b>{s.name}</b>
-                          <small>
-                            {isRunning(s) ? duration(clock - (s.startedAt || clock)) : s.path}
-                          </small>
-                        </span>
-                      </button>
-                      <button
-                        className="icon"
-                        title={isRunning(s) ? 'Stop' : 'Run'}
-                        onClick={() => command(isRunning(s) ? 'stop' : 'run', s.id)}
-                      >
-                        {isRunning(s) ? '■' : '▶'}
-                      </button>
-                    </div>
-                  ))}
-            </section>
-          ))}
-          {!visible.length && (
-            <p className="muted empty">
-              {filter ? 'No matching scripts.' : 'Add your first script.'}
-            </p>
-          )}
-        </div>
-        <footer>
-          <span className="dot running" /> {active} running <span className="spacer" />
-          {active ? (
-            <button onClick={() => execute({ action: 'stopAll' })}>Stop all</button>
-          ) : (
-            snap.platform
-          )}
-        </footer>
-      </aside>
+    <main className="app" style={{ '--sidebar': width + 'px' } as React.CSSProperties}>
+      <Library {...{ snap, current, t, clock, execute, edit, choose, command }} />
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        className="splitter"
+        onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
+        onPointerMove={(e) => {
+          if (e.currentTarget.hasPointerCapture(e.pointerId))
+            setWidth(Math.min(window.innerWidth - 380, Math.max(240, e.clientX)));
+        }}
+      />
       <article>
-        {error && (
+        {error && !draft && (
           <div role="alert" className="error">
             {error}
             <button onClick={() => setError('')}>×</button>
+          </div>
+        )}
+        {notice && (
+          <div className="notice" role="status">
+            {notice}
           </div>
         )}
         {current ? (
           <>
             <header className="detail-head">
               <div>
-                <div className="eyebrow">{current.category || 'SCRIPTS'}</div>
+                <div className="eyebrow">{current.category || t('Scripts')}</div>
                 <h1>{current.name}</h1>
-                <p className="muted path">{current.path}</p>
+                <p className="muted path">{current.path || t('Stored in SQLite')}</p>
               </div>
-              <span className={`status ${current.status}`}>{current.status}</span>
+              <span className={'status ' + current.status}>{t(current.status)}</span>
             </header>
             <div className="controls">
               <button
                 className="primary"
                 onClick={() => command(isRunning(current) ? 'stop' : 'run')}
               >
-                {isRunning(current) ? '■ Stop' : '▶ Run'}
+                {isRunning(current) ? '■ ' + t('Stop') : '▶ ' + t('Run')}
               </button>
               <button disabled={isRunning(current)} onClick={() => edit(current)}>
-                Edit
+                {t('Edit')}
               </button>
-              <button onClick={() => command('copy')}>Copy command</button>
-              <button onClick={() => command('open')}>Open file</button>
+              <button onClick={() => command('copy')}>{t('Copy command')}</button>
+              <button onClick={() => command('open')}>{t('Open file')}</button>
               <button disabled={isRunning(current)} onClick={() => command('delete')}>
-                Delete
+                {t('Delete')}
               </button>
             </div>
             <nav>
-              {['output', 'statistics', 'history', 'source'].map((t) => (
+              {(['Output', 'Statistics', 'History', 'Source'] as const).map((item) => (
                 <button
-                  key={t}
-                  className={tab === t ? 'active' : ''}
-                  onClick={() => {
-                    setTab(t);
-                    setPast('');
+                  key={item}
+                  className={tab === item ? 'active' : ''}
+                  onClick={async () => {
+                    if (item !== tab && (await allowDiscard())) {
+                      setTab(item);
+                      setPast('');
+                    }
                   }}
                 >
-                  {t[0].toUpperCase() + t.slice(1)}
+                  {t(item)}
+                  {item === 'Source' && dirty ? ' •' : ''}
                 </button>
               ))}
             </nav>
-            {tab === 'output' && (
+            {tab === 'Output' && (
               <>
                 <div className="output-toolbar">
                   <span>
-                    {current.pid
-                      ? `PID ${current.pid} · ${duration(clock - (current.startedAt || clock))}`
-                      : 'Latest output'}
+                    {started ? (
+                      <>
+                        {current.pid ? 'PID ' + current.pid + ' · ' : ''}
+                        {t('Started')} {new Date(started).toLocaleTimeString()} ·{' '}
+                        {duration((current.startedAt ? clock : last.finishedAt) - started)} ·{' '}
+                        {((current.bytes ?? last?.outputBytes ?? 0) / 1024).toFixed(1)}{' '}
+                        {t('KB output')}{' '}
+                        {!isRunning(current) && last
+                          ? ' · ' + t('exit') + ' ' + (last.exitCode ?? '—')
+                          : ''}
+                      </>
+                    ) : (
+                      t('Latest output')
+                    )}
                   </span>
-                  <button onClick={() => command('clear')}>Clear</button>
+                  <button onClick={() => command('clear')}>{t('Clear')}</button>
                 </div>
-                <Console key={current.id} log={current.log} />
+                <Console key={current.id} t={t} light={light} log={current.log} echo={echo} />
                 <form
                   className="stdin"
                   onSubmit={async (e) => {
                     e.preventDefault();
-                    await execute({ action: 'input', id: current.id, value: input });
-                    setInput('');
+                    const value = input;
+                    if (await execute({ action: 'input', id: current.id, value })) {
+                      if (showInput) setEcho({ value });
+                      setInput('');
+                    }
                   }}
                 >
                   <input
-                    aria-label="Process input"
+                    aria-label={t('Process input')}
                     disabled={!isRunning(current)}
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
-                    placeholder="Send input to running process…"
+                    placeholder={t('Send input to running process…')}
                   />
+                  <button
+                    type="button"
+                    className="echo"
+                    aria-pressed={showInput}
+                    title={t('Show input locally')}
+                    onClick={() => setShowInput((v) => !v)}
+                  >
+                    {showInput ? '◉' : '○'}
+                  </button>
                   <button disabled={!isRunning(current)} type="submit">
-                    Send
+                    {t('Send')}
                   </button>
                 </form>
               </>
             )}
-            {tab === 'statistics' && <Statistics script={current} />}
-            {tab === 'history' && (
+            {tab === 'Statistics' && <Statistics t={t} script={current} />}
+            {tab === 'History' && (
               <div className="scroll">
-                <h2>Run history</h2>
+                <h2>{t('Run history')}</h2>
                 {current.history.map((r) => (
                   <button
                     key={r.id}
-                    className={`history-row ${past === r.id ? 'chosen' : ''}`}
+                    className={'history-row ' + (past === r.id ? 'chosen' : '')}
                     onClick={() => setPast(r.id)}
                   >
-                    <span className={`dot ${r.status}`} />
+                    <span className={'dot ' + r.status} />
                     <span>{new Date(r.startedAt).toLocaleString()}</span>
                     <strong>{duration(r.finishedAt - r.startedAt)}</strong>
-                    <small>exit {r.exitCode ?? '—'}</small>
+                    <small>
+                      {t('exit')} {r.exitCode ?? '—'}
+                    </small>
                   </button>
                 ))}
-                {!current.history.length && <p className="muted">No completed runs yet.</p>}
+                {!current.history.length && <p className="muted">{t('No completed runs yet.')}</p>}
                 {selectedRun && (
                   <div className="past-console">
-                    <Console key={selectedRun.id} log={pastLog ?? 'Loading…'} />
+                    <Console
+                      key={selectedRun.id}
+                      t={t}
+                      light={light}
+                      log={pastLog ?? t('Loading…')}
+                    />
                   </div>
                 )}
               </div>
             )}
-            {tab === 'source' && (
+            {tab === 'Source' && (
               <div className="source">
-                <textarea
-                  aria-label="Script source"
-                  spellCheck={false}
+                <Editor
+                  light={light}
+                  shell={current.shell}
+                  path={current.path}
                   value={source ?? ''}
-                  onChange={(e) => setSource(e.target.value)}
+                  onChange={setSource}
                   readOnly={source === null || isRunning(current)}
                 />
                 <button
                   className="primary"
-                  disabled={source === null || isRunning(current)}
+                  disabled={!dirty || isRunning(current)}
                   onClick={async () => {
                     const previous = original.current;
                     if (
@@ -484,11 +559,13 @@ function App() {
                         previous,
                       })) &&
                       original.current === previous
-                    )
+                    ) {
                       original.current = source;
+                      setNotice(t('Saved'));
+                    }
                   }}
                 >
-                  Save source
+                  {t('Save source')}
                 </button>
               </div>
             )}
@@ -496,133 +573,59 @@ function App() {
         ) : (
           <div className="welcome">
             <div className="logo big">&gt;_</div>
-            <h1>Your scripts, in one place.</h1>
-            <p className="muted">Run commands and see output, execution history and statistics.</p>
+            <h1>{t('Your scripts, in one place.')}</h1>
+            <p className="muted">
+              {t('Run commands and see output, execution history and statistics.')}
+            </p>
             <button className="primary" onClick={() => edit()}>
-              Add script
+              {t('Add script')}
             </button>
           </div>
         )}
-        <div className="config muted" title={snap?.configPath}>
-          {snap?.configPath}
-          {snap && !snap.waitingDetection ? ' · stdin detection unavailable on this OS' : ''}
+        <div className="config muted" title={snap.configPath}>
+          {snap.configPath}
+          {!snap.waitingDetection ? ' · ' + t('Manual stdin') : ''}
         </div>
       </article>
       {draft && (
-        <div className="overlay">
-          <form className="dialog" onSubmit={save}>
-            <header>
-              <h2>{draft.id ? 'Edit script' : 'New script'}</h2>
-              <button type="button" onClick={() => setDraft(null)}>
-                ×
-              </button>
-            </header>
-            {error && <div className="error">{error}</div>}
-            <label>
-              Name
-              <input
-                required
-                value={draft.name}
-                onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-              />
-            </label>
-            <label>
-              Script path
-              <div className="field-row">
-                <input
-                  required
-                  value={draft.path}
-                  onChange={(e) => setDraft({ ...draft, path: e.target.value })}
-                />
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const v = await execute({ action: 'pickFile' });
-                    if (typeof v === 'string') setDraft({ ...draft, path: v });
-                  }}
-                >
-                  Browse
-                </button>
-              </div>
-            </label>
-            <label>
-              Interpreter
-              <input
-                list="shells"
-                value={draft.shell}
-                onChange={(e) => setDraft({ ...draft, shell: e.target.value })}
-              />
-              <datalist id="shells">
-                {[
-                  'bash',
-                  'sh',
-                  'zsh',
-                  'pwsh',
-                  'powershell',
-                  'cmd',
-                  'python',
-                  'python3',
-                  'node',
-                  'direct',
-                ].map((s) => (
-                  <option key={s} value={s} />
-                ))}
-              </datalist>
-            </label>
-            <label>
-              Category
-              <input
-                value={draft.category}
-                onChange={(e) => setDraft({ ...draft, category: e.target.value })}
-              />
-            </label>
-            <label>
-              Working directory
-              <input
-                value={draft.cwd}
-                onChange={(e) => setDraft({ ...draft, cwd: e.target.value })}
-              />
-            </label>
-            <label>
-              Arguments (JSON array)
-              <input value={argText} onChange={(e) => setArgText(e.target.value)} />
-            </label>
-            <label>
-              Environment (JSON; do not enter secrets)
-              <textarea rows={3} value={envText} onChange={(e) => setEnvText(e.target.value)} />
-            </label>
-            <div className="dialog-actions">
-              <button type="button" onClick={() => setDraft(null)}>
-                Cancel
-              </button>
-              <button className="primary" type="submit">
-                Save script
-              </button>
-            </div>
-          </form>
-        </div>
+        <ScriptForm
+          initial={draft}
+          {...{ t, light, execute, error }}
+          close={(id) => {
+            setDraft(null);
+            setError('');
+            if (id) {
+              setSelected(id);
+              setPast('');
+              setSource(null);
+              setTab('Output');
+              setInput('');
+              setEcho(undefined);
+            }
+          }}
+        />
       )}
     </main>
   );
 }
-function Statistics({ script }: { script: ScriptView }) {
+function Statistics({ script, t }: { script: ScriptView; t: T }) {
   const s = stats(script.history);
   const runs = [...script.history].reverse().slice(-20);
   const max = Math.max(1, ...runs.map((r) => r.finishedAt - r.startedAt));
   return (
     <div className="scroll">
-      <h2>Execution statistics</h2>
+      <h2>{t('Execution statistics')}</h2>
       <p className="muted">
-        {script.name} · last {s.count} completed runs
+        {script.name} · {t('Runs')} {s.count}
       </p>
       <div className="metrics">
         {[
-          ['Runs', s.count],
-          ['Success', s.count ? `${Math.round(s.success * 100)}%` : '—'],
-          ['Mean', s.count ? duration(s.average) : '—'],
+          [t('Runs'), s.count],
+          [t('Success'), s.count ? `${Math.round(s.success * 100)}%` : '—'],
+          [t('Mean'), s.count ? duration(s.average) : '—'],
           ['P95', s.count ? duration(s.p95) : '—'],
-          ['Fastest', s.count ? duration(s.min) : '—'],
-          ['Slowest', s.count ? duration(s.max) : '—'],
+          [t('Fastest'), s.count ? duration(s.min) : '—'],
+          [t('Slowest'), s.count ? duration(s.max) : '—'],
         ].map(([label, value]) => (
           <div className="metric" key={label}>
             <small>{label}</small>
@@ -630,7 +633,7 @@ function Statistics({ script }: { script: ScriptView }) {
           </div>
         ))}
       </div>
-      <h2>Run duration</h2>
+      <h2>{t('Run duration')}</h2>
       {runs.length ? (
         <div className="chart">
           {runs.map((r) => (
@@ -647,13 +650,13 @@ function Statistics({ script }: { script: ScriptView }) {
           ))}
         </div>
       ) : (
-        <p className="muted">Run this script to collect statistics.</p>
+        <p className="muted">{t('Run this script to collect statistics.')}</p>
       )}
-      <h2>Last run</h2>
+      <h2>{t('Last run')}</h2>
       {script.history[0] && (
         <p className="muted">
-          Exit code {script.history[0].exitCode ?? '—'} ·{' '}
-          {(script.history[0].outputBytes / 1024).toFixed(1)} KB output
+          {t('Exit code')} {script.history[0].exitCode ?? '—'} ·{' '}
+          {(script.history[0].outputBytes / 1024).toFixed(1)} {t('KB output')}
         </p>
       )}
     </div>

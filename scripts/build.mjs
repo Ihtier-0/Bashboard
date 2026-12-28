@@ -3,7 +3,25 @@ import { mkdir, copyFile, writeFile } from 'node:fs/promises';
 const desktop = 'dist/desktop',
   extension = 'apps/vscode/dist';
 await Promise.all([mkdir(desktop, { recursive: true }), mkdir(extension, { recursive: true })]);
+const worker = await build({
+  entryPoints: ['monaco-editor/esm/vs/editor/editor.worker.js'],
+  bundle: true,
+  write: false,
+  minify: true,
+  platform: 'browser',
+  format: 'iife',
+});
 await Promise.all([
+  build({
+    entryPoints: ['packages/ui/monaco.ts'],
+    bundle: true,
+    platform: 'browser',
+    minify: true,
+    format: 'iife',
+    loader: { '.ttf': 'dataurl' },
+    define: { WORKER_CODE: JSON.stringify(worker.outputFiles[0].text) },
+    outfile: `${desktop}/editor.js`,
+  }),
   build({
     entryPoints: ['packages/agent/main.ts'],
     bundle: true,
@@ -46,10 +64,12 @@ await Promise.all([
   }),
 ]);
 await Promise.all(
-  ['ui.js', 'ui.css', 'agent.cjs'].map((f) => copyFile(`${desktop}/${f}`, `${extension}/${f}`)),
+  ['ui.js', 'ui.css', 'agent.cjs', 'editor.js', 'editor.css'].map((f) =>
+    copyFile(`${desktop}/${f}`, `${extension}/${f}`),
+  ),
 );
 await writeFile(
   `${desktop}/index.html`,
-  '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'self\'; style-src \'self\' \'unsafe-inline\'; font-src \'self\'"><title>Bashboard</title><link rel="stylesheet" href="ui.css"></head><body><div id="root"></div><script src="ui.js"></script></body></html>',
+  '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'self\'; style-src \'self\' \'unsafe-inline\'; font-src \'self\' data:; worker-src blob:"><title>Bashboard</title><link rel="stylesheet" href="editor.css"><link rel="stylesheet" href="ui.css"></head><body><div id="root"></div><script data-editor="editor.js" src="ui.js"></script></body></html>',
 );
 await copyFile('LICENSE', 'apps/vscode/LICENSE');

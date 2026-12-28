@@ -1,0 +1,46 @@
+import { editor } from 'monaco-editor/esm/vs/editor/editor.api.js';
+import 'monaco-editor/esm/vs/basic-languages/shell/shell.contribution.js';
+import 'monaco-editor/esm/vs/basic-languages/powershell/powershell.contribution.js';
+import 'monaco-editor/esm/vs/basic-languages/bat/bat.contribution.js';
+import 'monaco-editor/esm/vs/basic-languages/python/python.contribution.js';
+import 'monaco-editor/esm/vs/basic-languages/javascript/javascript.contribution.js';
+import 'monaco-editor/esm/vs/basic-languages/typescript/typescript.contribution.js';
+import 'monaco-editor/esm/vs/editor/contrib/find/browser/findController.js';
+import 'monaco-editor/esm/vs/editor/contrib/bracketMatching/browser/bracketMatching.js';
+declare const WORKER_CODE: string;
+const url = URL.createObjectURL(new Blob([WORKER_CODE], { type: 'text/javascript' }));
+self.MonacoEnvironment = { getWorker: () => new Worker(url) };
+window.createBashboardEditor = (element, value, onChange) => {
+  const instance = editor.create(element, {
+    value,
+    editContext: false,
+    automaticLayout: true,
+    minimap: { enabled: false },
+    fontSize: 13,
+    scrollBeyondLastLine: false,
+    wordWrap: 'on',
+    glyphMargin: false,
+    lineNumbersMinChars: 3,
+    folding: false,
+    renderLineHighlight: 'line',
+    tabSize: 2,
+    padding: { top: 8 },
+    fixedOverflowWidgets: true,
+    ariaLabel: document.documentElement.lang === 'ru' ? 'Текст скрипта' : 'Script source',
+  });
+  const model = instance.getModel()!;
+  const change = instance.onDidChangeModelContent(() => onChange(instance.getValue()));
+  return {
+    update(text, lang, light, readOnly) {
+      if (text !== instance.getValue()) instance.setValue(text);
+      if (lang !== model.getLanguageId()) editor.setModelLanguage(model, lang);
+      editor.setTheme(light ? 'vs' : 'vs-dark');
+      instance.updateOptions({ readOnly });
+    },
+    dispose() {
+      change.dispose();
+      instance.dispose();
+      model.dispose();
+    },
+  };
+};
