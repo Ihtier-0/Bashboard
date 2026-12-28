@@ -17,6 +17,7 @@ if (test) {
 }
 
 await Promise.all([mkdir(desktop, { recursive: true }), mkdir(extension, { recursive: true })]);
+const logo = await readFile('icons/bashboard.svg', 'utf8');
 const worker = await build({
   entryPoints: ['monaco-editor/esm/vs/editor/editor.worker.js'],
   bundle: true,
@@ -81,7 +82,7 @@ await Promise.all([
     minify: true,
     format: 'iife',
     outfile: `${desktop}/ui.js`,
-    define: { ...define, 'process.env.NODE_ENV': '"production"' },
+    define: { ...define, __LOGO__: JSON.stringify(logo), 'process.env.NODE_ENV': '"production"' },
   }),
 ]);
 await Promise.all(

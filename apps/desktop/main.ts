@@ -4,12 +4,14 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { join } from 'node:path';
 import { AgentClient } from '../../packages/agent/client.ts';
-import { handle, type NativeActions } from '../../packages/agent/host.ts';
+import { deletionDialog, handle, type NativeActions } from '../../packages/agent/host.ts';
 import type { Request, Change } from '../../packages/core/model.ts';
 
 const productName = testEdition ? 'Bashboard Test' : 'Bashboard';
 app.setName(productName);
+const deletion = deletionDialog((prompt) => win?.webContents.send('bashboard:delete', prompt));
 const native: NativeActions = {
+  confirmDelete: deletion.confirmDelete,
   async confirm(message, ru) {
     const { response } = await dialog.showMessageBox({
       type: 'warning',
@@ -57,6 +59,10 @@ let win: BrowserWindow | null = null;
 let client: AgentClient;
 
 app.whenReady().then(() => {
+  ipcMain.on('bashboard:decision', (event, token: string, choice: boolean) => {
+    if (win && event.sender === win.webContents && event.senderFrame === win.webContents.mainFrame)
+      deletion.answer(token, choice);
+  });
   ipcMain.handle('bashboard:request', (event, req: Request) => {
     if (!win || event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame)
       return { ok: false, error: 'Invalid sender' };
@@ -94,6 +100,7 @@ app.whenReady().then(() => {
     win.webContents.on('will-navigate', (e) => e.preventDefault());
     win.loadFile(join(__dirname, 'index.html'));
     win.on('closed', () => {
+      deletion.cancel();
       win = null;
       client.close();
     });

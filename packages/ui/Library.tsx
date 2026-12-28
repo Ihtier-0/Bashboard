@@ -1,3 +1,5 @@
+import { Logo, Glyph, Settings } from './Dialogs.tsx';
+declare const __TEST_EDITION__: boolean;
 import React, { useState, useRef } from 'react';
 import { type T, type Execute } from './i18n.ts';
 import type { Snapshot, Row, ScriptView, Move } from '../core/model.ts';
@@ -38,7 +40,6 @@ export function Library({
   const drag = useRef<Row | null>(null);
   const [indicator, setIndicator] = useState('');
   const active = snap.scripts.filter(running).length;
-  const { theme, language } = snap.preferences;
   let visible = snap.scripts.filter(
     (s) =>
       (mode === 'All' || (mode === 'Favorites' ? s.favorite : recent(s))) &&
@@ -203,8 +204,8 @@ export function Library({
   return (
     <aside>
       <header className="brand">
-        <div className="logo">&gt;_</div>
-        <strong>Bashboard</strong>
+        <Logo />
+        <strong>Bashboard{__TEST_EDITION__ && <small className="test-label">TEST</small>}</strong>
         <span className="spacer" />
         <button
           className="icon scan"
@@ -213,68 +214,27 @@ export function Library({
           disabled={scanning}
           onClick={discover}
         >
-          <svg
-            viewBox="0 0 24 24"
-            width="17"
-            height="17"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M9 19H3V5h6l2 2h10v4" />
-            <circle cx="15" cy="16" r="4" />
-            <path d="m18 19 3 3" />
-          </svg>
+          <Glyph name="folder" size={19} />
         </button>
         <button
           className="icon settings-button"
           title={t('Settings')}
           onClick={() => setSettings((v) => !v)}
         >
-          ⚙
+          <Glyph name="settings" size={21} />
         </button>
         <button title={t('Add script')} className="primary icon add" onClick={() => edit()}>
-          +
+          <Glyph name="plus" size={20} />
         </button>
       </header>
       {scanning && <span className="muted">{t('Scanning…')}</span>}
       {settings && (
-        <section className="settings">
-          <label>
-            {t('Language')}
-            <select
-              value={language}
-              onChange={(e) =>
-                execute({
-                  action: 'preferences',
-                  change: { language: e.target.value as typeof language },
-                })
-              }
-            >
-              <option value="en">English</option>
-              <option value="ru">Русский</option>
-            </select>
-          </label>
-          <label>
-            {t('Theme')}
-            <select
-              value={theme}
-              onChange={(e) =>
-                execute({
-                  action: 'preferences',
-                  change: { theme: e.target.value as typeof theme },
-                })
-              }
-            >
-              <option value="system">{t('System')}</option>
-              <option value="light">{t('Light')}</option>
-              <option value="dark">{t('Dark')}</option>
-            </select>
-          </label>
-        </section>
+        <Settings
+          prefs={snap.preferences}
+          t={t}
+          execute={execute}
+          close={() => setSettings(false)}
+        />
       )}
       <div className="search">
         <input

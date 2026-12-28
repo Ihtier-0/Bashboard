@@ -37,7 +37,7 @@ export class Storage {
               const prior = readJson(settings, {});
               this.preferences({
                 language: prior.language === 'ru' ? 'ru' : 'en',
-                theme: ['dark', 'light'].includes(prior.theme) ? prior.theme : 'system',
+                theme: ['dark', 'light', 'system'].includes(prior.theme) ? prior.theme : 'dark',
               });
             } catch {
               /* A broken legacy preferences file must not block startup. */
@@ -77,7 +77,7 @@ export class Storage {
     const theme = this.get('theme');
     return {
       language: this.get('language') === 'ru' ? 'ru' : 'en',
-      theme: theme === 'dark' || theme === 'light' ? theme : 'system',
+      theme: theme === 'system' || theme === 'light' ? theme : 'dark',
     };
   }
   content(id: string) {

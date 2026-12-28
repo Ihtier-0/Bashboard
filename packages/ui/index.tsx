@@ -1,3 +1,4 @@
+import { Logo, DeleteDialog, Glyph } from './Dialogs.tsx';
 import { DiscoveryDialog } from './Discovery.tsx';
 import type { Discovery } from '../core/model.ts';
 import React, { useEffect, useRef, useState } from 'react';
@@ -12,10 +13,20 @@ import { ScriptForm } from './ScriptForm.tsx';
 import { Editor } from './Editor.tsx';
 import { translate, describe, type T } from './i18n.ts';
 import { applyChange, definition, stats } from '../core/model.ts';
-import type { Change, Request, Reply, Snapshot, Script, ScriptView } from '../core/model.ts';
+import type {
+  DeletePrompt,
+  Change,
+  Request,
+  Reply,
+  Snapshot,
+  Script,
+  ScriptView,
+} from '../core/model.ts';
 declare global {
   interface Window {
     bashboard?: {
+      onDelete: (fn: (prompt: DeletePrompt) => void) => () => void;
+      decide: (token: string, choice: boolean) => void;
       request: (r: Request) => Promise<Reply>;
       subscribe: (fn: (s: Change) => void) => () => void;
     };
@@ -235,7 +246,23 @@ function App() {
     [showInput, setShowInput] = useState(false),
     [echo, setEcho] = useState<{ value: string } | undefined>(),
     [width, setWidth] = useState(300);
-  const pref = snap?.preferences ?? { theme: 'system', language: 'en' };
+  const [deletion, setDeletion] = useState<DeletePrompt | null>(null);
+  useEffect(() => {
+    if (window.bashboard) return window.bashboard.onDelete(setDeletion);
+    const receive = (e: MessageEvent) => {
+      if (e.data?.deletion) setDeletion(e.data.deletion);
+    };
+    window.addEventListener('message', receive);
+    return () => window.removeEventListener('message', receive);
+  }, []);
+  function decide(choice: boolean) {
+    if (!deletion) return;
+    const token = deletion.token;
+    if (window.bashboard) window.bashboard.decide(token, choice);
+    else api?.postMessage({ decision: { token, choice } });
+    setDeletion(null);
+  }
+  const pref = snap?.preferences ?? { theme: 'dark', language: 'en' };
   const t = translate(pref.language);
   const [discovery, setDiscovery] = useState<Discovery | null>(null);
   const [scanning, setScanning] = useState(false);
@@ -380,6 +407,7 @@ function App() {
       setTab('Output');
     }
     const result = await execute({ action, id });
+    if (action === 'delete') setDeletion(null);
     if (action === 'copy' && result) setNotice(t('Copied'));
     if (action === 'clear') setEcho(undefined);
   }
@@ -414,6 +442,7 @@ function App() {
             setWidth(Math.min(window.innerWidth - 380, Math.max(240, e.clientX)));
         }}
       />
+      {deletion && <DeleteDialog key={deletion.token} prompt={deletion} t={t} decide={decide} />}
       {discovery && (
         <DiscoveryDialog
           report={discovery}
@@ -463,7 +492,10 @@ function App() {
               <button disabled={isRunning(current)} onClick={() => command('open')}>
                 {t('Open file')}
               </button>
-              <button onClick={() => command('delete')}>{t('Delete')}</button>
+              <button className="delete-action" onClick={() => command('delete')}>
+                <Glyph name="delete" size={16} />
+                {t('Delete')}
+              </button>
             </div>
             <nav>
               {(['Output', 'Statistics', 'History', 'Source'] as const).map((item) => (
@@ -605,7 +637,7 @@ function App() {
           </>
         ) : (
           <div className="welcome">
-            <div className="logo big">&gt;_</div>
+            <Logo big />
             <h1>{t('Your scripts, in one place.')}</h1>
             <p className="muted">
               {t('Run commands and see output, execution history and statistics.')}

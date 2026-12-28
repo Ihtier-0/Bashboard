@@ -150,3 +150,12 @@ test('desktop flags and legacy argument string preserve relative paths and escap
   const args = ['', 'two words', "o'brien", 'C:\\work\\x', '测试'];
   assert.deepEqual(splitArgs(joinArgs(args)), args);
 });
+
+test('new libraries default to English and dark, explicit System preference survives restart', (t) => {
+  const f = fixture(t),
+    e = f.start();
+  assert.equal(e.snapshot().preferences.language, 'en');
+  assert.equal(e.snapshot().preferences.theme, 'dark');
+  e.request({ action: 'preferences', change: { theme: 'system' } });
+  assert.equal(f.start().snapshot().preferences.theme, 'system');
+});

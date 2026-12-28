@@ -46,6 +46,12 @@ export interface Snapshot {
 }
 export type Candidate = { kind: string; relative: string; script: Script };
 export type Discovery = { folder: string; items: Candidate[]; skipped: number; truncated: boolean };
+export interface DeletePrompt {
+  token: string;
+  name: string;
+  path: string;
+  running: boolean;
+}
 export type Request =
   | { action: 'discover' }
   | { action: 'import'; scripts: Script[] }

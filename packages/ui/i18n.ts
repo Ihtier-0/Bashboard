@@ -1,6 +1,14 @@
 import type { Request } from '../core/model.ts';
 export type Execute = (request: Request) => Promise<unknown>;
 export const ru = {
+  Done: 'Готово',
+  'Delete script?': 'Удалить скрипт?',
+  'Stop and delete script?': 'Остановить и удалить скрипт?',
+  'Stop and delete': 'Остановить и удалить',
+  'The running process will stop.': 'Запущенный процесс остановится.',
+  'The file will stay on disk.': 'Файл останется на диске.',
+  'The stored code will be permanently deleted.':
+    'Сохранённый код будет удалён без возможности восстановления.',
   'Discover scripts': 'Найти скрипты в папке',
   'Review scripts before importing. Nothing runs during import.':
     'Проверьте список. Импорт добавляет скрипты без запуска.',

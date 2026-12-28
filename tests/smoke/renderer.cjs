@@ -35,11 +35,19 @@ async function run() {
     const limit = Date.now() + 10000;
     while (!(await contents.executeJavaScript(expression))) {
       if (Date.now() > limit)
-        throw new Error(await contents.executeJavaScript('document.body.innerText'));
+        throw new Error(
+          expression + '\n' + (await contents.executeJavaScript('document.body.innerText')),
+        );
       await delay(50);
     }
   }
   await waitFor("document.querySelector('.controls .primary')?.textContent.includes('Run')");
+  await waitFor("document.documentElement.lang==='en' && document.body.dataset.theme==='dark'");
+  await click('.controls .delete-action');
+  await waitFor("document.querySelector('dialog.deletion')?.textContent.includes('stay on disk')");
+  await capture('deletion');
+  await click('.deletion .cancel');
+  await waitFor("!document.querySelector('dialog.deletion')");
   await contents.executeJavaScript("document.querySelector('.controls .primary').click()");
   await waitFor("!!document.querySelector('.status.success')");
   await contents.executeJavaScript("document.querySelectorAll('nav button')[2].click()");
@@ -53,12 +61,16 @@ async function run() {
   );
   await waitFor("document.activeElement?.getAttribute('aria-label')==='Search log'");
   await click('.settings-button');
+  await capture('settings');
   await contents.executeJavaScript(
-    `const choose=(n,v)=>{const select=document.querySelectorAll('.settings select')[n];select.value=v;select.dispatchEvent(new Event('change',{bubbles:true}));};choose(0,'ru');choose(1,'light');`,
+    `const lang=document.querySelector('#language');lang.value='ru';lang.dispatchEvent(new Event('change',{bubbles:true}));`,
   );
+  await waitFor("document.documentElement.lang==='ru'");
+  await click('.theme-option.light');
   await waitFor("document.documentElement.lang==='ru'&&document.body.dataset.theme==='light'");
+  await click('.settings .primary');
   await click('.add');
-  await waitFor("!!document.querySelector('dialog .monaco-editor')");
+  await waitFor("!!document.querySelector('dialog[open] .monaco-editor .view-line')");
   await contents.executeJavaScript(
     `const nameInput=document.querySelector('input[name=name]');nameInput.focus();document.execCommand('insertText',false,'Inline test');`,
   );
@@ -81,6 +93,13 @@ async function run() {
   await click('nav button:last-child');
   await waitFor("document.querySelector('.source .view-lines')?.textContent.includes('hello')");
   await capture('source');
+  await click('.controls .delete-action');
+  await waitFor("document.querySelector('.deletion')?.textContent.includes('без возможности')");
+  await capture('deletion-light');
+  await click('.deletion .danger');
+  await waitFor(
+    "document.querySelectorAll('.script').length===1 && !document.querySelector('.deletion')",
+  );
   console.log('Search, Russian, light theme, Monaco, inline save, favorite and drag-and-drop OK');
 }
 run().then(

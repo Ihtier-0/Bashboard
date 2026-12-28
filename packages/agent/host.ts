@@ -1,9 +1,11 @@
+import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { discover } from '../core/discover.ts';
-import type { Request, Reply, Snapshot } from '../core/model.ts';
+import type { Request, Reply, Snapshot, DeletePrompt } from '../core/model.ts';
 import type { AgentClient } from './client.ts';
 
 export interface NativeActions {
+  confirmDelete?: (script: Omit<DeletePrompt, 'token'>) => Promise<boolean>;
   confirm(message: string, ru?: boolean): Promise<boolean>;
   pickFile(directory?: boolean): Promise<string | undefined>;
   copy(text: string): void | PromiseLike<void>;
@@ -53,7 +55,10 @@ export async function handle(
         ],
       };
       if (request.action === 'delete' && !removing) throw new Error('Script not found');
-      const answer = await native.confirm(prompts[request.action][ru ? 1 : 0], ru);
+      const answer =
+        removing && native.confirmDelete
+          ? await native.confirmDelete({ name: removing.name, path: removing.path, running })
+          : await native.confirm(prompts[request.action][ru ? 1 : 0], ru);
       if (!answer || request.action === 'discard') return { ok: true, value: answer };
       if (request.action === 'delete' && removing) {
         const current = async () => (await snapshot()).scripts.find((s) => s.id === request.id);
@@ -82,4 +87,41 @@ export async function handle(
   } catch (e) {
     return { ok: false, error: String(e) };
   }
+}
+
+// Each window owns its prompt. Closing it, a failed post or an expired request cancels deletion.
+export function deletionDialog(post: (prompt: DeletePrompt) => void | PromiseLike<boolean>) {
+  let pending: { token: string; complete: (answer: boolean) => void } | undefined;
+  function cancel() {
+    pending?.complete(false);
+  }
+  function answer(token: string, choice: boolean) {
+    if (pending && pending.token === token) pending.complete(choice === true);
+  }
+  async function confirmDelete(script: Omit<DeletePrompt, 'token'>) {
+    if (pending) return false;
+    const token = randomUUID();
+    return new Promise<boolean>((resolve) => {
+      const timer = setTimeout(() => answer(token, false), 55000);
+      pending = {
+        token,
+        complete: (choice) => {
+          clearTimeout(timer);
+          pending = undefined;
+          resolve(choice);
+        },
+      };
+      try {
+        Promise.resolve(post({ ...script, token })).then(
+          (sent) => {
+            if (sent === false) answer(token, false);
+          },
+          () => answer(token, false),
+        );
+      } catch {
+        answer(token, false);
+      }
+    });
+  }
+  return { cancel, answer, confirmDelete };
 }

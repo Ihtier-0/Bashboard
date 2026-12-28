@@ -1,0 +1,190 @@
+import React, { useEffect, useRef } from 'react';
+import type { DeletePrompt, Preferences } from '../core/model.ts';
+import type { Execute, T } from './i18n.ts';
+
+declare const __LOGO__: string;
+export function Logo({ big = false }: { big?: boolean }) {
+  // Built from the same local SVG as the packaged application icon.
+  return (
+    <span
+      aria-hidden="true"
+      className={'logo' + (big ? ' big' : '')}
+      dangerouslySetInnerHTML={{ __html: __LOGO__ }}
+    />
+  );
+}
+export function Glyph({
+  name,
+  size = 18,
+}: {
+  name: 'settings' | 'close' | 'delete' | 'plus' | 'check' | 'folder' | 'file';
+  size?: number;
+}) {
+  const paths = {
+    settings:
+      'M9.6 3.8 10.1 2h3.8l.5 1.8 2.2 1.3 1.9-.5 1.9 3.3-1.4 1.4v2.6l1.4 1.4-1.9 3.3-1.9-.5-2.2 1.3-.5 1.8h-3.8l-.5-1.8-2.2-1.3-1.9.5-1.9-3.3L5 11.9V9.3L3.6 7.9l1.9-3.3 1.9.5Z',
+    close: 'M6 6l12 12M6 18 18 6',
+    delete: 'M4 6h16M9 6V3h6v3M6 6l1 14a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-14M10 10v7m4-7v7',
+    plus: 'M5 12h14M12 5v14',
+    check: 'm5 12 4 4L19 6',
+    folder: 'M9 19H3V5h6l2 2h10v4m-3 7 3 3',
+    file: 'M14 3H5v18h14V8zm0 0v5h5M9 12l-2 2 2 2m4-4 2 2-2 2',
+  };
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <g transform={name === 'settings' ? 'translate(0 1.4)' : undefined}>
+        <path d={paths[name]} />
+        {name === 'settings' && <circle cx="12" cy="10.6" r="3.1" />}
+      </g>
+      {name === 'folder' && <circle cx="15" cy="15" r="4" />}
+    </svg>
+  );
+}
+
+function useModal() {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current!;
+    dialog.showModal();
+    dialog.querySelector<HTMLButtonElement>('.cancel')?.focus();
+    return () => dialog.close();
+  }, []);
+  return ref;
+}
+export function Settings({
+  prefs,
+  t,
+  execute,
+  close,
+}: {
+  prefs: Preferences;
+  t: T;
+  execute: Execute;
+  close: () => void;
+}) {
+  const { theme, language } = prefs;
+  const ref = useModal();
+  return (
+    <dialog
+      className="dialog popover settings"
+      ref={ref}
+      aria-labelledby="settings-title"
+      onCancel={close}
+    >
+      <header>
+        <h2 id="settings-title">{t('Settings')}</h2>
+        <button className="bare" onClick={close} aria-label={t('Close')}>
+          <Glyph name="close" />
+        </button>
+      </header>
+      <div className="pref-line">
+        <label htmlFor="language">{t('Language')}</label>
+        <select
+          id="language"
+          value={language}
+          onChange={(e) =>
+            execute({
+              action: 'preferences',
+              change: { language: e.target.value as typeof language },
+            })
+          }
+        >
+          <option value="en">English</option>
+          <option value="ru">Русский</option>
+        </select>
+      </div>
+      <fieldset>
+        <legend>{t('Theme')}</legend>
+        <div className="themes">
+          {(['dark', 'light', 'system'] as const).map((mode) => (
+            <button
+              key={mode}
+              className={'theme-option ' + mode}
+              aria-pressed={mode === theme}
+              onClick={() => execute({ action: 'preferences', change: { theme: mode } })}
+            >
+              <span className="preview" aria-hidden="true">
+                <i />
+                <i />
+                <i />
+              </span>
+              <span>
+                {t(mode === 'dark' ? 'Dark' : mode === 'light' ? 'Light' : 'System')}
+                {theme === mode && <Glyph name="check" size={16} />}
+              </span>
+            </button>
+          ))}
+        </div>
+      </fieldset>
+      <div className="dialog-actions">
+        <button className="primary" onClick={close}>
+          {t('Done')}
+        </button>
+      </div>
+    </dialog>
+  );
+}
+
+export function DeleteDialog({
+  prompt,
+  t,
+  decide,
+}: {
+  prompt: DeletePrompt;
+  t: T;
+  decide: (choice: boolean) => void;
+}) {
+  const ref = useModal();
+  return (
+    <dialog
+      ref={ref}
+      className="dialog popover deletion"
+      aria-labelledby="delete-title"
+      aria-describedby="delete-description"
+      onCancel={() => decide(false)}
+    >
+      <header>
+        <span className="delete-symbol">
+          <Glyph name="delete" size={21} />
+        </span>
+        <h2 id="delete-title">
+          {prompt.running ? t('Stop and delete script?') : t('Delete script?')}
+        </h2>
+        <button className="bare" aria-label={t('Close')} onClick={() => decide(false)}>
+          <Glyph name="close" />
+        </button>
+      </header>
+      <div className="delete-file">
+        <Glyph name="file" size={22} />
+        <div>
+          <strong>{prompt.name}</strong>
+          <small>{prompt.path || t('Stored in SQLite')}</small>
+        </div>
+      </div>
+      <p id="delete-description">
+        {prompt.running && t('The running process will stop.') + ' '}
+        {prompt.path
+          ? t('The file will stay on disk.')
+          : t('The stored code will be permanently deleted.')}
+      </p>
+      <div className="dialog-actions">
+        <button className="cancel" autoFocus onClick={() => decide(false)}>
+          {t('Cancel')}
+        </button>
+        <button className="danger" onClick={() => decide(true)}>
+          {prompt.running ? t('Stop and delete') : t('Delete')}
+        </button>
+      </div>
+    </dialog>
+  );
+}

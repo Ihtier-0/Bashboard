@@ -3,7 +3,7 @@ import * as vscode from 'vscode';
 import { randomBytes } from 'node:crypto';
 import { isAbsolute, join } from 'node:path';
 import { AgentClient } from '../../packages/agent/client.ts';
-import { handle, type NativeActions } from '../../packages/agent/host.ts';
+import { deletionDialog, handle, type NativeActions } from '../../packages/agent/host.ts';
 import type { Change, Request } from '../../packages/core/model.ts';
 
 const native: NativeActions = {
@@ -55,11 +55,11 @@ export function activate(context: vscode.ExtensionContext) {
     }
     return client;
   }
-  async function dispatch(r: Request) {
+  async function dispatch(r: Request, actions: NativeActions) {
     try {
       if (!vscode.workspace.isTrusted)
         throw new Error('Trust this workspace before using Bashboard');
-      return await handle(getClient(), native, r);
+      return await handle(getClient(), actions, r);
     } catch (error) {
       return { ok: false, error: String(error) };
     }
@@ -85,14 +85,19 @@ export function activate(context: vscode.ExtensionContext) {
     const editorJs = webview.asWebviewUri(vscode.Uri.joinPath(base, 'editor.js'));
     const editorCss = webview.asWebviewUri(vscode.Uri.joinPath(base, 'editor.css'));
     webview.html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src ${webview.cspSource} 'unsafe-inline'; font-src ${webview.cspSource} data:; worker-src blob:;"><link rel="stylesheet" href="${editorCss}"><link rel="stylesheet" href="${css}"></head><body class="vscode"><div id="root"></div><script data-editor="${editorJs}" nonce="${nonce}" src="${js}"></script></body></html>`;
+    const deletion = deletionDialog((prompt) => webview.postMessage({ deletion: prompt }));
+    const actions = { ...native, confirmDelete: deletion.confirmDelete };
     views.add(webview);
     disposables.push(
       webview.onDidReceiveMessage(async (m) => {
+        if (m?.decision && vscode.workspace.isTrusted)
+          return deletion.answer(m.decision.token, m.decision.choice);
         if (typeof m?.id !== 'number' || !m.request) return;
-        await webview.postMessage({ id: m.id, reply: await dispatch(m.request) });
+        await webview.postMessage({ id: m.id, reply: await dispatch(m.request, actions) });
       }),
       {
         dispose: () => {
+          deletion.cancel();
           views.delete(webview);
           if (!views.size) disconnect();
         },

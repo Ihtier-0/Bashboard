@@ -1,23 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
-  <!-- Variant 2: Script list with status dots.
-       Three rounded "rows" stacked, each with a status dot colored exactly
-       like the app's runtime states (gray idle, green running, orange waiting
-       for stdin). Directly mirrors what Bashboard's UI shows; "the icon is
-       the app". -->
-  <rect x="8" y="8" width="240" height="240" rx="40" ry="40" fill="#2b2d31"/>
-
-  <!-- Row 1: idle (gray dot) -->
-  <rect x="32" y="56" width="192" height="40" rx="12" ry="12" fill="#3f4148"/>
-  <circle cx="56" cy="76" r="10" fill="#888"/>
-  <rect x="80" y="68" width="120" height="16" rx="4" ry="4" fill="#5a5d65"/>
-
-  <!-- Row 2: running (green dot) -->
-  <rect x="32" y="108" width="192" height="40" rx="12" ry="12" fill="#3f4148"/>
-  <circle cx="56" cy="128" r="10" fill="#2ecc71"/>
-  <rect x="80" y="120" width="120" height="16" rx="4" ry="4" fill="#5a5d65"/>
-
-  <!-- Row 3: waiting for stdin (orange dot) -->
-  <rect x="32" y="160" width="192" height="40" rx="12" ry="12" fill="#3f4148"/>
-  <circle cx="56" cy="180" r="10" fill="#f39c12"/>
-  <rect x="80" y="172" width="120" height="16" rx="4" ry="4" fill="#5a5d65"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="512" height="512">
+  <defs>
+    <linearGradient id="mint" x1="0" x2=".8" y1="0" y2="1">
+      <stop stop-color="#93f6cd"/><stop offset="1" stop-color="#32c5aa"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="62" height="62" rx="17" fill="url(#mint)"/>
+  <path fill="#102c31" fill-rule="evenodd" d="M16 14a2 2 0 0 1 2-2h17c8 0 13 4 13 10 0 4-2 7-6 9 5 1 8 5 8 10 0 7-6 11-14 11H18a2 2 0 0 1-2-2zm10 9v18c0 1 1 2 2 1.4l14-9c1-.7 1-2.1 0-2.8l-14-9c-1-.6-2 .4-2 1.4Z"/>
 </svg>
