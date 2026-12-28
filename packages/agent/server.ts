@@ -121,6 +121,7 @@ export async function startAgent(location: Location, idleMs = 300_000) {
       if (clients.delete(socket)) scheduleIdle();
     });
     let challenge: string | undefined;
+    let upgradeTo: number | undefined;
     receive<ClientFrame>(
       socket,
       (frame) => {
@@ -129,16 +130,31 @@ export async function startAgent(location: Location, idleMs = 300_000) {
           if (
             frame.type === 'hello' &&
             !challenge &&
-            frame.version === VERSION &&
-            isNonce(frame.nonce)
+            isNonce(frame.nonce) &&
+            Number.isSafeInteger(frame.version) &&
+            frame.version > 0
           ) {
+            if (frame.version !== VERSION) {
+              if (frame.upgrade !== true || frame.version < VERSION) {
+                socket.end(
+                  encode({
+                    type: 'error',
+                    message: 'Agent version rejected',
+                    code: frame.version < VERSION ? 'newer' : undefined,
+                  }),
+                );
+                return;
+              }
+              upgradeTo = frame.version;
+            }
             const serverNonce = nonce();
-            challenge = proof(endpoint.key, 'client', frame.nonce, serverNonce);
+            challenge = proof(endpoint.key, 'client', frame.nonce, serverNonce, VERSION, upgradeTo);
             send(socket, {
               type: 'challenge',
               version: VERSION,
+              upgrade: upgradeTo ? true : undefined,
               nonce: serverNonce,
-              proof: proof(endpoint.key, 'server', frame.nonce, serverNonce),
+              proof: proof(endpoint.key, 'server', frame.nonce, serverNonce, VERSION, upgradeTo),
             });
             return;
           }
@@ -149,6 +165,19 @@ export async function startAgent(location: Location, idleMs = 300_000) {
             return;
           }
           clearTimeout(deadline);
+          if (upgradeTo !== undefined) {
+            // Check and stop accepting commands in one event-loop turn. Never stop a job.
+            const busy = engine.busy;
+            const language = engine.snapshot(false).preferences.language;
+            if (!busy) {
+              closing = true;
+              clearTimeout(idle);
+              peers.delete(socket);
+            }
+            socket.end(encode({ type: 'upgrade', status: busy ? 'busy' : 'restarting', language }));
+            if (!busy) finish();
+            return;
+          }
           flush();
           clients.add(socket);
           if (frame.alerts === 'desktop' || frame.alerts === 'vscode')

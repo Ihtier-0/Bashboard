@@ -1,4 +1,5 @@
 import { newStep } from '../../packages/core/workflow.ts';
+import { peer } from '../support/peer.ts';
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -17,7 +18,16 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { AgentClient } from '../../packages/agent/client.ts';
 import { locate, readEndpoint } from '../../packages/agent/endpoint.ts';
-import { HOST, nonce, VERSION, REQUEST_LIMIT } from '../../packages/agent/protocol.ts';
+import {
+  HOST,
+  nonce,
+  VERSION,
+  REQUEST_LIMIT,
+  encode,
+  proof,
+  receive,
+  type ClientFrame,
+} from '../../packages/agent/protocol.ts';
 import type { Change, Script, Snapshot, ProcessInfo } from '../../packages/core/model.ts';
 
 const desktop = resolve('dist/desktop/agent.cjs');
@@ -205,6 +215,149 @@ test('no state is sent before authentication, invalid version and proof are reje
     assert.match(data, /rejected/);
     assert.doesNotMatch(data, /scripts|sample|ready/);
   }
+  assert.equal((await first(c)).name, 'First');
+});
+
+test('only an authenticated upgrade can retire an idle Agent', async (t) => {
+  const f = fixture(t);
+  const c = f.client();
+  await c.connect();
+  const { port, key } = readEndpoint(f.file)!;
+  const socket = createConnection({ host: HOST, port });
+  const clientNonce = nonce();
+  socket.write(encode({ type: 'hello', version: VERSION + 1, upgrade: true, nonce: clientNonce }));
+  const challenge = JSON.parse(String((await once(socket, 'data'))[0]));
+  assert.equal(challenge.upgrade, true);
+  // A normal client proof cannot authorize retirement.
+  socket.write(encode({ type: 'auth', proof: proof(key, 'client', clientNonce, challenge.nonce) }));
+  assert.match(String((await once(socket, 'data'))[0]), /rejected/);
+  socket.destroy();
+  assert.equal((await first(c)).name, 'First');
+  assert.equal(readEndpoint(f.file)?.port, port);
+});
+
+test('desktop and extension upgrade a shared Agent only after scripts and approvals finish', async (t) => {
+  const f = fixture(t);
+  const old = await peer(f.dir);
+  const server = await old.startAgent(locate(f.config, f.runtimeDir));
+  assert(server);
+  const owner = new old.AgentClient({ config: f.config, runtimeDir: f.runtimeDir, entry: desktop });
+  const desktopClient = f.client(desktop, f.config, 'desktop');
+  const extensionClient = f.client(extension, f.config, 'vscode');
+  const changes: Change[] = [];
+  desktopClient.on('change', (change) => changes.push(change));
+  try {
+    await owner.request({ action: 'preferences', change: { language: 'ru' } });
+    await owner.request({ action: 'run', id: 'a' });
+    await until(async () => (await first(owner)).log.includes('ready'));
+    const pid = (await first(owner)).pid;
+    for (const client of [desktopClient, extensionClient]) {
+      await assert.rejects(client.connect(), /active scripts/);
+      assert.deepEqual(client.update, { reason: 'busy', language: 'ru' });
+      assert.equal(client.pid, undefined);
+      assert.equal((await first(owner)).pid, pid);
+    }
+    assert.deepEqual(changes, [
+      { kind: 'disconnected', update: { reason: 'busy', language: 'ru' } },
+    ]);
+    await owner.request({ action: 'input', id: 'a', value: 'still alive' });
+    await until(async () => (await first(owner)).status === 'success');
+    const id = String(
+      await owner.request({
+        action: 'saveWorkflow',
+        plan: { name: 'Gate', failFast: true, steps: [{ ...newStep('a', 0), confirm: true }] },
+      }),
+    );
+    const run = String(await owner.request({ action: 'runWorkflow', id, revision: 1 }));
+    await assert.rejects(extensionClient.connect(), /active scripts/);
+    assert.equal((await snapshot(owner)).workflowRuns[0].steps[0].status, 'approval');
+    await owner.request({ action: 'stopWorkflow', id: run });
+    owner.close();
+    await Promise.all([desktopClient.connect(), extensionClient.connect()]);
+    assert(desktopClient.pid && desktopClient.pid !== process.pid);
+    assert.equal(desktopClient.pid, extensionClient.pid);
+    assert.equal(desktopClient.update, undefined);
+    assert.equal((await first(extensionClient)).history.length, 1);
+    assert.match((await first(desktopClient)).log, /still alive/);
+  } finally {
+    owner.close();
+    server.shutdown();
+  }
+});
+
+test('an older client cannot downgrade a newer Agent', async (t) => {
+  const f = fixture(t);
+  const future = await peer(f.dir, VERSION + 1);
+  const server = await future.startAgent(locate(f.config, f.runtimeDir));
+  assert(server);
+  try {
+    const c = f.client();
+    await assert.rejects(c.connect(), /newer Agent/);
+    assert.equal(c.update?.reason, 'newer');
+    assert(readEndpoint(f.file));
+  } finally {
+    server.shutdown();
+  }
+});
+
+test('legacy v5 waits without extending idle time or publishing an incompatible snapshot', async (t) => {
+  const f = fixture(t);
+  const key = nonce();
+  let busy = true,
+    sessions = 0;
+  const server = createServer((socket) => {
+    let expected: string | undefined;
+    socket.on('error', () => {});
+    receive<ClientFrame>(socket, (frame) => {
+      if (frame.type === 'hello' && frame.version === 5) {
+        const n = nonce();
+        expected = proof(key, 'client', frame.nonce, n, 5);
+        socket.write(
+          encode({
+            type: 'challenge',
+            version: 5,
+            nonce: n,
+            proof: proof(key, 'server', frame.nonce, n, 5),
+          }),
+        );
+      } else if (frame.type === 'auth' && expected && frame.proof === expected) {
+        sessions++;
+        const state = {
+          configPath: f.config,
+          scripts: [],
+          workflowRuns: busy ? [{ status: 'running' }] : [],
+          preferences: { language: 'ru' },
+        };
+        socket.write(JSON.stringify({ type: 'change', change: { kind: 'state', state } }) + '\n');
+        socket.write(encode({ type: 'ready', pid: process.pid }));
+      } else
+        socket.end(encode({ type: 'error', message: 'Agent version or authentication rejected' }));
+    });
+  });
+  server.listen(0, HOST);
+  await once(server, 'listening');
+  const address = server.address();
+  assert(address && typeof address !== 'string');
+  writeFileSync(f.file, JSON.stringify({ port: address.port, key }), { mode: 0o600 });
+  const c = f.client(extension);
+  const changes: Change[] = [];
+  c.on('change', (change) => changes.push(change));
+  try {
+    await assert.rejects(c.connect(), /active scripts/);
+    assert.deepEqual(c.update, { reason: 'busy', language: 'ru' });
+    busy = false;
+    await assert.rejects(c.connect(), /idle minutes/);
+    await assert.rejects(c.connect(), /idle minutes/);
+    assert.equal(sessions, 2);
+    assert.equal(c.pid, undefined);
+    assert(changes.every((change) => change.kind === 'disconnected'));
+    assert.equal(c.update?.reason, 'waiting');
+  } finally {
+    server.close();
+    rmSync(f.file, { force: true });
+  }
+  await until(() => !!c.pid);
+  assert.notEqual(c.pid, process.pid);
   assert.equal((await first(c)).name, 'First');
 });
 

@@ -144,11 +144,15 @@ export type AgentRequest = Exclude<
       | 'discover';
   }
 >;
+export interface AgentUpdate {
+  reason: 'busy' | 'waiting' | 'newer';
+  language: Preferences['language'];
+}
 export type Change =
   | { kind: 'snapshot'; snapshot: Snapshot }
   | { kind: 'state'; state: Snapshot }
   | { kind: 'output'; id: string; text: string; reset: boolean; bytes?: number }
-  | { kind: 'disconnected' };
+  | { kind: 'disconnected'; update?: AgentUpdate };
 
 export function applyChange(previous: Snapshot | null, change: Change): Snapshot | null {
   if (change.kind === 'disconnected') return null;

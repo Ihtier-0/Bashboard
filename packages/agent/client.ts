@@ -1,11 +1,12 @@
 import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { createConnection, type Socket } from 'node:net';
-import { basename, dirname } from 'node:path';
+import { basename, dirname, relative } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { configPath } from '../core/config.ts';
 import {
   applyChange,
+  type AgentUpdate,
   type Change,
   type Request,
   type Reply,
@@ -24,6 +25,42 @@ import {
   VERSION,
   type ServerFrame,
 } from './protocol.ts';
+
+class UpdateError extends Error {
+  update: AgentUpdate;
+  constructor(reason: AgentUpdate['reason'], language: AgentUpdate['language'] = 'en') {
+    super(
+      {
+        busy: 'An older Agent still has active scripts or workflows. Finish them, then reconnect.',
+        waiting: 'Close older Bashboard clients. The Agent exits after five idle minutes.',
+        newer: 'A newer Agent is running. Update Bashboard and reconnect.',
+      }[reason],
+    );
+    this.update = { reason, language };
+  }
+}
+
+// Old Agents only support normal sessions. Inspect a verified snapshot without
+// forwarding its data, running commands or treating a reported PID as authority.
+function legacyStatus(state: Snapshot, version: number, config: string) {
+  if (
+    relative(config, state.configPath) !== '' ||
+    !Array.isArray(state.scripts) ||
+    (version >= 5 && !Array.isArray(state.workflowRuns))
+  )
+    throw Error('Invalid Agent state');
+  const active =
+    state.scripts.some(
+      (s) =>
+        s.startedAt !== undefined ||
+        s.pid !== undefined ||
+        s.runId ||
+        s.workflowRunId ||
+        s.status === 'running' ||
+        s.status === 'waiting',
+    ) || state.workflowRuns?.some((run) => run.finishedAt === undefined);
+  return new UpdateError(active ? 'busy' : 'waiting', state.preferences?.language);
+}
 
 export interface ClientOptions {
   entry: string;
@@ -77,6 +114,8 @@ export class AgentClient extends EventEmitter {
   private connecting?: Promise<void>;
   private closed = false;
   private reconnectTimer?: NodeJS.Timeout;
+  private waitingFor?: Endpoint;
+  update?: AgentUpdate;
   private state: Snapshot | null = null;
   private pending = new Map<number, Pending>();
   private seq = 0;
@@ -90,9 +129,37 @@ export class AgentClient extends EventEmitter {
   connect(): Promise<void> {
     if (this.closed) return Promise.reject(new Error('Client closed'));
     if (this.pid) return Promise.resolve();
-    return (this.connecting ??= this.discover().finally(() => {
-      this.connecting = undefined;
-    }));
+    return (this.connecting ??= this.discover()
+      .catch((error) => {
+        if (!this.closed && error instanceof UpdateError) {
+          this.update = error.update;
+          this.emit('change', { kind: 'disconnected', update: error.update } satisfies Change);
+          if (error.update.reason === 'waiting') this.waitForExit();
+        }
+        throw error;
+      })
+      .finally(() => {
+        this.connecting = undefined;
+      }));
+  }
+  // Re-authenticating on a timer would keep a legacy Agent alive indefinitely.
+  private waitForExit(checks = 0) {
+    clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = setTimeout(() => {
+      if (this.closed || this.pid) return;
+      try {
+        const address = readEndpoint(this.location.file);
+        // After a crash the file may outlive the listener. Occasionally retry
+        // the current hello only, which is not counted as a legacy session.
+        if (address && this.sameOwner(address) && checks < 14) return this.waitForExit(checks + 1);
+      } catch {
+        // Let normal discovery report an invalid endpoint.
+      }
+      this.reconnect();
+    }, 1000);
+  }
+  private sameOwner(address: Endpoint) {
+    return this.waitingFor?.port === address.port && this.waitingFor.key === address.key;
   }
   private async discover() {
     const until = Date.now() + 10_000;
@@ -103,8 +170,9 @@ export class AgentClient extends EventEmitter {
         const address = readEndpoint(this.location.file);
         if (address) {
           try {
-            await this.open(address);
-            return;
+            if (await this.attach(address)) return;
+            await delay(65);
+            continue;
           } catch (error) {
             if (
               !['ECONNREFUSED', 'ECONNRESET', 'EPIPE'].includes(
@@ -130,12 +198,25 @@ export class AgentClient extends EventEmitter {
       startup?.detach();
     }
   }
-  private open(endpoint: Endpoint) {
-    return new Promise<void>((resolve, reject) => {
+  private async attach(endpoint: Endpoint) {
+    const result = await this.open(endpoint, VERSION);
+    if (result !== 'rejected') return result === 'connected';
+    if (this.sameOwner(endpoint)) throw new UpdateError('waiting', this.update?.language);
+    // Through 0.6.0 a protocol mismatch returned a generic error before the
+    // challenge. Only probe those versions. Identity or proof errors are final.
+    for (let version = Math.min(6, VERSION - 1); version > 0; version--)
+      await this.open(endpoint, version);
+    throw Error('Agent version or authentication rejected');
+  }
+  private open(endpoint: Endpoint, version: number) {
+    return new Promise<'connected' | 'rejected' | 'restarting'>((resolve, reject) => {
+      if (this.closed) return reject(new Error('Client closed'));
+      const legacy = version !== VERSION;
       const socket = createConnection({ host: HOST, port: endpoint.port });
       this.socket = socket;
       const clientNonce = nonce();
-      let authenticated = false,
+      let upgrading = false,
+        authenticated = false,
         initial: Snapshot | null = null;
       const deadline = setTimeout(
         () => socket.destroy(new Error('Agent handshake timed out')),
@@ -143,7 +224,14 @@ export class AgentClient extends EventEmitter {
       );
       socket.setNoDelay(true);
       socket.once('connect', () =>
-        socket.write(encode({ type: 'hello', nonce: clientNonce, version: VERSION })),
+        socket.write(
+          encode({
+            type: 'hello',
+            nonce: clientNonce,
+            version,
+            upgrade: legacy ? undefined : true,
+          }),
+        ),
       );
       socket.on('error', reject);
       socket.once('close', () => {
@@ -166,15 +254,39 @@ export class AgentClient extends EventEmitter {
       });
       receive<ServerFrame>(socket, (frame) => {
         if (frame.type === 'error') {
+          if (!authenticated && frame.message === 'Agent version or authentication rejected') {
+            resolve('rejected');
+            socket.destroy();
+            return;
+          }
+          if (!authenticated && frame.code === 'newer' && !legacy) {
+            socket.destroy(new UpdateError('newer'));
+            return;
+          }
           socket.destroy(new Error(frame.message));
           return;
         }
         if (!authenticated) {
+          upgrading = !legacy && frame.type === 'challenge' && frame.upgrade === true;
           if (
             frame.type !== 'challenge' ||
-            frame.version !== VERSION ||
+            (upgrading
+              ? !Number.isSafeInteger(frame.version) ||
+                frame.version < 1 ||
+                frame.version >= VERSION
+              : frame.version !== version) ||
             !isNonce(frame.nonce) ||
-            !matches(frame.proof, proof(endpoint.key, 'server', clientNonce, frame.nonce))
+            !matches(
+              frame.proof,
+              proof(
+                endpoint.key,
+                'server',
+                clientNonce,
+                frame.nonce,
+                frame.version,
+                upgrading ? VERSION : undefined,
+              ),
+            )
           ) {
             socket.destroy(new Error('Agent identity or version mismatch'));
             return;
@@ -183,10 +295,41 @@ export class AgentClient extends EventEmitter {
           socket.write(
             encode({
               type: 'auth',
-              alerts: this.options.alerts,
-              proof: proof(endpoint.key, 'client', clientNonce, frame.nonce),
+              alerts: legacy || upgrading ? undefined : this.options.alerts,
+              proof: proof(
+                endpoint.key,
+                'client',
+                clientNonce,
+                frame.nonce,
+                frame.version,
+                upgrading ? VERSION : undefined,
+              ),
             }),
           );
+          return;
+        }
+        if (upgrading) {
+          if (frame.type === 'upgrade' && frame.status === 'restarting') {
+            resolve('restarting');
+            socket.destroy();
+          } else if (frame.type === 'upgrade' && frame.status === 'busy')
+            socket.destroy(new UpdateError('busy', frame.language));
+          else socket.destroy(new Error('Unexpected upgrade response'));
+          return;
+        }
+        if (legacy) {
+          if (frame.type === 'change' && frame.change.kind === 'state')
+            initial = frame.change.state;
+          if (frame.type === 'ready') {
+            if (!initial) return socket.destroy(new Error('Missing Agent state'));
+            try {
+              const status = legacyStatus(initial, version, this.location.config);
+              if (status.update.reason === 'waiting') this.waitingFor = endpoint;
+              socket.destroy(status);
+            } catch {
+              socket.destroy(new Error('Invalid Agent state'));
+            }
+          }
           return;
         }
         if (frame.type === 'change') {
@@ -203,11 +346,14 @@ export class AgentClient extends EventEmitter {
           Number.isSafeInteger(frame.pid)
         ) {
           clearTimeout(deadline);
+          clearTimeout(this.reconnectTimer);
+          this.waitingFor = undefined;
+          this.update = undefined;
           this.pid = frame.pid;
           this.state = initial;
           initial = null;
           this.emit('change', { kind: 'snapshot', snapshot: this.state } satisfies Change);
-          resolve();
+          resolve('connected');
         } else if (frame.type === 'warning') this.emit('warning', frame.message);
         else if (frame.type === 'alert') this.emit('alert', frame.alert);
         else if (frame.type === 'reply') this.complete(frame.seq, frame.reply);
@@ -217,9 +363,10 @@ export class AgentClient extends EventEmitter {
   }
   private reconnect() {
     if (this.closed) return;
+    clearTimeout(this.reconnectTimer);
     this.reconnectTimer = setTimeout(() => {
       this.connect().catch((e) => {
-        if (!this.closed) {
+        if (!this.closed && !(e instanceof UpdateError)) {
           this.emit('warning', String(e));
           this.reconnect();
         }

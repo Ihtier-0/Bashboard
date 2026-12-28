@@ -10,22 +10,35 @@ export const HOST = '127.0.0.1';
 export const REQUEST_LIMIT = 4 * 1024 * 1024;
 const FRAME_LIMIT = 16 * 1024 * 1024;
 export type ClientFrame =
-  | { type: 'hello'; version: number; nonce: string }
+  | { type: 'hello'; version: number; nonce: string; upgrade?: true }
   | { type: 'auth'; proof: string; alerts?: 'desktop' | 'vscode' }
   | { type: 'request'; seq: number; request: AgentRequest };
 export type ServerFrame =
-  | { type: 'challenge'; version: number; nonce: string; proof: string }
+  | { type: 'challenge'; version: number; nonce: string; proof: string; upgrade?: true }
+  | { type: 'upgrade'; status: 'busy' | 'restarting'; language: 'en' | 'ru' }
   | { type: 'alert'; alert: RunAlert }
   | { type: 'ready'; pid: number }
   | { type: 'change'; change: Change }
   | { type: 'reply'; seq: number; reply: Reply }
-  | { type: 'warning' | 'error'; message: string };
+  | { type: 'warning'; message: string }
+  | { type: 'error'; message: string; code?: 'newer' };
 
 export const nonce = () => randomBytes(32).toString('hex');
 export const isNonce = (v: unknown): v is string =>
   typeof v === 'string' && /^[a-f0-9]{64}$/.test(v);
-export function proof(key: string, role: 'server' | 'client', client: string, server: string) {
-  return createHmac('sha256', key).update([VERSION, role, client, server].join(':')).digest('hex');
+export function proof(
+  key: string,
+  role: 'server' | 'client',
+  client: string,
+  server: string,
+  version = VERSION,
+  upgradeTo?: number,
+) {
+  // An upgrade proof cannot authenticate a normal session or a different target version.
+  const context = upgradeTo === undefined ? [version] : [version, 'upgrade', upgradeTo];
+  return createHmac('sha256', key)
+    .update([...context, role, client, server].join(':'))
+    .digest('hex');
 }
 export function matches(actual: unknown, expected: string) {
   return isNonce(actual) && timingSafeEqual(Buffer.from(actual), Buffer.from(expected));
