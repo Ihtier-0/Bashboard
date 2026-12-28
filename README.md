@@ -32,7 +32,36 @@ The summary covers all filtered runs. Success rate counts successful runs divide
 
 CPU time and peak resident memory are sampled for the launched process. A shell or WSL launcher can delegate work to other processes outside these measurements. Linux also estimates time spent waiting for input. A dash indicates missing data, including older runs and processes that exit before sampling.
 
-In Settings, **Run history limit** controls how many recent runs to keep for each script. Enter a whole number from 1 to 250 or use the arrows, then press Enter or click **Done**. The default is 100. When a script next finishes, Bashboard removes that script’s oldest records and logs above the limit. Individual logs retain up to 500,000 characters.
+In Settings, **Run history limit** controls how many recent runs to keep for each script. Enter a whole number from 1 to 250 or use the arrows, then press Enter or click **Done**. The default is 100. When a script next finishes, Bashboard removes that script’s oldest records and logs above the limit. The live view keeps the latest 500,000 characters. For each completed run SQLite keeps up to three rotating segments of 500,000 characters each. Older segments are discarded.
+
+## Processes and notifications
+
+Open **Processes** below the library to see active scripts, elapsed time, PID, CPU use and resident memory. CPU measures the root process and can exceed 100% across multiple cores. Health indicates whether the process is alive or waiting for input. Child PIDs and listening TCP and bound UDP ports are collected on demand. Permissions, detached children and WSL boundaries may limit visibility. Select a name to open its output. **Restart** waits for the old run to close. **Stop tree** targets the process group on POSIX and uses Windows tree termination on Windows.
+
+Enable failure, successful completion and Linux input alerts separately under **Settings → Notifications**. All start off. The Agent sends each event once, preferring desktop notifications and otherwise using one connected VS Code host. A client must be connected. Alerts contain the script name and status.
+
+## Working with logs
+
+Open **Log tools** in Output or in a History entry. Filter INFO, WARN, ERROR or JSON, format individual JSON lines or export the filtered plain text to a .log or .txt file. Review exports before sharing them. Select a local file reference to reveal it on desktop or jump to its line in VS Code. Relative paths use the script working directory. Ctrl+F in the terminal supports regex highlighting.
+
+**Combine output** starts with recent text grouped by script and appends updates in Agent delivery order. **Compare logs** freezes the displayed output and compares it with an earlier run in Monaco. Select two completed runs via History for a stable comparison.
+
+## Command line
+
+Use Node.js 24. Keep `bashboard.cjs` and `agent.cjs` together in the extracted CLI folder or in desktop resources. From a built checkout, use `npm run cli -- list`. Commands share the same Agent and library as the graphical clients.
+
+```sh
+node bashboard.cjs list
+node bashboard.cjs run "Build"
+node bashboard.cjs status
+node bashboard.cjs logs "Build" --follow
+node bashboard.cjs restart "Build"
+node bashboard.cjs stop "Build"
+node bashboard.cjs stats "Build" --json
+node bashboard.cjs workflow "Build" "Test"
+```
+
+Identify scripts by ID or unique exact name. Use `--config FILE` for another library. Add `--wait` to run for the exit status, or `--run RUN_ID` to logs for saved output. A workflow validates every name first and runs steps sequentially until a failure or cancellation. The CLI coordinates the sequence. Closing it leaves the current script running and skips the remaining steps.
 
 ## Configuration and migration
 
@@ -47,7 +76,7 @@ Set `BASHBOARD_CONFIG` or pass `-c PATH` or `--config PATH` to desktop to use a 
 **Back up `scripts.json` and `scripts.json.sqlite` together.** Stop your scripts, close the clients and wait for the Agent to exit before copying them. JSON holds IDs, order, categories and launch options. SQLite holds inline source, run history and preferences. Copy external files separately, including the old `scripts/` directory, preserving relative paths.
 
 - Bashboard reads legacy categories and argument strings. The first library change backs up an existing configuration to `.bak` unless one already exists. Arguments are saved as arrays. Use the original copy to return to the Python client, available in Git at `bde3a06`.
-- On database initialization the Agent imports existing sibling `scripts.json.runs.json` and `settings.json` files once. Both remain on disk. When upgrading from 0.1 or 0.2, close older clients and wait for their Agent to exit.
+- On database initialization the Agent imports existing sibling `scripts.json.runs.json` and `settings.json` files once. Both remain on disk. Version 0.4 uses Agent protocol v4. Finish active scripts, close older clients, and allow up to five minutes for an idle older Agent to exit before opening the new clients.
 - Relative paths and working directories resolve from the configuration directory. The default working directory is the file's parent or the configuration directory for inline scripts. Running, copying a command or externally editing an inline script creates a temporary file. Save changes while the Agent is running. Normal shutdown removes the temporary file.
 - Copy command targets PowerShell on Windows and POSIX shells on Linux and macOS. It omits per-script environment values. Select `wsl` for Bash on Windows. The System32 `bash.exe` launcher uses WSL automatically. CMD rejects arguments containing double quotes or newlines.
 

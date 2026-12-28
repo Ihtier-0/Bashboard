@@ -7,6 +7,9 @@ Open **Bashboard** in the activity bar or run **Bashboard: Open Dashboard**. The
 - Use **Run** and **Stop** in the list. Open **…** to copy, edit or remove a script. Search output with Ctrl+F. History and statistics refer to the selected script.
 - In **Settings → Theme**, choose **VS Code** to follow the current window’s colors, including custom editor, sidebar and terminal backgrounds. This choice is independent of the desktop theme. The embedded editor uses Monaco syntax highlighting.
 - New libraries start in English with a dark theme. Open Settings to change language, appearance or how many runs to keep per script. Older runs above the limit are removed when that script next finishes.
+- Select **Processes** to inspect live PIDs, resource use, child processes and ports. Restart a run or stop its tree here.
+- Use **Log tools** to filter severity, inspect JSON, open local code locations, compare runs or export plain text. Output can combine several selected streams.
+- Enable completion, failure or Linux input alerts in Settings. Desktop has priority when both clients are connected.
 - Filter History by status, date range and exit code. Statistics includes a chart of recent runs, comparison and a duration trend. CPU and memory measurements cover the launched process. A dash means no sample.
 - Use **Open file** for the native VS Code editor. For inline scripts, save the temporary file while the Agent is running.
 
