@@ -31,6 +31,13 @@
         window.acquireVsCodeApi = () => ({
           postMessage(message) {
             if (message.request?.action === 'snapshot') window.requested = true;
+            if (message.request?.action === 'runLog') {
+              const value = window.logs?.[message.request.runId];
+              window.postMessage(
+                { id: message.id, reply: { ok: value !== undefined, value } },
+                '*',
+              );
+            }
             if (message.destination) window.destination = message.destination;
           },
         });

@@ -1,6 +1,6 @@
-import { needsInput } from '../core/parameters.ts';
 import React, { useState } from 'react';
-import { Glyph, useModal } from './Dialogs.tsx';
+import { needsInput } from '../core/parameters.ts';
+import { Glyph } from './Dialogs.tsx';
 import { describe, type Execute, type T } from './i18n.ts';
 import {
   newStep,
@@ -10,280 +10,294 @@ import {
   type Workflow,
   type WorkflowStep,
   type WorkflowRequest,
-  type WorkflowRun,
 } from '../core/workflow.ts';
-import type { Snapshot, ScriptView } from '../core/model.ts';
+import type { Snapshot } from '../core/model.ts';
+import type { FlowSelection } from './navigation.ts';
+import { WorkflowGraph } from './WorkflowGraph.tsx';
+import { NodeLog, type NodeViewer } from './NodeLog.tsx';
+import { FlowIcon } from './WorkflowList.tsx';
+import { removeNode, toggleParent } from './workflow-layout.ts';
+import { duration } from './Runs.tsx';
 import './workflows.css';
 
-type Props = {
+type Props = NodeViewer & {
   snap: Snapshot;
   t: T;
   execute: Execute;
-  choose: (s: ScriptView) => Promise<boolean>;
-  close: () => void;
-  error: string;
-  dirty: boolean;
+  flow: FlowSelection;
+  select: (selection?: FlowSelection) => void;
+  setDirty: (changed: boolean) => void;
+  clock: number;
 };
-const refs = (after: number[]) => after.map((n) => '#' + n).join(' + ');
 
-export function Workflows({ snap, t, execute, choose, close, error, dirty }: Props) {
-  const ref = useModal();
-  const [draft, setDraft] = useState<Workflow>();
-  const [remove, setRemove] = useState<Workflow>();
-  const [discard, setDiscard] = useState(false);
-  const [changed, setChanged] = useState(false);
+export function Workflows({ snap, t, execute, flow, select, setDirty, clock, ...viewer }: Props) {
+  const { scripts } = snap;
+  const saved = snap.workflows.find((w) => w.id === flow.plan);
+  const records = snap.workflowRuns.filter((r) =>
+    flow.plan ? r.workflowId === flow.plan : r.id === flow.run,
+  );
+  const run = records.find((r) => r.id === flow.run);
+  const active = records.find((r) => !r.finishedAt);
+  const [draft, setDraft] = useState<Workflow | undefined>(() =>
+    flow.create
+      ? {
+          id: '',
+          revision: 0,
+          name: '',
+          failFast: true,
+          steps: [newStep(scripts[0]?.id ?? '', 0)],
+        }
+      : undefined,
+  );
+  const [focus, setFocus] = useState(flow.node);
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState('');
-  const [showError, setShowError] = useState(false);
-  const [expanded, setExpanded] = useState('');
-  const [detail, setDetail] = useState(0);
-  const scripts = snap.scripts;
-  const lookup = new Map(scripts.map((s) => [s.id, s]));
-  const script = (id: string) => lookup.get(id);
-  const labelKey = (s: ScriptView) => JSON.stringify([s.category, s.name]);
-  const counts = new Map<string, number>();
-  for (const s of scripts) counts.set(labelKey(s), (counts.get(labelKey(s)) ?? 0) + 1);
-  const name = (id: string) => script(id)?.name ?? t('Script not found');
-  const active = snap.workflowRuns.filter((r) => !r.finishedAt);
-  const recent = snap.workflowRuns.filter((r) => r.finishedAt);
-  const edit = (item?: Workflow) => {
-    setIssue('');
-    setShowError(false);
-    setChanged(false);
-    setDetail(0);
-    setDraft(
-      item ?? {
-        id: '',
-        revision: 0,
-        name: '',
-        failFast: true,
-        steps: [newStep(scripts[0]?.id ?? '', 0)],
-      },
+  const [confirm, setConfirm] = useState<'delete' | 'discard'>();
+  const [changed, setChanged] = useState(false);
+  const [height, setHeight] = useState<number>();
+  const model = draft ?? run ?? saved;
+  if (!model || (flow.run && !run && !draft))
+    return (
+      <section className="wf-empty">
+        {t('Run not found')}
+        <button onClick={() => select(saved ? { plan: saved.id } : undefined)}>{t('Back')}</button>
+      </section>
     );
-  };
-  function dismiss() {
-    if (busy) return;
-    if (remove) {
-      setRemove(undefined);
-      return;
-    }
-    if (discard) {
-      setDiscard(false);
-      return;
-    }
-    if (draft) {
-      if (changed) setDiscard(true);
-      else {
-        setDraft(undefined);
-        setIssue('');
-        setShowError(false);
-      }
-    } else close();
-  }
-  async function send(req: WorkflowRequest) {
-    setBusy(true);
+  const { steps } = model;
+  const results = draft ? undefined : run?.steps;
+  const approval =
+    focus !== undefined && results?.[focus]?.status === 'approval'
+      ? focus
+      : (results?.findIndex((s) => s.status === 'approval') ?? -1);
+  const primary =
+    results?.findIndex(
+      (s) => s.status === 'failed' || s.status === 'running' || s.status === 'retrying',
+    ) ?? -1;
+  const fallback =
+    approval >= 0
+      ? approval
+      : primary >= 0
+        ? primary
+        : run?.finishedAt && !draft
+          ? steps.length - 1
+          : 0;
+  const index = focus !== undefined && steps[focus] ? focus : fallback;
+  const step = steps[index],
+    result = results?.[index];
+  const script = (id: string) => scripts.find((s) => s.id === id);
+  const names = steps.map(
+    (s, i) => results?.[i].name ?? script(s.script)?.name ?? t('Script not found'),
+  );
+  const missing = saved?.steps.some((s) => !script(s.script));
+  const interactive = saved?.steps.some((s) => {
+    const row = script(s.script);
+    return row && needsInput(row);
+  });
+  const labels = scripts.map((s) => (s.category ? s.category + ' / ' : '') + s.name);
+  const previous = steps.slice(0, index);
+  const submit = async (req: WorkflowRequest) => {
     setIssue('');
-    setShowError(false);
+    setBusy(true);
     try {
-      const answer = await execute(req);
-      if (!answer) setShowError(true);
-      return answer;
+      return await execute(req);
     } finally {
       setBusy(false);
     }
-  }
+  };
   function update(patch: Partial<Workflow>) {
     if (!draft) return;
     setIssue('');
-    setShowError(false);
+    setDirty(true);
     setChanged(true);
     setDraft({ ...draft, ...patch });
   }
-  function change(index: number, patch: Partial<WorkflowStep>) {
-    if (!draft) return;
-    update({ steps: draft.steps.map((s, i) => (i === index ? { ...s, ...patch } : s)) });
+  function change(patch: Partial<WorkflowStep>) {
+    update({ steps: steps.map((s, i) => (i === index ? { ...s, ...patch } : s)) });
   }
-  function drop(index: number) {
-    if (!draft) return;
-    const steps = draft.steps
-      .filter((_, i) => i !== index)
-      .map((s) => {
-        const after = s.after
-          .filter((n) => n !== index + 1)
-          .map((n) => (n > index + 1 ? n - 1 : n));
-        return { ...s, after, passOutput: s.passOutput && !!after.length };
-      });
-    update({ steps });
-    setDetail(Math.min(index, steps.length - 1));
+  function connect(from: number, to: number) {
+    update({ steps: toggleParent(steps, from, to) });
+    setFocus(to);
+  }
+  function add(parallel: boolean) {
+    const next = scripts.find((s) => !steps.some((item) => item.script === s.id)) ?? scripts[0];
+    if (!next) return;
+    const node = newStep(next.id, index + 1);
+    if (parallel) node.after = [...step.after];
+    update({ steps: [...steps, node] });
+    setFocus(steps.length);
+  }
+  function finishEdit() {
+    setDirty(false);
+    setChanged(false);
+    setDraft(undefined);
+    setConfirm(undefined);
+    setIssue('');
+    if (!saved) select();
   }
   async function save() {
     if (!draft) return;
     try {
       const plan = validatePlan(draft);
-      const previous = draft.id ? { id: draft.id, revision: draft.revision } : {};
-      if (await send({ action: 'saveWorkflow', plan, ...previous })) setDraft(undefined);
+      const id = await submit({
+        action: 'saveWorkflow',
+        plan,
+        ...(draft.id ? { id: draft.id, revision: draft.revision } : {}),
+      });
+      if (typeof id === 'string') {
+        setDraft(undefined);
+        setChanged(false);
+        select({ plan: id, node: index });
+      }
     } catch (e) {
       setIssue(describe(e, t));
     }
   }
-  function runCard(run: WorkflowRun) {
-    const live = !run.finishedAt;
-    const open = live || expanded === run.id;
-    return (
-      <section className={'wf-card wf-run ' + run.status} key={run.id}>
-        <div className="wf-row">
-          <button
-            className="wf-name"
-            disabled={live}
-            aria-expanded={open}
-            onClick={() => setExpanded(open ? '' : run.id)}
-          >
-            {!live && (open ? '▾ ' : '▸ ')}
-            {run.name}
-          </button>
-          <span className="muted">{new Date(run.startedAt).toLocaleTimeString()}</span>
-          <span className={'status ' + run.status}>
-            {run.status === 'stopping' ? t('Stopping') : t(run.status)}
-          </span>
-          {live && (
-            <button
-              className="wf-stop"
-              disabled={busy || run.status === 'stopping'}
-              onClick={() => send({ action: 'stopWorkflow', id: run.id })}
-            >
-              {t('Stop')}
-            </button>
+  async function start() {
+    if (!saved) return;
+    const id = await submit({ action: 'runWorkflow', id: saved.id, revision: saved.revision });
+    if (typeof id === 'string') select({ plan: saved.id, run: id });
+  }
+  const canAdd = steps.length < stepLimit && !!scripts.length;
+  const prompt =
+    issue ||
+    (!draft &&
+      (missing
+        ? t('Script not found')
+        : interactive
+          ? t('Provide defaults or run this script separately.')
+          : undefined));
+  return (
+    <section className="workflows" aria-label={t('Workflows')}>
+      <header className="wf-row wf-header">
+        <div className="wf-heading">
+          <div className="eyebrow">
+            <FlowIcon />
+            {t('Workflows')} · {t('Nodes')} {steps.length}
+          </div>
+          {draft ? (
+            <input
+              className="wf-input"
+              aria-label={t('Name')}
+              placeholder={t('Workflow name')}
+              autoFocus
+              maxLength={100}
+              value={draft.name}
+              onChange={(e) => update({ name: e.target.value })}
+            />
+          ) : (
+            <h1 title={model.name}>{model.name}</h1>
           )}
         </div>
-        {open &&
-          run.steps.map((step, i) => {
-            const item = script(step.script);
-            return (
-              <div key={i} className="wf-item">
-                <div className="wf-row">
-                  <span className="wf-index">{i + 1}</span>
-                  <button
-                    className="wf-name"
-                    disabled={!item}
-                    title={t('Output')}
-                    onClick={async () => {
-                      if (item && (await choose(item))) close();
-                    }}
-                  >
-                    {step.name}
-                  </button>
-                  {step.retries > 0 && (
-                    <small className="muted">
-                      {t('Attempts')} · {step.attempts}/{step.retries + 1}
-                    </small>
-                  )}
-                  <span className={'status ' + step.status}>
-                    {step.status === 'approval' ? t('Approval needed') : t(step.status)}
-                    {step.result?.exitCode != null ? ' · ' + step.result.exitCode : ''}
-                  </span>
-                  {step.status === 'approval' && (
-                    <button
-                      className="primary wf-approve"
-                      disabled={busy || dirty}
-                      onClick={() => send({ action: 'approveStep', id: run.id, step: i + 1 })}
-                    >
-                      {t('Approve')}
-                    </button>
-                  )}
-                </div>
-                {step.error && <p className="wf-error">{describe(step.error, t)}</p>}
-              </div>
-            );
-          })}
-      </section>
-    );
-  }
-  const alert = issue || (showError && error);
-  return (
-    <dialog
-      ref={ref}
-      className="dialog popover workflows"
-      aria-labelledby="wf-title"
-      onCancel={(e) => {
-        e.preventDefault();
-        dismiss();
-      }}
-    >
-      <header>
-        <h2 id="wf-title">
-          {remove
-            ? t('Delete workflow?')
-            : discard
-              ? t('Discard changes?')
-              : draft
-                ? draft.id
-                  ? t('Edit workflow')
-                  : t('New workflow')
-                : t('Workflows')}
-        </h2>
-        <button className="bare" onClick={dismiss} aria-label={t('Close')}>
-          <Glyph name="close" />
-        </button>
-      </header>
-      {alert && (
-        <div role="alert" className="wf-error">
-          {alert}
-        </div>
-      )}
-      {remove || discard ? (
-        <>
-          <p>
-            {remove ? (
-              <>
-                <strong>{remove.name}</strong> ·{' '}
-                {t('Scripts and their history will stay in the library.')}
-              </>
-            ) : (
-              t('Unsaved workflow changes will be lost.')
-            )}
-          </p>
-          <div className="dialog-actions">
-            <button className="cancel" onClick={dismiss}>
+        {draft ? (
+          <>
+            <button
+              disabled={busy}
+              onClick={() => (changed ? setConfirm('discard') : finishEdit())}
+            >
               {t('Cancel')}
             </button>
             <button
-              disabled={busy}
-              className="danger wf-confirm"
-              onClick={async () => {
-                if (remove) {
-                  if (
-                    await send({
-                      action: 'deleteWorkflow',
-                      id: remove.id,
-                      revision: remove.revision,
-                    })
-                  )
-                    setRemove(undefined);
-                } else {
-                  setDiscard(false);
-                  setDraft(undefined);
-                  setIssue('');
-                  setShowError(false);
-                }
-              }}
+              className="primary wf-save"
+              disabled={busy || !draft.name.trim() || steps.some((s) => !script(s.script))}
+              onClick={save}
             >
-              {remove ? t('Delete') : t('Discard')}
+              {t('Save')}
             </button>
+          </>
+        ) : (
+          <>
+            {saved && (
+              <>
+                <button
+                  className="wf-edit"
+                  disabled={busy || !!active}
+                  onClick={() => {
+                    setDraft(saved);
+                    setFocus(Math.min(index, saved.steps.length - 1));
+                    setIssue('');
+                  }}
+                >
+                  {t('Edit')}
+                </button>
+                <button
+                  className="wf-delete"
+                  title={t('Delete')}
+                  aria-label={t('Delete')}
+                  disabled={busy || !!active}
+                  onClick={() => setConfirm('delete')}
+                >
+                  <Glyph name="delete" size={16} />
+                </button>
+              </>
+            )}
+            {active ? (
+              <button
+                className="wf-stop"
+                disabled={busy || active.status === 'stopping'}
+                onClick={() => submit({ action: 'stopWorkflow', id: active.id })}
+              >
+                ■ {t('Stop workflow')}
+              </button>
+            ) : (
+              saved && (
+                <button
+                  className="primary wf-start"
+                  disabled={busy || missing || interactive}
+                  onClick={start}
+                >
+                  ▶ {t('Run')}
+                </button>
+              )
+            )}
+          </>
+        )}
+      </header>
+      {confirm && (
+        <div className="wf-row wf-confirmation" role="alert">
+          <div className="spacer">
+            <strong>{confirm === 'delete' ? t('Delete workflow?') : t('Discard changes?')}</strong>
+            <p>
+              {confirm === 'delete'
+                ? t('Scripts and their history will stay in the library.')
+                : t('Unsaved workflow changes will be lost.')}
+            </p>
           </div>
-        </>
-      ) : draft ? (
-        <>
-          <div className="wf-scroll">
-            <div className="wf-row">
-              <label className="wf-title">
-                {t('Name')}
-                <input
-                  className="wf-input"
-                  maxLength={100}
-                  value={draft.name}
-                  onChange={(e) => update({ name: e.target.value })}
-                />
-              </label>
+          <button onClick={() => setConfirm(undefined)}>{t('Cancel')}</button>
+          <button
+            className="danger wf-confirm"
+            disabled={busy}
+            onClick={async () => {
+              if (confirm === 'discard') return finishEdit();
+              if (
+                saved &&
+                (await submit({ action: 'deleteWorkflow', id: saved.id, revision: saved.revision }))
+              ) {
+                setConfirm(undefined);
+                select(run ? { run: run.id } : undefined);
+              }
+            }}
+          >
+            {confirm === 'delete' ? t('Delete') : t('Discard')}
+          </button>
+        </div>
+      )}
+      {prompt && (
+        <div role="alert" className="wf-error">
+          {prompt}
+        </div>
+      )}
+      <div className="wf-workspace" inert={!!confirm || busy}>
+        <div className="wf-row wf-bar">
+          {draft ? (
+            <>
+              <button className="wf-add" disabled={!canAdd} onClick={() => add(false)}>
+                <Glyph name="plus" size={15} />
+                {t('Next node')}
+              </button>
+              <button className="wf-parallel" disabled={!canAdd} onClick={() => add(true)}>
+                <FlowIcon />
+                {t('Parallel node')}
+              </button>
               <label className="wf-check">
                 <input
                   type="checkbox"
@@ -292,249 +306,206 @@ export function Workflows({ snap, t, execute, choose, close, error, dirty }: Pro
                 />
                 {t('Stop all steps on failure')}
               </label>
+            </>
+          ) : (
+            <>
+              {records.length > 0 ? (
+                <select
+                  className="wf-history"
+                  aria-label={t('This session')}
+                  value={run?.id ?? ''}
+                  onChange={(e) => select({ plan: flow.plan, run: e.target.value || undefined })}
+                >
+                  {saved && <option value="">{t('Definition')}</option>}
+                  <optgroup label={t('This session')}>
+                    {records.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {t('Run')} · {new Date(r.startedAt).toLocaleTimeString()} ·{' '}
+                        {r.status === 'stopping' ? t('Stopping') : t(r.status)}
+                      </option>
+                    ))}
+                  </optgroup>
+                </select>
+              ) : (
+                <span className="muted">
+                  {t('Select a node to inspect it. Run the workflow to see its logs.')}
+                </span>
+              )}
+              {run && (
+                <span className={'wf-run ' + run.status}>
+                  {run.steps.filter((s) => s.status === 'success').length}/{steps.length} ·{' '}
+                  {duration(Math.max(0, (run.finishedAt ?? clock) - run.startedAt))}
+                </span>
+              )}
+              {approval >= 0 && run && (
+                <button
+                  className="primary wf-approve"
+                  onClick={() => {
+                    setFocus(approval);
+                    void submit({ action: 'approveStep', id: run.id, step: approval + 1 });
+                  }}
+                >
+                  {t('Approve')} #{approval + 1} · {names[approval]}
+                </button>
+              )}
+            </>
+          )}
+        </div>
+        <WorkflowGraph
+          t={t}
+          steps={steps}
+          names={names}
+          results={results}
+          selected={index}
+          select={setFocus}
+          connect={draft ? connect : undefined}
+        />
+        <div
+          className="wf-resize"
+          role="separator"
+          aria-orientation="horizontal"
+          onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
+          onPointerMove={(e) => {
+            const el = e.currentTarget;
+            if (!el.hasPointerCapture(e.pointerId)) return;
+            const box = el.parentElement!.getBoundingClientRect();
+            setHeight(Math.max(160, Math.min(box.height - 185, box.bottom - e.clientY)));
+          }}
+          onDoubleClick={() => setHeight(undefined)}
+        />
+        <section
+          className={'wf-inspector' + (draft ? ' editing' : '')}
+          style={height ? { flexBasis: height } : undefined}
+        >
+          <div className="wf-row wf-caption">
+            <strong title={names[index]}>
+              #{index + 1} · {names[index]}
+            </strong>
+            {result && !result.runId && (
+              <span className={'status ' + result.status}>
+                {result.status === 'approval' ? t('Approval needed') : t(result.status)}
+              </span>
+            )}
+            {draft && (
+              <button
+                className="wf-remove"
+                disabled={steps.length === 1}
+                onClick={() => {
+                  update({ steps: removeNode(steps, index) });
+                  setFocus(Math.max(0, index - 1));
+                }}
+              >
+                <Glyph name="delete" size={15} />
+                {t('Remove step')}
+              </button>
+            )}
+          </div>
+          {draft ? (
+            <div className="wf-fields">
+              <div className="wf-row">
+                <label className="wf-script">
+                  {t('Script')}
+                  <select value={step.script} onChange={(e) => change({ script: e.target.value })}>
+                    {!script(step.script) && (
+                      <option disabled value={step.script}>
+                        {t('Script not found')}
+                      </option>
+                    )}
+                    {scripts.map((s, i) => (
+                      <option key={s.id} value={s.id}>
+                        {labels[i]}
+                        {labels.indexOf(labels[i]) !== labels.lastIndexOf(labels[i])
+                          ? ' · ' + s.id.slice(0, 8)
+                          : ''}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  {t('Retries')}
+                  <select
+                    className="wf-retries"
+                    value={step.retries}
+                    onChange={(e) => change({ retries: Number(e.target.value) })}
+                  >
+                    {Array.from({ length: retryLimit + 1 }, (_, n) => (
+                      <option key={n}>{n}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <div className="wf-row">
+                <label className="wf-check">
+                  <input
+                    className="wf-gate"
+                    type="checkbox"
+                    checked={step.confirm}
+                    onChange={(e) => change({ confirm: e.target.checked })}
+                  />
+                  {t('Require approval')}
+                </label>
+                {!!step.after.length && (
+                  <label className="wf-check">
+                    <input
+                      className="wf-pass"
+                      type="checkbox"
+                      checked={step.passOutput}
+                      onChange={(e) => change({ passOutput: e.target.checked })}
+                    />
+                    {t('Pass output')}
+                  </label>
+                )}
+                {step.passOutput && (
+                  <small className="muted">
+                    {t('Redacted stdout, up to 4 KiB per step')} ·{' '}
+                    <code>{step.after.map((n) => 'BASHBOARD_STEP_' + n).join(', ')}</code>
+                  </small>
+                )}
+              </div>
+              {previous.length > 0 && (
+                <div className="wf-row wf-deps">
+                  <span>{t('After')}</span>
+                  {previous.map((_, j) => (
+                    <button
+                      key={j}
+                      aria-pressed={step.after.includes(j + 1)}
+                      onClick={() => connect(j, index)}
+                    >
+                      #{j + 1} {names[j]}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <small className="muted">
+                {t('Next follows the selected node. Parallel shares its dependencies.')}
+              </small>
             </div>
-            <p className="muted">
-              {t('New steps follow the previous one. Clear dependencies to run in parallel.')}
-            </p>
-            {draft.steps.map((step, i) => {
-              const open = detail === i;
-              return (
-                <section className={'wf-card' + (open ? ' selected' : '')} key={i}>
-                  <div className="wf-row">
-                    <span className="wf-index">{i + 1}</span>
-                    <select
-                      aria-label={t('Scripts') + ' ' + (i + 1)}
-                      value={step.script}
-                      onChange={(e) => change(i, { script: e.target.value })}
-                    >
-                      {!script(step.script) && (
-                        <option disabled value={step.script}>
-                          {t('Script not found')}
-                        </option>
-                      )}
-                      {scripts.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.category ? s.category + ' / ' : ''}
-                          {s.name}
-                          {counts.get(labelKey(s))! > 1 ? ' · ' + s.id.slice(0, 8) : ''}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      className="wf-options"
-                      aria-expanded={open}
-                      onClick={() => setDetail(open ? -1 : i)}
-                    >
-                      {t('Options')}
-                      <Glyph name={open ? 'up' : 'down'} size={15} />
-                    </button>
-                    <button
-                      className="wf-remove"
-                      disabled={draft.steps.length === 1}
-                      aria-label={t('Remove step') + ' ' + (i + 1)}
-                      onClick={() => drop(i)}
-                    >
-                      <Glyph name="delete" size={16} />
-                    </button>
-                  </div>
-                  {!open ? (
-                    <div className="wf-summary muted">
-                      {[
-                        step.after.length
-                          ? t('After') + ' ' + refs(step.after)
-                          : t('No dependencies'),
-                        step.confirm ? t('Require approval') : '',
-                        step.retries ? t('Retries') + ' · ' + step.retries : '',
-                        step.passOutput ? t('Pass output') : '',
-                      ]
-                        .filter(Boolean)
-                        .join('  ·  ')}
-                    </div>
-                  ) : (
-                    <div className="wf-options-body">
-                      {!!i && (
-                        <div className="wf-deps">
-                          <span>{t('After')}</span>
-                          {draft.steps.slice(0, i).map((prior, j) => {
-                            const n = j + 1,
-                              on = step.after.includes(n);
-                            return (
-                              <button
-                                key={j}
-                                aria-pressed={on}
-                                onClick={() => {
-                                  const after = on
-                                    ? step.after.filter((x) => x !== n)
-                                    : [...step.after, n].sort((a, b) => a - b);
-                                  change(i, {
-                                    after,
-                                    passOutput: step.passOutput && !!after.length,
-                                  });
-                                }}
-                              >
-                                {on ? '✓ ' : ''}#{n} {name(prior.script)}
-                              </button>
-                            );
-                          })}
-                          {!step.after.length && <small>{t('No dependencies')}</small>}
-                        </div>
-                      )}
-                      <div className="wf-row">
-                        <label className="wf-check">
-                          {t('Retries')}
-                          <select
-                            className="wf-retries"
-                            value={step.retries}
-                            onChange={(e) => change(i, { retries: Number(e.target.value) })}
-                          >
-                            {Array.from({ length: retryLimit + 1 }, (_, n) => (
-                              <option key={n}>{n}</option>
-                            ))}
-                          </select>
-                        </label>
-                        <label className="wf-check">
-                          <input
-                            className="wf-gate"
-                            type="checkbox"
-                            checked={step.confirm}
-                            onChange={(e) => change(i, { confirm: e.target.checked })}
-                          />
-                          {t('Require approval')}
-                        </label>
-                        {!!step.after.length && (
-                          <label className="wf-check">
-                            <input
-                              className="wf-pass"
-                              type="checkbox"
-                              checked={step.passOutput}
-                              onChange={(e) => change(i, { passOutput: e.target.checked })}
-                            />
-                            {t('Pass output')}
-                          </label>
-                        )}
-                      </div>
-                      {step.passOutput && (
-                        <small className="muted">
-                          {t('Redacted stdout, up to 4 KiB per step')} ·{' '}
-                          <code>{step.after.map((n) => 'BASHBOARD_STEP_' + n).join(', ')}</code>
-                        </small>
-                      )}
-                    </div>
-                  )}
-                </section>
-              );
-            })}
-            <button
-              className="wf-add"
-              disabled={draft.steps.length >= stepLimit}
-              onClick={() => {
-                const next =
-                  scripts.find((s) => !draft.steps.some((item) => item.script === s.id)) ??
-                  scripts[0];
-                if (!next) return;
-                update({ steps: [...draft.steps, newStep(next.id, draft.steps.length)] });
-                setDetail(draft.steps.length);
-                requestAnimationFrame(() =>
-                  ref.current?.querySelector('.wf-add')?.scrollIntoView({ block: 'nearest' }),
-                );
-              }}
-            >
-              <Glyph name="plus" size={16} />
-              {t('Add step')}
-            </button>
-          </div>
-          <div className="dialog-actions">
-            <button onClick={dismiss}>{t('Cancel')}</button>
-            <button
-              className="primary wf-save"
-              disabled={busy || !draft.name.trim() || draft.steps.some((s) => !script(s.script))}
-              onClick={save}
-            >
-              {t('Save')}
-            </button>
-          </div>
-        </>
-      ) : (
-        <>
-          {dirty && (
-            <div className="muted">
-              {t('Save or discard your script edits before launching a workflow.')}
+          ) : result && run ? (
+            <NodeLog
+              key={run.id + ':' + index}
+              step={result}
+              script={script(step.script)}
+              t={t}
+              {...viewer}
+            />
+          ) : (
+            <div className="wf-details">
+              <span>
+                {step.after.length
+                  ? t('After') +
+                    ' ' +
+                    step.after.map((n) => '#' + n + ' ' + names[n - 1]).join(', ')
+                  : t('No dependencies')}
+              </span>
+              <span>
+                {t('Retries')} · {step.retries}
+              </span>
+              {step.confirm && <span>{t('Require approval')}</span>}
+              {step.passOutput && <span>{t('Pass output')}</span>}
             </div>
           )}
-          <div className="wf-scroll">
-            {!!active.length && <h3>{t('Running')}</h3>}
-            {active.map(runCard)}
-            <div className="wf-row">
-              <h3 className="spacer">{t('Saved workflows')}</h3>
-              <button className="primary wf-new" disabled={!scripts.length} onClick={() => edit()}>
-                <Glyph name="plus" size={16} />
-                {t('New workflow')}
-              </button>
-            </div>
-            {!snap.workflows.length && (
-              <p className="muted">
-                {scripts.length
-                  ? t('Group scripts into reusable sequences or parallel branches.')
-                  : t('Add your first script.')}
-              </p>
-            )}
-            {snap.workflows.map((w) => {
-              const running = active.some((r) => r.workflowId === w.id);
-              const missing = w.steps.some((s) => !script(s.script));
-              const interactive = w.steps.some((s) => {
-                const row = script(s.script);
-                return row && needsInput(row);
-              });
-              return (
-                <section className="wf-card" key={w.id}>
-                  <div className="wf-row">
-                    <strong className="wf-name">{w.name}</strong>
-                    <button className="wf-edit" onClick={() => edit(w)}>
-                      {t('Edit')}
-                    </button>
-                    <button
-                      className="wf-delete"
-                      aria-label={t('Delete') + ' ' + w.name}
-                      disabled={running}
-                      onClick={() => {
-                        setShowError(false);
-                        setRemove(w);
-                      }}
-                    >
-                      <Glyph name="delete" size={16} />
-                    </button>
-                    <button
-                      disabled={running || busy || dirty || missing || interactive}
-                      className="primary wf-start"
-                      onClick={() =>
-                        send({ action: 'runWorkflow', id: w.id, revision: w.revision })
-                      }
-                    >
-                      {t('Run')}
-                    </button>
-                  </div>
-                  {interactive && (
-                    <small className="wf-error">
-                      {t('Provide defaults or run this script separately.')}
-                    </small>
-                  )}
-                  <div className="wf-preview">
-                    {w.steps.map((s, i) => (
-                      <span key={i} className={!script(s.script) ? 'wf-error' : ''}>
-                        <b>#{i + 1}</b> {name(s.script)}
-                        {s.after.length ? ' ← ' + refs(s.after) : ''}
-                        {s.confirm ? ' · ' + t('Require approval') : ''}
-                      </span>
-                    ))}
-                  </div>
-                </section>
-              );
-            })}
-            {!!recent.length && <h3>{t('This session')}</h3>}
-            {recent.map(runCard)}
-          </div>
-        </>
-      )}
-    </dialog>
+        </section>
+      </div>
+    </section>
   );
 }

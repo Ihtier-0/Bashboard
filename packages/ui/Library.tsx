@@ -1,8 +1,6 @@
-import type { Destination, LibraryDialog } from './navigation.ts';
-import { CategoryActions } from './CategoryActions.tsx';
-import { Workflows } from './Workflows.tsx';
-import { Processes } from './Processes.tsx';
-import { Logo, Glyph, Settings } from './Dialogs.tsx';
+import type { Destination } from './navigation.ts';
+import { Logo, Glyph } from './Dialogs.tsx';
+import { WorkflowList } from './WorkflowList.tsx';
 declare const __TEST_EDITION__: boolean;
 import React, { useState, useRef } from 'react';
 import { type T, type Execute } from './i18n.ts';
@@ -15,14 +13,9 @@ interface Props {
   clock: number;
   execute: Execute;
   navigate: (target: Destination) => void;
-  dialog?: LibraryDialog;
-  close: () => void;
+  selectedFlow?: string;
   sidebar: boolean;
-  choose: (s: ScriptView) => Promise<boolean>;
-
   scanning: boolean;
-  error: string;
-  dirty: boolean;
   stop: (id: string) => void;
 }
 const recent = (s: ScriptView) => s.startedAt ?? s.history[0]?.startedAt ?? 0;
@@ -34,20 +27,28 @@ export function Library({
   clock,
   execute,
   navigate,
-  dialog,
-  close,
+  selectedFlow,
   sidebar,
-  choose,
   stop,
   scanning,
-  error,
-  dirty,
 }: Props) {
   const [filter, setFilter] = useState(''),
     [mode, setMode] = useState<'All' | 'Favorites' | 'Recent'>('All');
 
   const pending = snap.workflowRuns.filter((r) => !r.finishedAt);
-  const approval = pending.some((r) => r.steps.some((s) => s.status === 'approval'));
+  const query = filter.toLowerCase();
+  const detached = snap.workflowRuns.filter(
+    (r) =>
+      mode !== 'Favorites' &&
+      !snap.workflows.some((w) => w.id === r.workflowId) &&
+      r.name.toLowerCase().includes(query),
+  );
+  const flows = snap.workflows.filter(
+    (w) =>
+      mode !== 'Favorites' &&
+      (mode === 'All' || snap.workflowRuns.some((r) => r.workflowId === w.id)) &&
+      w.name.toLowerCase().includes(query),
+  );
   const [collapsed, setCollapsed] = useState<string[]>([]),
     [menu, setMenu] = useState('');
   const [rename, setRename] = useState(''),
@@ -58,7 +59,7 @@ export function Library({
   let visible = snap.scripts.filter(
     (s) =>
       (mode === 'All' || (mode === 'Favorites' ? s.favorite : recent(s))) &&
-      [s.name, s.path, s.category].join(' ').toLowerCase().includes(filter.toLowerCase()),
+      [s.name, s.path, s.category].join(' ').toLowerCase().includes(query),
   );
   if (mode === 'Recent') visible.sort((a, b) => recent(b) - recent(a));
   const canDrag = mode === 'All' && !filter;
@@ -204,8 +205,17 @@ export function Library({
             className="icon"
             title={s.workflowRunId ? t('Workflows') : active ? t('Stop') : t('Run')}
             onClick={() => {
-              if (s.workflowRunId) navigate({ view: 'workflows' });
-              else if (active) stop(s.id);
+              if (s.workflowRunId) {
+                const run = snap.workflowRuns.find((r) => r.id === s.workflowRunId);
+                navigate({
+                  view: 'workflow',
+                  flow: {
+                    plan: run?.workflowId,
+                    run: s.workflowRunId,
+                    node: run?.steps.findIndex((n) => n.runId && n.runId === s.runId),
+                  },
+                });
+              } else if (active) stop(s.id);
               else navigate({ view: 'run', id: s.id });
             }}
           >
@@ -288,13 +298,10 @@ export function Library({
         </button>
       </header>
       {scanning && <span className="muted">{t('Scanning…')}</span>}
-      {dialog?.view === 'settings' && (
-        <Settings prefs={snap.preferences} t={t} execute={execute} close={close} />
-      )}
       <div className="search">
         <input
-          aria-label={t('Search scripts')}
-          placeholder={t('Find script…')}
+          aria-label={t('Search scripts and workflows…')}
+          placeholder={t('Search scripts and workflows…')}
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
         />
@@ -307,8 +314,11 @@ export function Library({
         ))}
       </div>
       <div className="tree">
+        {(!!flows.length || !!detached.length || (!filter && mode === 'All')) && (
+          <WorkflowList {...{ snap, flows, detached, t, navigate, selectedFlow, filter }} />
+        )}
         {list}
-        {!list.length && (
+        {!list.length && !flows.length && !detached.length && (
           <p className="muted empty">
             {snap.scripts.length ? t('No matching scripts.') : t('Add your first script.')}
           </p>
@@ -319,45 +329,6 @@ export function Library({
           </div>
         )}
       </div>
-      <button
-        className={'workflow-toggle' + (approval ? ' approval' : '')}
-        onClick={() => navigate({ view: 'workflows' })}
-      >
-        <svg
-          width="17"
-          height="17"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          aria-hidden="true"
-        >
-          <rect x="3" y="3" width="6" height="6" rx="1.6" />
-          <rect x="15" y="15" width="6" height="6" rx="1.6" />
-          <path d="M6 9v5a4 4 0 0 0 4 4h5M9 6h5a4 4 0 0 1 4 4v5" />
-        </svg>
-        {t('Workflows')}
-        <span className="spacer" />
-        {approval
-          ? t('Approval needed')
-          : pending.length
-            ? t('Running') + ' · ' + pending.length
-            : snap.workflows.length || <span aria-hidden="true">›</span>}
-      </button>
-      {dialog?.view === 'category' && (
-        <CategoryActions
-          category={dialog.category}
-          {...{ execute, t, dirty, error }}
-          scripts={snap.scripts.filter((s) => s.category === dialog.category)}
-          close={close}
-        />
-      )}
-      {dialog?.view === 'workflows' && (
-        <Workflows {...{ snap, t, execute, choose, error, dirty }} close={close} />
-      )}
-      {dialog?.view === 'processes' && (
-        <Processes {...{ snap, t, execute, clock, choose }} close={close} />
-      )}
       <footer>
         <button className="process-toggle" onClick={() => navigate({ view: 'processes' })}>
           <span className={'dot ' + (active ? 'running' : 'idle')} /> {t('Processes')} · {active}

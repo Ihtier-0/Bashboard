@@ -6,7 +6,9 @@ require('node:fs').mkdirSync(join(dirname(process.env.BASHBOARD_CONFIG), 'profil
 });
 app.setPath('userData', join(dirname(process.env.BASHBOARD_CONFIG), 'profile'));
 app.disableHardwareAcceleration();
-app.on('browser-window-created', (_, win) => {
+// Only hide the desktop window. The webview fixture already starts with show:false.
+// Explicitly hiding it would also suspend xterm's intersection-based rendering.
+app.once('browser-window-created', (_, win) => {
   win.webContents.setBackgroundThrottling(false);
   win.hide();
 });
@@ -81,8 +83,10 @@ async function run() {
   await click('.process-toggle');
   await waitFor("document.querySelector('.processes')?.textContent.includes('No active scripts')");
   await click('.processes .bare');
-  await click('.workflow-toggle');
   await click('.wf-new');
+  await waitFor(
+    "document.querySelector('article .wf-node') && !document.querySelector('dialog.workflows')",
+  );
   await contents.executeJavaScript(
     `const wfTitle=document.querySelector('.wf-input');wfTitle.focus();document.execCommand('insertText',false,'Build & test')`,
   );
@@ -93,21 +97,29 @@ async function run() {
     "document.querySelector('.workflows code')?.textContent.includes('BASHBOARD_STEP_1')",
   );
   await capture('workflow-editor');
-  await click('.wf-card:last-of-type .wf-remove');
+  await click('.wf-port');
+  await click('.wf-node[data-step="2"]');
+  await waitFor("!document.querySelector('.wf-edge,.wf-pass')");
+  await click('.wf-deps button');
+  await waitFor("!!document.querySelector('.wf-edge')");
+  await click('.wf-parallel');
+  await waitFor("document.querySelectorAll('.wf-edge').length===2");
+  await click('.wf-remove');
+  await click('.wf-node[data-step="2"]');
+  await click('.wf-remove');
   await click('.wf-save');
   await waitFor("!!document.querySelector('.wf-start')");
   await click('.wf-start');
   await waitFor("!!document.querySelector('.wf-approve')");
   await capture('workflow-approval');
-  await click('.workflows .bare');
-  await waitFor(
-    "document.querySelector('.workflow-toggle').textContent.includes('Approval needed')",
-  );
-  await click('.workflow-toggle');
+  await click('.script:not(.flow-entry) .script-label');
+  await waitFor("!!document.querySelector('.flow-icon.approval')");
+  await click('.flow-entry .script-label');
   await click('.wf-approve');
-  await waitFor("!!document.querySelector('.wf-item .status.running,.wf-item .status.waiting')");
-  await click('.workflows .bare');
-  await waitFor("!!document.querySelector('.status.running,.status.waiting')");
+  await waitFor(
+    "document.querySelector('.wf-inspector .xterm-rows')?.textContent.includes('waiting for input') && !!document.querySelector('.wf-node.running')",
+  );
+  await waitFor("!!document.querySelector('.wf-run.running')");
   await click('.process-toggle');
   await waitFor("document.querySelector('.processes')?.textContent.includes('MiB')");
   await capture('processes');
@@ -116,16 +128,17 @@ async function run() {
     join(dirname(process.env.BASHBOARD_CONFIG), 'monitor-open'),
     'ok',
   );
-  await waitFor("!!document.querySelector('.status.success')");
-  await waitFor("!document.querySelector('.terminal-line,.stdin')");
-  await click('.workflow-toggle');
   await waitFor("!!document.querySelector('.wf-run.success')");
+  await waitFor("!document.querySelector('.terminal-line,.stdin')");
+  await waitFor(
+    "document.querySelector('.wf-inspector .xterm-rows')?.textContent.includes('received:from-extension')",
+  );
   await click('.wf-delete');
   await click('.wf-confirm');
   await waitFor(
     "!document.querySelector('.wf-start') && !!document.querySelector('.wf-run.success')",
   );
-  await click('.workflows .bare');
+  await click('.script:not(.flow-entry) .script-label');
   console.log('Workflow edit, save, approval, launch, result and deletion OK');
   await click('nav button:nth-child(2)');
   await waitFor("document.querySelectorAll('.bar-slot').length===17");
@@ -521,8 +534,14 @@ async function checkWebviews(snapshot) {
       if (await evaluate(condition)) return;
       await delay(30);
     }
-    throw Error('Webview assertion failed: ' + condition);
+    throw Error(
+      'Webview assertion failed: ' +
+        condition +
+        ' ' +
+        (await evaluate("document.querySelector('article')?.innerText.slice(0,320)")),
+    );
   };
+  snapshot.preferences.language = 'en';
   snapshot.scripts = Array.from({ length: 50 }, (_, i) => ({
     ...snapshot.scripts[0],
     id: 'test-' + i,
@@ -553,11 +572,13 @@ async function checkWebviews(snapshot) {
     await check(
       "!document.querySelector('article,.splitter') && !!document.querySelector('.dashboard-link')",
     );
-    await evaluate("document.querySelectorAll('.script-label')[49].click()");
+    await evaluate("document.querySelectorAll('.script .script-label')[49].click()");
     await check("window.destination?.view==='output' && window.destination.id==='test-49'");
     const target = await evaluate('window.destination');
-    await evaluate("document.querySelector('.workflow-toggle').click()");
-    await check("window.destination?.view==='workflows' && !document.querySelector('dialog')");
+    await evaluate("document.querySelector('.wf-new').click()");
+    await check(
+      "window.destination?.view==='workflow' && window.destination.flow.create && !document.querySelector('dialog')",
+    );
     win.setContentSize(1080, 680);
     await win.loadFile(join(__dirname, 'theme.html'), { query: { view: 'dashboard' } });
     await check("window.requested && document.body.dataset.follow==='vscode'");
@@ -565,8 +586,83 @@ async function checkWebviews(snapshot) {
     await publish();
     await check("document.querySelector('h1')?.textContent==='Script 49'");
     await scroll();
-    await evaluate("window.postMessage({destination:{view:'workflows'}},'*')");
-    await check("!!document.querySelector('dialog.workflows[open]')");
+    await evaluate("window.postMessage({libraryVisible:true},'*')");
+    await check(
+      "!document.querySelector('aside,.splitter') && document.querySelector('article').offsetWidth>=innerWidth-1",
+    );
+    await evaluate("window.postMessage({destination:{view:'workflow',flow:{create:true}}},'*')");
+    await check(
+      "!!document.querySelector('article .wf-node') && !document.querySelector('dialog')",
+    );
+    await evaluate("window.postMessage({libraryVisible:false},'*')");
+    await check(
+      "!!document.querySelector('aside .tree') && !!document.querySelector('article .wf-input')",
+    );
+    await evaluate("document.querySelector('.wf-header button').click()");
+    await check("document.querySelector('.script.selected b')?.textContent==='Script 49'");
+    const node = {
+      script: 'test-49',
+      name: 'Repeated',
+      status: 'success',
+      attempts: 1,
+      retries: 0,
+      after: [],
+      confirm: false,
+      passOutput: false,
+    };
+    const steps = [
+      {
+        ...node,
+        attempts: 3,
+        retries: 2,
+        attemptIds: ['failed', null, 'recovered'],
+        runId: 'recovered',
+      },
+      { ...node, after: [1], runId: 'later' },
+    ];
+    snapshot.workflows = [{ id: 'flow', name: 'Retry twice', revision: 1, failFast: true, steps }];
+    snapshot.workflowRuns = [
+      {
+        id: 'session',
+        name: 'Retry twice',
+        workflowId: 'flow',
+        revision: 1,
+        startedAt: 1,
+        finishedAt: 99,
+        status: 'success',
+        steps,
+      },
+    ];
+    snapshot.scripts[49].log = 'UNRELATED';
+    await evaluate("window.logs={failed:'failure log', recovered:'second log', later:'last log'}");
+    await publish();
+    await check("!!document.querySelector('.tree .flow-entry')");
+    await evaluate("document.querySelector('.flow-entry .script-label').click()");
+    const output = "document.querySelector('.wf-inspector .xterm-rows')?.textContent";
+    await check(output + ".includes('last log')");
+    await evaluate("document.querySelector('.wf-node').click()");
+    await check(output + ".includes('second log')");
+    await evaluate(
+      "const attempts=document.querySelector('.wf-attempt'); attempts.value='1'; attempts.dispatchEvent(new Event('change',{bubbles:true}))",
+    );
+    await check(output + ".includes('failure log')");
+    await check('!' + output + ".includes('UNRELATED')");
+    await evaluate(
+      "document.querySelector('.wf-attempt').value='2'; document.querySelector('.wf-attempt').dispatchEvent(new Event('change',{bubbles:true}))",
+    );
+    await check("document.querySelector('.wf-empty')?.textContent.includes('could not start')");
+    await evaluate("delete window.logs.later;document.querySelectorAll('.wf-node')[1].click()");
+    await check("document.querySelector('.wf-empty')?.textContent.includes('no longer available')");
+    await check("!document.querySelector('.wf-inspector .xterm-rows')");
+    snapshot.workflows = [];
+    await publish();
+    await evaluate(
+      "const filterInput=document.querySelector('.search input');filterInput.focus();document.execCommand('insertText',false,'Retry twice')",
+    );
+    await check(
+      "document.querySelector('.flow-archive[open] .archive-entry')?.textContent.includes('Retry twice') && !document.querySelector('.tree .empty')",
+    );
+    console.log('Node selection, individual attempts, repeated script and expired history OK');
     console.log('Compact sidebar, dashboard navigation and long lists in both VS Code layouts OK');
   } finally {
     win.destroy();

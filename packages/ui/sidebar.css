@@ -1,4 +1,7 @@
 /* The activity bar view is a launcher, even when moved to a wide panel. */
+.app.external-library {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
 body[data-view='sidebar'] {
   font: var(--vscode-font-size, 13px)/1.4 var(--vscode-font-family, system-ui);
 }

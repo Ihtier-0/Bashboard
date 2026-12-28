@@ -104,6 +104,12 @@ export function activate(context: vscode.ExtensionContext) {
     );
   }
   let panel: vscode.WebviewPanel | undefined;
+  let library: vscode.WebviewView | undefined;
+  let selected: { script?: string; workflow?: string } | undefined;
+  function syncViews() {
+    if (ready && panel) void panel.webview.postMessage({ libraryVisible: !!library?.visible });
+    if (library?.visible && selected) void library.webview.postMessage({ selected });
+  }
   let ready = false;
   let pending: Destination | undefined;
   function navigate() {
@@ -127,8 +133,19 @@ export function activate(context: vscode.ExtensionContext) {
       webview.onDidReceiveMessage(async (m) => {
         if (!vscode.workspace.isTrusted) return;
         if (sidebar && m?.destination) return openDashboard(m.destination);
+        if (sidebar && m?.ready) return syncViews();
+        if (
+          !sidebar &&
+          (typeof m?.selected?.script === 'string' || typeof m?.selected?.workflow === 'string') &&
+          panel?.webview === webview
+        ) {
+          selected = { script: m.selected.script, workflow: m.selected.workflow };
+          if (library?.visible) void library.webview.postMessage({ selected });
+          return;
+        }
         if (!sidebar && m?.ready && panel?.webview === webview) {
           ready = true;
+          syncViews();
           return navigate();
         }
         if (m?.decision && vscode.workspace.isTrusted)
@@ -164,7 +181,10 @@ export function activate(context: vscode.ExtensionContext) {
     attach(p.webview, ds, false);
     ds.push(
       p.onDidChangeViewState(() => {
-        if (p.visible) refresh(p.webview);
+        if (p.visible) {
+          syncViews();
+          refresh(p.webview);
+        }
       }),
     );
     p.onDidDispose(() => {
@@ -177,14 +197,21 @@ export function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(prefix + '.scripts', {
       resolveWebviewView(view) {
+        library = view;
         const ds: vscode.Disposable[] = [];
         attach(view.webview, ds, true);
+        syncViews();
         ds.push(
           view.onDidChangeVisibility(() => {
+            syncViews();
             if (view.visible) refresh(view.webview);
           }),
         );
-        view.onDidDispose(() => ds.forEach((d) => d.dispose()));
+        view.onDidDispose(() => {
+          if (library === view) library = undefined;
+          syncViews();
+          ds.forEach((d) => d.dispose());
+        });
       },
     }),
     vscode.commands.registerCommand(prefix + '.open', () => openDashboard()),

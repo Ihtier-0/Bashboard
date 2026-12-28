@@ -13,8 +13,12 @@ import { FitAddon } from '@xterm/addon-fit';
 import { SearchAddon } from '@xterm/addon-search';
 import '@xterm/xterm/css/xterm.css';
 import './style.css';
+import { CategoryActions } from './CategoryActions.tsx';
+import { Processes } from './Processes.tsx';
+import { Workflows } from './Workflows.tsx';
+import { Settings } from './Dialogs.tsx';
 import { Library } from './Library.tsx';
-import type { Destination, LibraryDialog } from './navigation.ts';
+import type { Destination, LibraryDialog, FlowSelection } from './navigation.ts';
 import './sidebar.css';
 import { ScriptForm } from './ScriptForm.tsx';
 import { useAppearance, type Appearance } from './theme.ts';
@@ -344,16 +348,26 @@ function App() {
   const [update, setUpdate] = useState<AgentUpdate>();
   const [retrying, setRetrying] = useState(false);
   const [deletion, setDeletion] = useState<DeletePrompt | null>(null);
+  const [external, setExternal] = useState(false);
+  const [sideFlow, setSideFlow] = useState<string>();
+  const [flow, setFlow] = useState<FlowSelection>();
+  const [flowDirty, setFlowDirty] = useState(false);
   const [dialog, setDialog] = useState<LibraryDialog>();
   const [destination, setDestination] = useState<Destination>();
   useEffect(() => {
     if (window.bashboard) return window.bashboard.onDelete(setDeletion);
     const receive = (e: MessageEvent) => {
+      if (sidebar && e.data?.selected) {
+        setSideFlow(e.data.selected.workflow);
+        setSelected(e.data.selected.script ?? '');
+      }
+      if (!sidebar && typeof e.data?.libraryVisible === 'boolean')
+        setExternal(e.data.libraryVisible);
       if (e.data?.deletion) setDeletion(e.data.deletion);
       if (!sidebar && e.data?.destination) setDestination(e.data.destination);
     };
     window.addEventListener('message', receive);
-    if (!sidebar) api?.postMessage({ ready: true });
+    api?.postMessage({ ready: true });
     return () => window.removeEventListener('message', receive);
   }, []);
   function decide(choice: boolean) {
@@ -425,6 +439,12 @@ function App() {
   }
   const scripts = snap?.scripts || [],
     current = scripts.find((s) => s.id === selected) || scripts[0];
+  useEffect(() => {
+    if (!sidebar && snap)
+      api?.postMessage({
+        selected: flow ? { workflow: flow.plan ?? flow.run ?? '' } : { script: current?.id ?? '' },
+      });
+  }, [current?.id, flow, !!snap]);
   const selectedRun = current?.history.find((r) => r.id === past);
 
   const original = useRef<string | undefined>(undefined);
@@ -462,10 +482,12 @@ function App() {
   }, [current?.id, selectedRun?.id]);
   const dirty = tab === 'Source' && source !== null && source !== original.current;
   async function allowDiscard() {
-    return !dirty || !!(await execute({ action: 'discard' }));
+    return !(dirty || flowDirty) || !!(await execute({ action: 'discard' }));
   }
   async function choose(s: ScriptView) {
     if (!(await allowDiscard())) return false;
+    setFlow(undefined);
+    setFlowDirty(false);
     setSelected(s.id);
     setPast('');
     setSource(null);
@@ -473,8 +495,10 @@ function App() {
     return true;
   }
   async function edit(s?: ScriptView) {
-    if (dirty) {
+    if (dirty || flowDirty) {
       if (!(await allowDiscard())) return;
+      setFlow(undefined);
+      setFlowDirty(false);
       setTab('Output');
     }
     setError('');
@@ -511,8 +535,39 @@ function App() {
   }
   async function navigate(target: Destination) {
     if (sidebar) {
-      if ('id' in target) setSelected(target.id);
       api?.postMessage({ destination: target });
+      return;
+    }
+    if (target.view === 'workflow') {
+      if (
+        flowDirty &&
+        flow?.plan === target.flow.plan &&
+        !target.start &&
+        !target.flow.run &&
+        !target.flow.create
+      )
+        return;
+      if (!(await allowDiscard())) return;
+      setTab('Output');
+      setSource(null);
+      setPast('');
+      setError('');
+      setFlowDirty(false);
+      const next = target.flow;
+      const plan = snap?.workflows.find((w) => w.id === next.plan);
+      const latest =
+        plan &&
+        snap?.workflowRuns.find(
+          (r) =>
+            r.workflowId === plan.id &&
+            (!r.finishedAt || r.revision === undefined || r.revision === plan.revision),
+        );
+      setFlow({ ...next, run: next.run ?? latest?.id });
+      if (target.start && plan && (!latest || latest.finishedAt)) {
+        const run = await execute({ action: 'runWorkflow', id: plan.id, revision: plan.revision });
+        if (typeof run === 'string')
+          setFlow((prev) => (prev?.plan === plan.id ? { plan: plan.id, run } : prev));
+      }
       return;
     }
     if ('id' in target) {
@@ -611,29 +666,45 @@ function App() {
       </main>
     );
   }
+  const close = () => setDialog(undefined);
   const last = current?.history[0];
   const started = current?.startedAt ?? last?.startedAt;
   return (
-    <main className="app" style={{ '--sidebar': width + 'px' } as React.CSSProperties}>
-      <Library
-        {...{
-          snap,
-          current,
-          t,
-          clock,
-          execute,
-          sidebar,
-          navigate,
-          dialog,
-          close: () => setDialog(undefined),
-          choose,
-          stop: (id) => command('stop', id),
-          scanning,
-          error,
-          dirty,
-        }}
-      />
-      {!sidebar && (
+    <main
+      className={external ? 'app external-library' : 'app'}
+      style={{ '--sidebar': width + 'px' } as React.CSSProperties}
+    >
+      {!external && (
+        <Library
+          {...{
+            snap,
+            current: flow || sideFlow !== undefined ? undefined : current,
+            selectedFlow: sidebar ? sideFlow : (flow?.plan ?? flow?.run),
+            t,
+            clock,
+            execute,
+            sidebar,
+            navigate,
+            stop: (id) => command('stop', id),
+            scanning,
+          }}
+        />
+      )}
+      {dialog?.view === 'settings' && (
+        <Settings prefs={snap.preferences} {...{ t, execute, close }} />
+      )}
+      {dialog?.view === 'category' && (
+        <CategoryActions
+          category={dialog.category}
+          scripts={snap.scripts.filter((s) => s.category === dialog.category)}
+          {...{ execute, t, error, close }}
+          dirty={dirty || flowDirty}
+        />
+      )}
+      {dialog?.view === 'processes' && (
+        <Processes {...{ snap, t, execute, clock, choose, close }} />
+      )}
+      {!external && !sidebar && (
         <div
           role="separator"
           aria-orientation="vertical"
@@ -667,7 +738,7 @@ function App() {
           </div>
         )
       ) : (
-        <article>
+        <article className={flow ? 'flow-page' : undefined}>
           {error && !draft && !launch && (
             <div role="alert" className="error">
               {error}
@@ -679,7 +750,39 @@ function App() {
               {notice}
             </div>
           )}
-          {current ? (
+          {flow ? (
+            <Workflows
+              key={JSON.stringify(flow)}
+              {...{ flow, snap, t, execute, clock }}
+              setDirty={setFlowDirty}
+              select={(next) => {
+                setFlow(next);
+                setFlowDirty(false);
+                setError('');
+              }}
+              readLog={async (id, runId) => {
+                const reply = await request({ action: 'runLog', id, runId });
+                if (reply.ok && typeof reply.value === 'string') return reply.value;
+              }}
+              output={(log, script, tools) => (
+                <Console
+                  t={t}
+                  appearance={appearance}
+                  tools={tools}
+                  log={log}
+                  live={
+                    script?.runId
+                      ? {
+                          runId: script.runId,
+                          send: (value) =>
+                            execute({ action: 'input', id: script.id, runId: script.runId, value }),
+                        }
+                      : undefined
+                  }
+                />
+              )}
+            />
+          ) : current ? (
             <>
               <header className="detail-head">
                 <div>
@@ -873,10 +976,12 @@ function App() {
               </button>
             </div>
           )}
-          <div className="config muted" title={snap.configPath}>
-            {snap.configPath}
-            {!snap.waitingDetection ? ' · ' + t('Manual stdin') : ''}
-          </div>
+          {!flow && (
+            <div className="config muted" title={snap.configPath}>
+              {snap.configPath}
+              {!snap.waitingDetection ? ' · ' + t('Manual stdin') : ''}
+            </div>
+          )}
         </article>
       )}
       {launch && (
@@ -903,6 +1008,8 @@ function App() {
             setDraft(null);
             setError('');
             if (id) {
+              setFlow(undefined);
+              setFlowDirty(false);
               setSelected(id);
               setPast('');
               setSource(null);
