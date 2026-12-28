@@ -22,6 +22,8 @@ export interface StepRun extends WorkflowStep {
   status:
     'queued' | 'approval' | 'running' | 'retrying' | 'success' | 'failed' | 'cancelled' | 'skipped';
   attempts: number;
+  // Keep the ID of each launched attempt. The output itself stays in script history.
+  attemptIds?: (string | null)[];
   runId?: string;
   result?: RunSummary;
   error?: string;
@@ -29,6 +31,7 @@ export interface StepRun extends WorkflowStep {
 export interface WorkflowRun {
   id: string;
   workflowId?: string;
+  revision?: number;
   name: string;
   startedAt: number;
   finishedAt?: number;

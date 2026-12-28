@@ -113,7 +113,19 @@ async function check(entry: string, name: string, expected: number, remove = fal
               workflow.name.includes('expected failure') ? 'failed' : 'success',
               workflow.name + JSON.stringify(run.steps),
             );
-            if (workflow.id === 'demo-flow-retry') assert.equal(run.steps[0].attempts, 2);
+            assert.equal(run.revision, workflow.revision);
+            if (workflow.id === 'demo-flow-retry') {
+              const step = run.steps[0];
+              assert.equal(step.attempts, 2);
+              const [first, second] = step.attemptIds!;
+              assert.ok(first && second && first !== second);
+              assert.equal(second, step.result?.id);
+              const log = async (runId: string) =>
+                String(await app.request({ action: 'runLog', id: step.script, runId }));
+              assert.match(await log(first), /Simulated failure/);
+              assert.doesNotMatch(await log(first), /Recovered/);
+              assert.match(await log(second), /Recovered/);
+            }
             if (workflow.id === 'demo-flow-parallel')
               assert.match(
                 (await snapshot()).scripts.find((s) => s.id === 'demo-join')!.log,

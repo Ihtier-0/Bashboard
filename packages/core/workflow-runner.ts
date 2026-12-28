@@ -110,7 +110,7 @@ export class WorkflowRunner {
         return true;
       }
       case 'runWorkflow':
-        return this.start(this.version(req.id, req.revision), req.id);
+        return this.start(this.version(req.id, req.revision), req.id, req.revision);
       case 'runSequence':
         return this.start({
           name: 'CLI',
@@ -134,7 +134,7 @@ export class WorkflowRunner {
       }
     }
   }
-  private start(source: Plan, workflowId?: string) {
+  private start(source: Plan, workflowId?: string, revision?: number) {
     const plan = this.check(source);
     // Acquire the entire set before launching anything. No partial starts or interleaved retries.
     for (const s of plan.steps) {
@@ -145,6 +145,7 @@ export class WorkflowRunner {
     const view: WorkflowRun = {
       id: randomUUID(),
       workflowId,
+      revision,
       name: plan.name,
       status: 'running',
       startedAt: Date.now(),
@@ -180,6 +181,8 @@ export class WorkflowRunner {
     step.error = undefined;
     step.result = undefined;
     step.runId = undefined;
+    const ids = (step.attemptIds ??= []);
+    ids.push(null);
     const capture = job.view.steps.some((s) => s.passOutput && s.after.includes(number));
     let output: string | null = '';
     try {
@@ -202,6 +205,7 @@ export class WorkflowRunner {
           this.advance(job);
         },
       });
+      ids[step.attempts - 1] = step.runId;
     } catch (error) {
       step.error = error instanceof Error ? error.message : 'Cannot launch script';
       this.failure(job, step);
