@@ -1,3 +1,4 @@
+import { cliConfig } from '../../packages/core/config.ts';
 import { app, BrowserWindow, ipcMain, dialog, clipboard, shell } from 'electron';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -7,23 +8,31 @@ import { handle, type NativeActions } from '../../packages/agent/host.ts';
 import type { Request, Change } from '../../packages/core/model.ts';
 
 const native: NativeActions = {
-  async confirm(message) {
+  async confirm(message, ru) {
     const { response } = await dialog.showMessageBox({
       type: 'warning',
       message,
-      buttons: ['Cancel', 'Confirm'],
+      buttons: ru ? ['Отмена', 'Подтвердить'] : ['Cancel', 'Confirm'],
       defaultId: 0,
       cancelId: 0,
     });
     return response === 1;
   },
-  async pickFile() {
-    return (await dialog.showOpenDialog({ properties: ['openFile'] })).filePaths[0];
+  async pickFile(directory) {
+    return (await dialog.showOpenDialog({ properties: [directory ? 'openDirectory' : 'openFile'] }))
+      .filePaths[0];
   },
   copy(text) {
     clipboard.writeText(text);
   },
   async open(file) {
+    const custom = process.env.VISUAL || process.env.EDITOR;
+    if (custom) {
+      const child = spawn(custom, [file], { detached: true, stdio: 'ignore' });
+      await once(child, 'spawn');
+      child.unref();
+      return;
+    }
     // Windows shell associations can run .bat or .cmd instead of editing them.
     if (process.platform === 'win32' || process.platform === 'darwin') {
       const mac = process.platform === 'darwin';
@@ -54,6 +63,7 @@ app.whenReady().then(() => {
   function open() {
     try {
       client = new AgentClient({
+        config: cliConfig(process.argv.slice(1)),
         entry: join(app.isPackaged ? process.resourcesPath : __dirname, 'agent.cjs'),
       });
     } catch (e) {

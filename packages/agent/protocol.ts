@@ -2,7 +2,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Socket } from 'node:net';
 import type { AgentRequest, Change, Reply, Script } from '../core/model.ts';
 
-export const VERSION = 1;
+export const VERSION = 2;
 export const HOST = '127.0.0.1';
 export const REQUEST_LIMIT = 4 * 1024 * 1024;
 const FRAME_LIMIT = 16 * 1024 * 1024;
@@ -80,6 +80,7 @@ function id(value: unknown) {
 function validScript(s: Script): boolean {
   return (
     !!s &&
+    (s.favorite === undefined || typeof s.favorite === 'boolean') &&
     (s.id === '' || id(s.id)) &&
     [s.name, s.path, s.cwd, s.category, s.shell].every(field) &&
     Array.isArray(s.args) &&
@@ -93,8 +94,34 @@ function validScript(s: Script): boolean {
 export function validRequest(r: AgentRequest): boolean {
   if (!r || typeof r !== 'object') return false;
   if (r.action === 'stopAll') return true;
+  if (r.action === 'preferences')
+    return (
+      !!r.change &&
+      typeof r.change === 'object' &&
+      [undefined, 'system', 'light', 'dark'].includes(r.change.theme) &&
+      [undefined, 'en', 'ru'].includes(r.change.language)
+    );
+  if (r.action === 'favorite') return id(r.id) && typeof r.value === 'boolean';
+  if (r.action === 'rename') return id(r.category) && id(r.name);
+  if (r.action === 'readDraft' || r.action === 'openDraft') return field(r.path) && !!r.path;
+  if (r.action === 'move') {
+    const row = (v: unknown) =>
+      !!v && typeof v === 'object' && ('id' in v ? id(v.id) : 'category' in v && id(v.category));
+    return (
+      row(r.from) &&
+      (r.to === undefined || row(r.to)) &&
+      ['on', 'before', 'after'].includes(r.position)
+    );
+  }
   if (r.action === 'save')
-    return validScript(r.script) && (r.previous === undefined || validScript(r.previous));
+    return (
+      validScript(r.script) &&
+      (r.previous === undefined || validScript(r.previous)) &&
+      (r.content === undefined ||
+        (!!r.content &&
+          typeof r.content.value === 'string' &&
+          (r.content.original === null || typeof r.content.original === 'string')))
+    );
   if (!id(r.id)) return false;
   switch (r.action) {
     case 'run':

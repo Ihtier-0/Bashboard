@@ -28,7 +28,21 @@ function fixture() {
     category: '',
   };
   writeFileSync(path, JSON.stringify([script]));
-  return { dir, path, script, clean: () => rmSync(dir, { recursive: true, force: true }) };
+  const engines: Engine[] = [];
+  return {
+    dir,
+    path,
+    script,
+    create() {
+      const engine = new Engine(path);
+      engines.push(engine);
+      return engine;
+    },
+    clean() {
+      for (const engine of engines) engine.close();
+      rmSync(dir, { recursive: true, force: true });
+    },
+  };
 }
 test('legacy arguments and grouped config migrate with stable identity', () => {
   const f = fixture();
@@ -45,7 +59,7 @@ test('legacy arguments and grouped config migrate with stable identity', () => {
     const before = loadScripts(f.path)[0];
     assert.deepEqual(before.args, ['--name', 'two words', '']);
     assert.equal(before.category, 'Group');
-    const engine = new Engine(f.path);
+    const engine = f.create();
     engine.save({ ...before, name: 'renamed' });
     assert.equal(loadScripts(f.path)[0].id, before.id);
     assert.ok(existsSync(f.path + '.bak'));
@@ -65,7 +79,7 @@ test('execution, stdin, stderr, duplicate protection, statistics persist', async
       join(f.dir, 'sample.js'),
       "process.stderr.write('warning\\n'); process.stdout.write('ready\\n'); process.stdin.once('data',d=>{console.log('received:'+d.toString().trim());process.exit(0)})",
     );
-    const engine = new Engine(f.path);
+    const engine = f.create();
     engine.run('test');
     assert.throws(() => engine.run('test'), /Already running/);
     await wait(() => engine.snapshot().scripts[0].log.includes('ready'));
@@ -77,7 +91,7 @@ test('execution, stdin, stderr, duplicate protection, statistics persist', async
     assert.equal(s.history[0].exitCode, 0);
     assert.ok(s.history[0].outputBytes > 0);
     assert.equal(stats(s.history).success, 1);
-    const restored = new Engine(f.path);
+    const restored = f.create();
     assert.equal(restored.snapshot().scripts[0].history.length, 1);
     assert.match(restored.snapshot().scripts[0].log, /received:hello/);
   } finally {
@@ -88,7 +102,7 @@ test('nonzero exit and cancellation are attributed to the correct script', async
   const f = fixture();
   try {
     writeFileSync(join(f.dir, 'sample.js'), 'process.exit(7)');
-    const engine = new Engine(f.path);
+    const engine = f.create();
     engine.run('test');
     await wait(() => engine.snapshot().scripts[0].status === 'failed');
     assert.equal(engine.snapshot().scripts[0].history[0].exitCode, 7);
@@ -105,7 +119,7 @@ test('nonzero exit and cancellation are attributed to the correct script', async
 test('missing executable is recorded as a failed run', async () => {
   const f = fixture();
   try {
-    const engine = new Engine(f.path);
+    const engine = f.create();
     engine.save({ ...f.script, shell: 'bashboard-no-such-executable-123' });
     engine.run('test');
     await wait(() => engine.snapshot().scripts[0].status === 'failed');

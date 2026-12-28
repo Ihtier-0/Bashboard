@@ -59,5 +59,6 @@ try {
     await once(ui, 'exit');
   }
   client.close();
+  await delay(900);
   rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
 }

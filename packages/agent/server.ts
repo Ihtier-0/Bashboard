@@ -1,3 +1,4 @@
+import { dirname } from 'node:path';
 import { createServer, type Socket } from 'node:net';
 import { Engine } from '../core/engine.ts';
 import { MAX_LOG, type Change } from '../core/model.ts';
@@ -23,7 +24,7 @@ export async function startAgent(location: Location, idleMs = 300_000) {
   if (!endpoint) return;
   let engine: Engine;
   try {
-    engine = new Engine(location.config);
+    engine = new Engine(location.config, dirname(location.file));
   } catch (error) {
     release(location.file, endpoint);
     server.close();
@@ -35,7 +36,7 @@ export async function startAgent(location: Location, idleMs = 300_000) {
   let idle: NodeJS.Timeout | undefined,
     closing = false;
   let timer: NodeJS.Timeout | undefined;
-  const pending = new Map<string, string>();
+  const pending = new Map<string, { text: string; bytes: number }>();
   const broadcast = (frame: ServerFrame) => {
     for (const socket of clients) send(socket, frame);
   };
@@ -43,7 +44,8 @@ export async function startAgent(location: Location, idleMs = 300_000) {
   function flush() {
     clearTimeout(timer);
     timer = undefined;
-    for (const [id, text] of pending) publish({ kind: 'output', id, text, reset: false });
+    for (const [id, { text, bytes }] of pending)
+      publish({ kind: 'output', id, text, bytes, reset: false });
     pending.clear();
   }
 
@@ -57,6 +59,7 @@ export async function startAgent(location: Location, idleMs = 300_000) {
   function finish() {
     flush();
     for (const peer of peers) peer.destroy();
+    engine.close();
     release(location.file, endpoint!);
     server.close();
     process.off('SIGINT', shutdown);
@@ -75,14 +78,14 @@ export async function startAgent(location: Location, idleMs = 300_000) {
     if (clients.size) publish({ kind: 'state', state: engine.snapshot(false) });
     scheduleIdle();
   });
-  engine.on('output', (id: string, text: string, reset: boolean) => {
+  engine.on('output', (id: string, text: string, reset: boolean, bytes: number) => {
     if (!clients.size) return;
     if (reset) {
       pending.delete(id);
       publish({ kind: 'output', id, text: '', reset: true });
       return;
     }
-    pending.set(id, ((pending.get(id) ?? '') + text).slice(-MAX_LOG));
+    pending.set(id, { text: ((pending.get(id)?.text ?? '') + text).slice(-MAX_LOG), bytes });
     timer ??= setTimeout(flush, 50);
   });
   engine.on('warning', (message) => broadcast({ type: 'warning', message }));

@@ -1,4 +1,11 @@
-import { readFileSync, writeFileSync, mkdirSync, renameSync, existsSync } from 'node:fs';
+import {
+  readFileSync,
+  writeFileSync,
+  mkdirSync,
+  renameSync,
+  existsSync,
+  unlinkSync,
+} from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
@@ -25,8 +32,12 @@ export function readJson(path: string, fallback: unknown): any {
 export function writeJson(path: string, data: unknown) {
   mkdirSync(dirname(path), { recursive: true });
   const tmp = `${path}.${randomUUID()}.tmp`;
-  writeFileSync(tmp, JSON.stringify(data, null, 2) + '\n', { mode: 0o600 });
-  renameSync(tmp, path);
+  try {
+    writeFileSync(tmp, JSON.stringify(data, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
+    renameSync(tmp, path);
+  } finally {
+    if (existsSync(tmp)) unlinkSync(tmp);
+  }
 }
 export function loadScripts(path: string): Script[] {
   const raw = readJson(path, []);
@@ -51,6 +62,7 @@ export function loadScripts(path: string): Script[] {
       shell: row.shell || 'bash',
       category,
       env: row.env || {},
+      ...(row.favorite === true ? { favorite: true } : {}),
     });
   }
   raw.forEach((row: any, i: number) =>
@@ -80,4 +92,16 @@ export function saveScripts(path: string, scripts: Script[]) {
     group.scripts.push(row);
   }
   writeJson(path, result);
+}
+
+export function cliConfig(args: string[]) {
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === '--') break;
+    if (arg === '-c' || arg === '--config' || arg.startsWith('--config=')) {
+      const path = arg.startsWith('--config=') ? arg.slice(9) : args[i + 1];
+      if (!path) throw new Error('Missing configuration path');
+      return resolve(path);
+    }
+  }
 }

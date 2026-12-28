@@ -6,17 +6,16 @@ import { handle, type NativeActions } from '../../packages/agent/host.ts';
 import type { Change, Request } from '../../packages/core/model.ts';
 
 const native: NativeActions = {
-  async confirm(message) {
-    return (
-      (await vscode.window.showWarningMessage(message, { modal: true }, 'Confirm')) === 'Confirm'
-    );
+  async confirm(message, ru) {
+    const yes = ru ? 'Подтвердить' : 'Confirm';
+    return (await vscode.window.showWarningMessage(message, { modal: true }, yes)) === yes;
   },
-  async pickFile() {
+  async pickFile(directory = false) {
     return (
       await vscode.window.showOpenDialog({
         canSelectMany: false,
-        canSelectFiles: true,
-        canSelectFolders: false,
+        canSelectFiles: !directory,
+        canSelectFolders: directory,
       })
     )?.[0]?.fsPath;
   },

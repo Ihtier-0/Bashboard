@@ -8,13 +8,25 @@ import {
   existsSync,
   copyFileSync,
   writeFileSync,
-  statSync,
+  realpathSync,
 } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
-import { configPath, loadScripts, saveScripts, readJson, writeJson } from './config.ts';
+import { configPath, loadScripts, saveScripts } from './config.ts';
 import { definition, MAX_LOG } from './model.ts';
-import type { Script, Run, Snapshot, Status, Request } from './model.ts';
+import type {
+  Script,
+  Run,
+  Snapshot,
+  Status,
+  Request,
+  RunSummary,
+  Preferences,
+  SourceEdit,
+} from './model.ts';
+import { Storage } from './storage.ts';
+import { move, flatten, ordered } from './library.ts';
+import { WorkingFiles, sourcePath, checkContent, saveContent, readText } from './source.ts';
 type Active = {
   child: ChildProcessWithoutNullStreams;
   startedAt: number;
@@ -30,16 +42,28 @@ export class Engine extends EventEmitter {
   readonly path: string;
   private scripts: Script[];
   private active = new Map<string, Active>();
-  private histories: Record<string, Run[]>;
+  private histories: Record<string, RunSummary[]> = Object.create(null);
   private logs = new Map<string, string>();
-  private historyPath: string;
-  constructor(path = configPath()) {
+  private storage: Storage;
+  private working: WorkingFiles;
+  private preferences: Preferences;
+  private privateDir?: string;
+  constructor(path = configPath(), privateDir?: string) {
     super();
     this.path = resolve(path);
-    this.scripts = loadScripts(this.path);
-    this.historyPath = this.path + '.runs.json';
-    this.histories = Object.assign(Object.create(null), readJson(this.historyPath, {}));
-    for (const s of this.scripts) this.logs.set(s.id, this.histories[s.id]?.[0]?.log ?? '');
+    this.privateDir = privateDir;
+    this.scripts = ordered(loadScripts(this.path));
+    this.storage = new Storage(this.path);
+    this.preferences = this.storage.preferences();
+    this.working = new WorkingFiles(this.storage, (error) => this.emit('warning', error));
+    for (const s of this.scripts) {
+      const h = (this.histories[s.id] = this.storage.history(s.id));
+      if (h.length) this.logs.set(s.id, this.storage.log(s.id, h[0].id));
+    }
+  }
+  close() {
+    this.working.close();
+    this.storage.close();
   }
   get busy() {
     return this.active.size > 0;
@@ -50,6 +74,7 @@ export class Engine extends EventEmitter {
   snapshot(includeLogs = true): Snapshot {
     return {
       configPath: this.path,
+      preferences: this.preferences,
       platform: process.platform,
       waitingDetection: process.platform === 'linux',
       scripts: this.scripts.map((s) => {
@@ -59,9 +84,10 @@ export class Engine extends EventEmitter {
           ...s,
           status: a?.status || h[0]?.status || 'idle',
           pid: a?.child.pid,
+          bytes: a?.bytes,
           startedAt: a?.startedAt,
           log: includeLogs ? (this.logs.get(s.id) ?? '') : '',
-          history: h.map(({ log, ...summary }) => summary),
+          history: h,
         };
       }),
     };
@@ -71,29 +97,69 @@ export class Engine extends EventEmitter {
     if (!s) throw new Error('Script not found');
     return s;
   }
-  source(id: string) {
-    return resolve(dirname(this.path), this.script(id).path);
+  private file(path: string) {
+    return sourcePath(this.path, path, this.privateDir);
   }
-  save(script: Script) {
-    if (
-      !script.name.trim() ||
-      !script.path.trim() ||
-      !Array.isArray(script.args) ||
-      !script.args.every((a) => typeof a === 'string')
-    )
-      throw new Error('Name, path and valid arguments required');
-    if (this.active.has(script.id)) throw new Error('Stop the script first');
-    const next = this.scripts.filter((s) => s.id !== script.id);
-    const at = this.scripts.findIndex((s) => s.id === script.id);
-    next.splice(at < 0 ? next.length : at, 0, {
+  source(id: string) {
+    const s = this.script(id);
+    return s.path ? this.file(s.path) : this.working.path(s);
+  }
+  private read(s: Script) {
+    if (s.path) return readText(this.file(s.path));
+    this.working.sync(s.id);
+    return this.storage.content(s.id);
+  }
+  private writable = (file: string) => {
+    const actual = (path: string) => (existsSync(path) ? realpathSync.native(path) : path);
+    for (const id of this.active.keys()) {
+      if (actual(this.source(id)) === actual(file)) throw new Error('Stop before editing');
+    }
+  };
+  save(script: Script, content?: SourceEdit) {
+    const s = {
       ...definition(script),
+      name: script.name.trim(),
+      path: script.path.trim(),
       id: script.id || randomUUID(),
-    });
-    this.persist(next);
+    };
+    if (!s.name || !Array.isArray(s.args) || !s.args.every((a) => typeof a === 'string'))
+      throw new Error('Specify a name and valid arguments.');
+    if (this.active.has(s.id)) throw new Error('Stop the script first');
+    const before = this.scripts.find((old) => old.id === s.id);
+    const store = (item: Script) => {
+      const next = this.scripts.slice();
+      if (before) next[next.indexOf(before)] = item;
+      else next.push(item);
+      this.persist(next);
+    };
+    if (!s.path) {
+      const current = before && !before.path ? this.read(before) : null;
+      if (content && current !== content.original)
+        throw new Error('File changed since it was opened. Reload the source before saving.');
+      const text = content?.value ?? current ?? '';
+      checkContent(text);
+      if (['npm', 'make', 'task'].includes(s.shell))
+        throw new Error('This task requires a project file.');
+      this.storage.transaction(() => {
+        this.storage.write(s.id, text);
+        store(s);
+      });
+      this.working.refresh(s.id, text);
+    } else {
+      this.file(s.path);
+      if (content) saveContent(this.path, s, content, this.writable, store, this.privateDir);
+      else store(s);
+      if (before && !before.path) {
+        this.working.drop(s.id);
+        this.storage.remove(s.id);
+      }
+    }
+    return s.id;
   }
   private persist(next: Script[]) {
     if (existsSync(this.path) && !existsSync(this.path + '.bak'))
       copyFileSync(this.path, this.path + '.bak');
+    next = ordered(next);
     saveScripts(this.path, next);
     this.scripts = next;
     this.update();
@@ -102,12 +168,16 @@ export class Engine extends EventEmitter {
     if (!chunk) return;
     a.log = (a.log + chunk).slice(-MAX_LOG);
     this.logs.set(id, ((this.logs.get(id) || '') + chunk).slice(-MAX_LOG));
-    this.emit('output', id, chunk, false);
+    this.emit('output', id, chunk, false, a.bytes);
   }
   private invocation(id: string) {
     const s = this.script(id),
       file = this.source(id),
-      cwd = s.cwd ? resolve(dirname(this.path), s.cwd) : dirname(file);
+      cwd = s.cwd
+        ? resolve(dirname(this.path), s.cwd)
+        : s.path
+          ? dirname(file)
+          : dirname(this.path);
     const shell = s.shell || 'bash';
     let executable = shell,
       args = [file, ...s.args];
@@ -172,9 +242,10 @@ export class Engine extends EventEmitter {
         log: a.log,
       };
       this.active.delete(id);
-      this.histories[id] = [run, ...(this.histories[id] || [])].slice(0, MAX_HISTORY);
+      const { log, ...summary } = run;
+      this.histories[id] = [summary, ...(this.histories[id] || [])].slice(0, MAX_HISTORY);
       try {
-        writeJson(this.historyPath, this.histories);
+        this.storage.record(id, run);
       } catch (e) {
         this.emit('warning', String(e));
       }
@@ -238,10 +309,45 @@ export class Engine extends EventEmitter {
     if (req.action === 'save') {
       if (req.previous && !isDeepStrictEqual(this.script(req.script.id), definition(req.previous)))
         throw new Error('Script changed in another window. Reopen the editor before saving.');
-      this.save(req.script);
-      return true;
+      return this.save(req.script, req.content);
     }
-    if (req.action === 'pickFile') throw new Error('Unsupported request');
+    switch (req.action) {
+      case 'preferences':
+        this.preferences = this.storage.preferences(req.change);
+        this.update();
+        return true;
+      case 'move':
+        this.persist(
+          move(
+            this.scripts,
+            req,
+            this.preferences.language === 'ru' ? 'Новая категория' : 'New category',
+          ),
+        );
+        return true;
+      case 'rename': {
+        const name = req.name.trim();
+        if (!name || this.scripts.some((s) => s.category === name))
+          throw new Error('Choose a unique category name.');
+        this.persist(
+          this.scripts.map((s) => (s.category === req.category ? { ...s, category: name } : s)),
+        );
+        return true;
+      }
+      case 'readDraft': {
+        const file = this.file(req.path);
+        return existsSync(file) ? readText(file) : null;
+      }
+      case 'openDraft': {
+        const file = this.file(req.path);
+        readText(file);
+        return file;
+      }
+      case 'pickFile':
+      case 'pickDirectory':
+      case 'discard':
+        throw new Error('Unsupported request');
+    }
     const { id } = req;
     this.script(id);
     switch (req.action) {
@@ -251,9 +357,21 @@ export class Engine extends EventEmitter {
       case 'stop':
         this.stop(id);
         break;
+      case 'favorite':
+        this.persist(
+          this.scripts.map((s) => (s.id === id ? definition({ ...s, favorite: req.value }) : s)),
+        );
+        break;
       case 'delete':
         if (this.active.has(id)) throw new Error('Stop the script first');
-        this.persist(this.scripts.filter((s) => s.id !== id));
+        this.persist(
+          flatten(
+            this.scripts.filter((s) => s.id !== id),
+            this.script(id).category,
+          ),
+        );
+        this.working.drop(id);
+        this.storage.remove(id);
         this.logs.delete(id);
         break;
       case 'input': {
@@ -267,11 +385,8 @@ export class Engine extends EventEmitter {
         this.logs.set(id, '');
         this.emit('output', id, '', true);
         break;
-      case 'runLog': {
-        const run = this.histories[id]?.find((r) => r.id === req.runId);
-        if (!run) throw new Error('Run not found');
-        return run.log;
-      }
+      case 'runLog':
+        return this.storage.log(id, req.runId);
       case 'copy': {
         const { executable, args } = this.invocation(id);
         const windows = process.platform === 'win32';
@@ -280,29 +395,23 @@ export class Engine extends EventEmitter {
       }
       case 'open':
         return this.source(id);
-      case 'readSource': {
-        const file = this.source(id);
-        const info = statSync(file);
-        if (!info.isFile() || info.size > 2 * 1024 * 1024)
-          throw new Error('Choose a text file up to 2 MiB');
-        return readFileSync(file, 'utf8');
-      }
+      case 'readSource':
+        return this.read(this.script(id));
       case 'writeSource': {
-        const file = this.source(id);
-        for (const activeId of this.active.keys()) {
-          const running = this.source(activeId);
-          if (
-            running === file ||
-            (process.platform === 'win32' && running.toLowerCase() === file.toLowerCase())
-          )
-            throw new Error('Stop before editing');
-        }
-        if (
-          req.previous !== undefined &&
-          this.request({ action: 'readSource', id }) !== req.previous
-        )
+        if (this.active.has(id)) throw new Error('Stop before editing');
+        const s = this.script(id);
+        const before = this.read(s);
+        if (req.previous !== undefined && before !== req.previous)
           throw new Error('File changed since it was opened. Reload the source before saving.');
-        writeFileSync(file, req.value, 'utf8');
+        if (s.path) {
+          const file = this.file(s.path);
+          this.writable(file);
+          writeFileSync(file, req.value, 'utf8');
+        } else {
+          checkContent(req.value);
+          this.storage.write(id, req.value);
+          this.working.refresh(id, req.value);
+        }
         break;
       }
       default:

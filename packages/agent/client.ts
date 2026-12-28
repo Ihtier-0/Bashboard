@@ -232,7 +232,12 @@ export class AgentClient extends EventEmitter {
     else p.reject(new Error(reply.error));
   }
   async request(request: Request): Promise<unknown> {
-    if (request.action === 'pickFile') throw new Error('Host dialog required');
+    if (
+      request.action === 'pickFile' ||
+      request.action === 'pickDirectory' ||
+      request.action === 'discard'
+    )
+      throw new Error('Host dialog required');
     await this.connect();
     if (!this.pid || !this.socket || this.socket.destroyed) throw new Error('Agent offline');
     if (request.action === 'snapshot') return this.state;

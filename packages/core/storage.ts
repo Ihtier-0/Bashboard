@@ -1,0 +1,133 @@
+import { DatabaseSync } from 'node:sqlite';
+import { closeSync, existsSync, mkdirSync, openSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { readJson } from './config.ts';
+import { MAX_LOG, type Preferences, type Run, type RunSummary } from './model.ts';
+
+export class Storage {
+  private db: DatabaseSync;
+  constructor(path: string) {
+    mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+    const file = path + '.sqlite';
+    if (!existsSync(file)) closeSync(openSync(file, 'wx', 0o600));
+    this.db = new DatabaseSync(file);
+    try {
+      this.db.exec(`
+       PRAGMA trusted_schema = OFF;
+       PRAGMA busy_timeout = 2500;
+       CREATE TABLE IF NOT EXISTS scripts(id TEXT PRIMARY KEY, source TEXT NOT NULL);
+       CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+       CREATE TABLE IF NOT EXISTS runs(
+         script TEXT NOT NULL, id TEXT NOT NULL, startedAt INTEGER NOT NULL,
+         finishedAt INTEGER NOT NULL, exitCode INTEGER, status TEXT NOT NULL,
+         outputBytes INTEGER NOT NULL, log TEXT NOT NULL, PRIMARY KEY(script,id));
+       CREATE INDEX IF NOT EXISTS by_script ON runs(script,finishedAt DESC);
+     `);
+      if (!this.get('migrated')) {
+        this.transaction(() => {
+          const old = readJson(path + '.runs.json', {});
+          for (const [id, runs] of Object.entries(old)) {
+            if (!Array.isArray(runs)) throw new Error('Invalid run history');
+            for (const run of runs.slice(0, 100).reverse()) this.insert(id, run);
+          }
+          const settings = join(dirname(path), 'settings.json');
+          if (settings !== path) {
+            try {
+              const prior = readJson(settings, {});
+              this.preferences({
+                language: prior.language === 'ru' ? 'ru' : 'en',
+                theme: ['dark', 'light'].includes(prior.theme) ? prior.theme : 'system',
+              });
+            } catch {
+              /* A broken legacy preferences file must not block startup. */
+            }
+          }
+          this.set('migrated', '1');
+        });
+      }
+    } catch (error) {
+      this.db.close();
+      throw error;
+    }
+  }
+  close() {
+    this.db.close();
+  }
+  transaction<T>(work: () => T) {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const result = work();
+      this.db.exec('COMMIT');
+      return result;
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+  private get(k: string) {
+    return this.db.prepare('SELECT value FROM settings WHERE key=?').get(k)?.value;
+  }
+  private set(k: string, value: string) {
+    this.db.prepare('INSERT OR REPLACE INTO settings VALUES(?,?)').run(k, value);
+  }
+  preferences(change: Partial<Preferences> = {}): Preferences {
+    if (change.language) this.set('language', change.language);
+    if (change.theme) this.set('theme', change.theme);
+    const theme = this.get('theme');
+    return {
+      language: this.get('language') === 'ru' ? 'ru' : 'en',
+      theme: theme === 'dark' || theme === 'light' ? theme : 'system',
+    };
+  }
+  content(id: string) {
+    const text = this.db.prepare('SELECT source FROM scripts WHERE id=?').get(id)?.source;
+    if (typeof text !== 'string')
+      throw new Error('Missing inline source. Restore the matching .sqlite file.');
+    return text;
+  }
+  write(id: string, value: string) {
+    this.db.prepare('INSERT OR REPLACE INTO scripts VALUES(?,?)').run(id, value);
+  }
+  remove(id: string) {
+    this.db.prepare('DELETE FROM scripts WHERE id=?').run(id);
+  }
+  private insert(script: string, r: Run) {
+    this.db
+      .prepare('INSERT INTO runs VALUES(?,?,?,?,?,?,?,?)')
+      .run(
+        script,
+        r.id,
+        r.startedAt,
+        r.finishedAt,
+        r.exitCode,
+        r.status,
+        r.outputBytes,
+        r.log.slice(-MAX_LOG),
+      );
+  }
+  record(script: string, r: Run) {
+    this.transaction(() => {
+      this.insert(script, r);
+      this.db
+        .prepare(
+          'DELETE FROM runs WHERE rowid IN (SELECT rowid FROM runs WHERE script=? ORDER BY finishedAt DESC,rowid DESC LIMIT -1 OFFSET 100)',
+        )
+        .run(script);
+    });
+  }
+  history(script: string) {
+    return this.db
+      .prepare(
+        'SELECT id,startedAt,finishedAt,exitCode,status,outputBytes FROM runs WHERE script=? ORDER BY finishedAt DESC,rowid DESC LIMIT 100',
+      )
+      .all(script)
+      .map((row) => ({ ...row }) as unknown as RunSummary);
+  }
+  log(script: string, run: string) {
+    const value = this.db
+      .prepare('SELECT log FROM runs WHERE script=? AND id=?')
+      .get(script, run)?.log;
+    if (typeof value !== 'string') throw new Error('Run not found');
+    return value;
+  }
+}

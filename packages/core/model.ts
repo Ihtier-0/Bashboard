@@ -8,6 +8,7 @@ export interface Script {
   shell: string;
   category: string;
   env: Record<string, string>;
+  favorite?: boolean;
 }
 export const MAX_LOG = 500_000;
 export interface RunSummary {
@@ -24,11 +25,20 @@ export interface Run extends RunSummary {
 export interface ScriptView extends Script {
   status: Status;
   pid?: number;
+  bytes?: number;
   startedAt?: number;
   log: string;
   history: RunSummary[];
 }
+export interface Preferences {
+  theme: 'system' | 'light' | 'dark';
+  language: 'en' | 'ru';
+}
+export type Row = { id: string } | { category: string };
+export type Move = { action: 'move'; from: Row; to?: Row; position: 'before' | 'after' | 'on' };
+export type SourceEdit = { value: string; original: string | null };
 export interface Snapshot {
+  preferences: Preferences;
   configPath: string;
   scripts: ScriptView[];
   platform: string;
@@ -37,18 +47,29 @@ export interface Snapshot {
 export type Request =
   | { action: 'snapshot' }
   | { action: 'stopAll' }
-  | { action: 'save'; script: Script; previous?: Script }
+  | { action: 'save'; script: Script; previous?: Script; content?: SourceEdit }
+  | { action: 'preferences'; change: Partial<Preferences> }
+  | { action: 'favorite'; id: string; value: boolean }
+  | Move
+  | { action: 'rename'; category: string; name: string }
+  | { action: 'readDraft'; path: string }
+  | { action: 'openDraft'; path: string }
+  | { action: 'pickDirectory' }
+  | { action: 'discard' }
   | { action: 'delete' | 'run' | 'stop' | 'clear' | 'copy' | 'open'; id: string }
   | { action: 'input'; id: string; value: string }
   | { action: 'readSource'; id: string }
   | { action: 'writeSource'; id: string; value: string; previous?: string }
   | { action: 'runLog'; id: string; runId: string }
   | { action: 'pickFile' };
-export type AgentRequest = Exclude<Request, { action: 'pickFile' | 'snapshot' }>;
+export type AgentRequest = Exclude<
+  Request,
+  { action: 'pickFile' | 'snapshot' | 'discard' | 'pickDirectory' }
+>;
 export type Change =
   | { kind: 'snapshot'; snapshot: Snapshot }
   | { kind: 'state'; state: Snapshot }
-  | { kind: 'output'; id: string; text: string; reset: boolean }
+  | { kind: 'output'; id: string; text: string; reset: boolean; bytes?: number }
   | { kind: 'disconnected' };
 
 export function applyChange(previous: Snapshot | null, change: Change): Snapshot | null {
@@ -69,6 +90,7 @@ export function applyChange(previous: Snapshot | null, change: Change): Snapshot
         ? s
         : {
             ...s,
+            bytes: change.bytes ?? s.bytes,
             log: ((change.reset ? '' : s.log) + change.text).slice(-MAX_LOG),
           },
     ),
@@ -76,8 +98,28 @@ export function applyChange(previous: Snapshot | null, change: Change): Snapshot
 }
 
 // Only script definition fields belong in scripts.json or an edit request.
-export function definition({ id, name, path, args, cwd, shell, category, env }: Script): Script {
-  return { id, name, path, args, cwd, shell, category, env };
+export function definition({
+  id,
+  name,
+  path,
+  args,
+  cwd,
+  shell,
+  category,
+  env,
+  favorite,
+}: Script): Script {
+  return {
+    id,
+    name,
+    path,
+    args,
+    cwd,
+    shell,
+    category,
+    env,
+    ...(favorite ? { favorite: true } : {}),
+  };
 }
 
 export type Reply = { ok: true; value?: unknown } | { ok: false; error: string };
@@ -88,7 +130,9 @@ export function splitArgs(text: string): string[] {
     started = false;
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
-    if (c === '\\' && quote !== "'" && i + 1 < text.length) {
+    if (c === '\\' && quote !== "'") {
+      if (i + 1 === text.length) throw new Error('Unfinished escape in arguments');
+      if (quote === '"' && !['"', '\\'].includes(text[i + 1])) token += '\\';
       token += text[++i];
       started = true;
     } else if (quote) {
@@ -123,3 +167,10 @@ export function stats(runs: RunSummary[]) {
     max: durations.at(-1) ?? 0,
   };
 }
+
+export const joinArgs = (args: string[]) =>
+  args
+    .map((value) =>
+      /^[\w@%+=:,./-]+$/.test(value) ? value : "'" + value.replaceAll("'", "'\\''") + "'",
+    )
+    .join(' ');
