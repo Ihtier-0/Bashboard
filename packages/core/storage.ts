@@ -56,7 +56,7 @@ export class Storage {
               const prior = readJson(settings, {});
               this.preferences({
                 language: prior.language === 'ru' ? 'ru' : 'en',
-                theme: ['dark', 'light', 'system'].includes(prior.theme) ? prior.theme : 'dark',
+                theme: ['dark', 'light', 'system'].includes(prior.theme) ? prior.theme : 'system',
               });
             } catch {
               /* A broken legacy preferences file must not block startup. */
@@ -65,8 +65,8 @@ export class Storage {
           this.set('migrated', '1');
         });
       }
-      // Preserve the shared choice once, then let each client change independently.
-      if (this.get('vscodeTheme') === undefined) this.set('vscodeTheme', this.preferences().theme);
+      // The extension follows its window until the user chooses a fixed palette.
+      if (this.get('vscodeTheme') === undefined) this.set('vscodeTheme', 'system');
     } catch (error) {
       this.db.close();
       throw error;
@@ -111,8 +111,8 @@ export class Storage {
       notifyWaiting: this.get('notifyWaiting') === '1',
       retention: validRetention(limit) ? limit : historyLimit.default,
       language: this.get('language') === 'ru' ? 'ru' : 'en',
-      theme: theme === 'system' || theme === 'light' ? theme : 'dark',
-      vscodeTheme: vscodeTheme === 'system' || vscodeTheme === 'light' ? vscodeTheme : 'dark',
+      theme: theme === 'dark' || theme === 'light' ? theme : 'system',
+      vscodeTheme: vscodeTheme === 'dark' || vscodeTheme === 'light' ? vscodeTheme : 'system',
     };
   }
   workflows(): Workflow[] {

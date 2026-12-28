@@ -58,7 +58,9 @@ async function run() {
   await click('.connecting button');
   await waitFor("document.querySelector('.controls .primary')?.textContent.includes('Run')");
   console.log('Busy Agent → Russian reconnect prompt → new Agent OK');
-  await waitFor("document.documentElement.lang==='en' && document.body.dataset.theme==='dark'");
+  await waitFor(
+    "document.documentElement.lang==='en' && document.body.dataset.theme===(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark')",
+  );
   await click('.controls .delete-action');
   await waitFor("document.querySelector('dialog.deletion')?.textContent.includes('stay on disk')");
   await capture('deletion');
@@ -400,11 +402,9 @@ async function run() {
   console.log('Six field types, editor, preview, validation, redaction and reset OK');
   await win.loadFile(join(__dirname, 'theme.html'));
   await waitFor(
-    "document.querySelector('.settings-button') && document.body.dataset.theme === 'dark'",
+    "document.querySelector('.settings-button') && document.body.dataset.follow==='vscode' && document.body.dataset.theme==='light'",
   );
   await click('.settings-button');
-  await click('.theme-option.vscode');
-  await waitFor("document.body.dataset.follow==='vscode' && document.body.dataset.theme==='light'");
   await capture('settings-vscode');
   await click('.settings .primary');
   await contents.executeJavaScript(`

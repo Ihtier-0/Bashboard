@@ -152,21 +152,23 @@ test('desktop flags and legacy argument string preserve relative paths and escap
   assert.deepEqual(splitArgs(joinArgs(args)), args);
 });
 
-test('new libraries default to English and dark, explicit System preference survives restart', (t) => {
+test('new libraries follow their hosts and preserve independent fixed themes', (t) => {
   const f = fixture(t),
     e = f.start();
   assert.equal(e.snapshot().preferences.language, 'en');
-  assert.equal(e.snapshot().preferences.theme, 'dark');
-  assert.equal(e.snapshot().preferences.vscodeTheme, 'dark');
-  e.request({ action: 'preferences', change: { theme: 'system' } });
-  assert.equal(f.start().snapshot().preferences.theme, 'system');
+  assert.equal(e.snapshot().preferences.theme, 'system');
+  assert.equal(e.snapshot().preferences.vscodeTheme, 'system');
+  e.request({ action: 'preferences', change: { theme: 'dark', vscodeTheme: 'light' } });
+  const restored = f.start().snapshot().preferences;
+  assert.equal(restored.theme, 'dark');
+  assert.equal(restored.vscodeTheme, 'light');
 });
 
-test('VS Code inherits the old choice once and follows its window independently', (t) => {
+test('VS Code follows its window independently of legacy desktop settings', (t) => {
   const f = fixture(t);
   writeFileSync(join(f.dir, 'settings.json'), JSON.stringify({ theme: 'light' }));
   const e = f.start();
-  assert.equal(e.snapshot().preferences.vscodeTheme, 'light');
+  assert.equal(e.snapshot().preferences.vscodeTheme, 'system');
   assert.equal(
     validRequest({ action: 'preferences', change: { vscodeTheme: 'unknown' as 'light' } }),
     false,

@@ -275,7 +275,7 @@ function App() {
     else api?.postMessage({ decision: { token, choice } });
     setDeletion(null);
   }
-  const pref = snap?.preferences ?? { theme: 'dark', language: update?.language ?? 'en' };
+  const pref = snap?.preferences ?? { theme: 'system', language: update?.language ?? 'en' };
   const t = translate(pref.language);
   const [discovery, setDiscovery] = useState<Discovery | null>(null);
   const [scanning, setScanning] = useState(false);

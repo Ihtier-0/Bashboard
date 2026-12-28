@@ -88,7 +88,7 @@ function editorPalette() {
 }
 
 export function useAppearance(prefs: Preferences | undefined): Appearance {
-  const mode = prefs?.[themeKey(prefs)] ?? 'dark';
+  const mode = prefs?.[themeKey(prefs)] ?? 'system';
   const [revision, setRevision] = useState(0);
   const follow = isVSCode && mode === 'system';
   const appearance = useMemo(() => {
