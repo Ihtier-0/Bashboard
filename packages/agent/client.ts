@@ -235,6 +235,7 @@ export class AgentClient extends EventEmitter {
     if (
       request.action === 'pickFile' ||
       request.action === 'pickDirectory' ||
+      request.action === 'discover' ||
       request.action === 'discard'
     )
       throw new Error('Host dialog required');

@@ -1,3 +1,4 @@
+import { discover } from '../core/discover.ts';
 import type { Request, Reply } from '../core/model.ts';
 import type { AgentClient } from './client.ts';
 
@@ -14,6 +15,10 @@ export async function handle(
   request: Request,
 ): Promise<Reply> {
   try {
+    if (request.action === 'discover') {
+      const folder = await native.pickFile(true);
+      return { ok: true, value: folder ? await discover(folder) : undefined };
+    }
     if (request.action === 'pickFile' || request.action === 'pickDirectory')
       return { ok: true, value: await native.pickFile(request.action === 'pickDirectory') };
     if (

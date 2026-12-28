@@ -307,6 +307,27 @@ export class Engine extends EventEmitter {
       return this.save(req.script, req.content);
     }
     switch (req.action) {
+      case 'discover':
+        throw new Error('Host dialog required');
+      case 'import': {
+        const key = (s: Script) => {
+          const path = this.file(s.path);
+          return JSON.stringify([
+            process.platform === 'win32' ? path.toLowerCase() : path,
+            ...(['task', 'make', 'npm'].includes(s.shell) ? [s.shell, s.args, s.cwd] : []),
+          ]);
+        };
+        const seen = new Set(this.scripts.filter((s) => s.path).map(key));
+        const additions: Script[] = [];
+        for (const candidate of req.scripts) {
+          const identity = key(candidate);
+          if (seen.has(identity)) continue;
+          seen.add(identity);
+          additions.push({ ...definition(candidate), id: randomUUID() });
+        }
+        if (additions.length) this.persist([...this.scripts, ...additions]);
+        return additions.length;
+      }
       case 'preferences':
         this.preferences = this.storage.preferences(req.change);
         this.update();

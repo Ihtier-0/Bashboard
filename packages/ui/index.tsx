@@ -1,3 +1,5 @@
+import { DiscoveryDialog } from './Discovery.tsx';
+import type { Discovery } from '../core/model.ts';
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Terminal } from '@xterm/xterm';
@@ -235,6 +237,18 @@ function App() {
     [width, setWidth] = useState(300);
   const pref = snap?.preferences ?? { theme: 'system', language: 'en' };
   const t = translate(pref.language);
+  const [discovery, setDiscovery] = useState<Discovery | null>(null);
+  const [scanning, setScanning] = useState(false);
+  async function discover() {
+    if (scanning) return;
+    setScanning(true);
+    try {
+      const result = await execute({ action: 'discover' });
+      if (result) setDiscovery(result as Discovery);
+    } finally {
+      setScanning(false);
+    }
+  }
   const detect = () =>
     api
       ? document.body.classList.contains('vscode-light') ||
@@ -383,7 +397,9 @@ function App() {
   const started = current?.startedAt ?? last?.startedAt;
   return (
     <main className="app" style={{ '--sidebar': width + 'px' } as React.CSSProperties}>
-      <Library {...{ snap, current, t, clock, execute, edit, choose, command }} />
+      <Library
+        {...{ snap, current, t, clock, execute, edit, choose, command, discover, scanning }}
+      />
       <div
         role="separator"
         aria-orientation="vertical"
@@ -394,6 +410,19 @@ function App() {
             setWidth(Math.min(window.innerWidth - 380, Math.max(240, e.clientX)));
         }}
       />
+      {discovery && (
+        <DiscoveryDialog
+          report={discovery}
+          t={t}
+          execute={execute}
+          error={error}
+          close={(count) => {
+            setDiscovery(null);
+            setError('');
+            if (typeof count === 'number') setNotice(t('Imported') + ' · ' + count);
+          }}
+        />
+      )}
       <article>
         {error && !draft && (
           <div role="alert" className="error">

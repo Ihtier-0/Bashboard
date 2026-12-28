@@ -44,7 +44,11 @@ export interface Snapshot {
   platform: string;
   waitingDetection: boolean;
 }
+export type Candidate = { kind: string; relative: string; script: Script };
+export type Discovery = { folder: string; items: Candidate[]; skipped: number; truncated: boolean };
 export type Request =
+  | { action: 'discover' }
+  | { action: 'import'; scripts: Script[] }
   | { action: 'snapshot' }
   | { action: 'stopAll' }
   | { action: 'save'; script: Script; previous?: Script; content?: SourceEdit }
@@ -64,7 +68,7 @@ export type Request =
   | { action: 'pickFile' };
 export type AgentRequest = Exclude<
   Request,
-  { action: 'pickFile' | 'snapshot' | 'discard' | 'pickDirectory' }
+  { action: 'pickFile' | 'snapshot' | 'discard' | 'pickDirectory' | 'discover' }
 >;
 export type Change =
   | { kind: 'snapshot'; snapshot: Snapshot }

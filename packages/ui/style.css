@@ -815,3 +815,44 @@ body[data-theme='light'] .status.failed {
     bottom: -12px;
   }
 }
+
+.brand .icon.scan {
+  display: grid;
+  place-items: center;
+  min-height: 34px;
+}
+.brand strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dialog .select-line {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+  color: var(--text);
+  padding: 8px 0;
+}
+.discovery .matches {
+  min-height: 70px;
+  max-height: 42vh;
+  overflow: auto;
+  border-block: 1px solid var(--border);
+}
+.matches .select-line:hover {
+  background: var(--surface);
+}
+.matches span {
+  display: grid;
+  gap: 2px;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.matches small {
+  color: var(--muted);
+}
+.discovery {
+  gap: 10px;
+}

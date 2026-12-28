@@ -93,6 +93,20 @@ function validScript(s: Script): boolean {
 }
 export function validRequest(r: AgentRequest): boolean {
   if (!r || typeof r !== 'object') return false;
+  if (r.action === 'import')
+    return (
+      Array.isArray(r.scripts) &&
+      r.scripts.length > 0 &&
+      r.scripts.length <= 500 &&
+      r.scripts.every(
+        (s) =>
+          validScript(s) &&
+          !s.id &&
+          !!s.path.trim() &&
+          !!s.name.trim() &&
+          !Object.keys(s.env).length,
+      )
+    );
   if (r.action === 'stopAll') return true;
   if (r.action === 'preferences')
     return (

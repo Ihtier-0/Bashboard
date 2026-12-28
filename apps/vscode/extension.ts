@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { randomBytes } from 'node:crypto';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { AgentClient } from '../../packages/agent/client.ts';
 import { handle, type NativeActions } from '../../packages/agent/host.ts';
 import type { Change, Request } from '../../packages/core/model.ts';
@@ -13,6 +13,7 @@ const native: NativeActions = {
   async pickFile(directory = false) {
     return (
       await vscode.window.showOpenDialog({
+        defaultUri: directory ? vscode.workspace.workspaceFolders?.[0]?.uri : undefined,
         canSelectMany: false,
         canSelectFiles: !directory,
         canSelectFolders: directory,
@@ -29,6 +30,10 @@ const native: NativeActions = {
 export function activate(context: vscode.ExtensionContext) {
   if (!vscode.workspace.isTrusted) return;
   const config = vscode.workspace.getConfiguration('bashboard').get<string>('configPath');
+  if (config && !isAbsolute(config)) {
+    void vscode.window.showErrorMessage('Bashboard requires an absolute config path.');
+    return;
+  }
   const views = new Set<vscode.Webview>();
   let client: AgentClient | undefined;
   const disconnect = () => {

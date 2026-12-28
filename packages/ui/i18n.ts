@@ -1,6 +1,24 @@
 import type { Request } from '../core/model.ts';
 export type Execute = (request: Request) => Promise<unknown>;
 export const ru = {
+  'Discover scripts': 'Найти скрипты в папке',
+  'Review scripts before importing. Nothing runs during import.':
+    'Проверьте список. Импорт добавляет скрипты без запуска.',
+  'Scan limit reached. Choose a smaller folder.':
+    'Достигнут лимит. Выберите папку меньшего размера.',
+  Skipped: 'Пропущено',
+  Type: 'Тип',
+  'Select visible': 'Выбрать видимые',
+  Import: 'Импортировать',
+  Imported: 'Добавлено',
+  'Scanning…': 'Поиск…',
+  'Missing inline source. Restore the matching .sqlite file.':
+    'Нет встроенного кода. Восстановите файл .sqlite для этой конфигурации.',
+  'Specify a name and valid arguments.': 'Введите имя и проверьте аргументы.',
+  'CMD arguments cannot contain double quotes or newlines':
+    'Аргументы CMD не могут содержать двойные кавычки и переводы строки',
+  'Choose a text file up to 2 MiB': 'Выберите текстовый файл до 2 МиБ',
+  'Cannot edit a binary file': 'Нельзя редактировать двоичный файл',
   'Add script': 'Добавить скрипт',
   'Script manager': 'Менеджер скриптов',
   Scripts: 'Скрипты',

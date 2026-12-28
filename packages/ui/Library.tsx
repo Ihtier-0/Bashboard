@@ -10,7 +10,8 @@ interface Props {
   execute: Execute;
   edit: (s?: ScriptView) => void;
   choose: (s: ScriptView) => Promise<boolean>;
-  discover?: () => void;
+  discover: () => void;
+  scanning: boolean;
   command: (action: 'run' | 'stop' | 'copy' | 'delete', id: string) => void;
 }
 const recent = (s: ScriptView) => s.startedAt ?? s.history[0]?.startedAt ?? 0;
@@ -25,6 +26,7 @@ export function Library({
   choose,
   command,
   discover,
+  scanning,
 }: Props) {
   const [filter, setFilter] = useState(''),
     [mode, setMode] = useState<'All' | 'Favorites' | 'Recent'>('All');
@@ -207,6 +209,29 @@ export function Library({
         <strong>Bashboard</strong>
         <span className="spacer" />
         <button
+          className="icon scan"
+          title={t('Discover scripts')}
+          aria-label={t('Discover scripts')}
+          disabled={scanning}
+          onClick={discover}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            width="17"
+            height="17"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M9 19H3V5h6l2 2h10v4" />
+            <circle cx="15" cy="16" r="4" />
+            <path d="m18 19 3 3" />
+          </svg>
+        </button>
+        <button
           className="icon settings-button"
           title={t('Settings')}
           onClick={() => setSettings((v) => !v)}
@@ -217,6 +242,7 @@ export function Library({
           +
         </button>
       </header>
+      {scanning && <span className="muted">{t('Scanning…')}</span>}
       {settings && (
         <section className="settings">
           <label>
