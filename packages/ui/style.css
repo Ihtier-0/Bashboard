@@ -57,9 +57,11 @@ textarea:focus {
   height: 100vh;
   display: grid;
   grid-template-columns: var(--sidebar) 4px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   overflow: hidden;
 }
 .app aside {
+  min-height: 0;
   background: var(--panel);
   border-right: 1px solid var(--border);
   display: flex;
@@ -118,8 +120,9 @@ textarea:focus {
   width: 100%;
 }
 .tree {
-  overflow: auto;
-  flex: 1;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  flex: 1 1 0;
   padding: 2px 8px;
 }
 .group {

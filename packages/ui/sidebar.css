@@ -1,0 +1,146 @@
+/* The activity bar view is a launcher, even when moved to a wide panel. */
+body[data-view='sidebar'] {
+  font: var(--vscode-font-size, 13px)/1.4 var(--vscode-font-family, system-ui);
+}
+[data-view='sidebar'] .app {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+[data-view='sidebar'] .app aside {
+  border: none;
+  overflow: hidden;
+}
+[data-view='sidebar'] .app aside .tree {
+  flex: 1 1 0;
+  padding: 2px 4px;
+  scrollbar-width: thin;
+}
+[data-view='sidebar'] .brand {
+  padding: 6px 8px;
+  gap: 2px;
+}
+[data-view='sidebar'] .brand .icon,
+[data-view='sidebar'] .script :is(.icon, .favorite, .more),
+[data-view='sidebar'] .category-actions {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 4px;
+  padding: 0;
+  flex: none;
+}
+[data-view='sidebar'] .brand svg {
+  width: 16px;
+  height: 16px;
+}
+.dashboard-link {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+  font-weight: 500;
+  background: none;
+  border: none;
+  padding: 4px;
+}
+[data-view='sidebar'] .search {
+  padding: 0 8px 6px;
+}
+[data-view='sidebar'] .search input {
+  padding: 4px 7px;
+  border-radius: 4px;
+}
+[data-view='sidebar'] .modes {
+  padding: 0 8px 5px;
+  border-bottom: 1px solid var(--border);
+  gap: 2px;
+}
+[data-view='sidebar'] .modes button {
+  padding: 3px 6px;
+  border-radius: 4px;
+}
+[data-view='sidebar'] .group-row {
+  padding: 4px 2px 0;
+}
+[data-view='sidebar'] .group,
+[data-view='sidebar'] .category-actions {
+  margin: 0;
+}
+[data-view='sidebar'] .group {
+  padding: 4px;
+}
+[data-view='sidebar'] .nested {
+  padding-left: 4px;
+  margin-left: 10px;
+}
+[data-view='sidebar'] .script {
+  gap: 0;
+  padding-right: 2px;
+  border-radius: 4px;
+}
+[data-view='sidebar'] .script-label {
+  padding: 5px 6px;
+  gap: 8px;
+}
+[data-view='sidebar'] .script-label b {
+  font-weight: 400;
+}
+[data-view='sidebar'] .script-label small {
+  display: none;
+}
+[data-view='sidebar'] .dot {
+  width: 6px;
+  height: 6px;
+}
+[data-view='sidebar'] .script .icon {
+  background: none;
+  font-size: 11px;
+}
+[data-view='sidebar'] .script:not(:hover, :focus-within) .favorite:not(.pinned) {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+[data-view='sidebar']
+  :is(
+    .dashboard-link,
+    .group-row,
+    .script:not(.selected),
+    .script .icon,
+    .category-actions,
+    .more,
+    .favorite
+  ):hover {
+  background: var(--vscode-list-hoverBackground, var(--surface));
+}
+[data-view='sidebar'] .app .workflow-toggle {
+  margin: 0;
+  border-width: 1px 0 0;
+  border-radius: 0;
+  padding: 8px 12px;
+  flex-wrap: wrap;
+}
+[data-view='sidebar'] .app aside footer {
+  padding: 4px;
+}
+[data-view='sidebar'] .app > .error {
+  position: fixed;
+  inset: auto 4px 4px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 192px) {
+  .dashboard-link span {
+    display: none;
+  }
+}
+@media (max-height: 260px) {
+  [data-view='sidebar'] .app aside {
+    overflow-y: auto;
+  }
+  [data-view='sidebar'] .app aside .tree {
+    flex: 1 0 90px;
+  }
+}

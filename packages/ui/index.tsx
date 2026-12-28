@@ -13,6 +13,8 @@ import { SearchAddon } from '@xterm/addon-search';
 import '@xterm/xterm/css/xterm.css';
 import './style.css';
 import { Library } from './Library.tsx';
+import type { Destination, LibraryDialog } from './navigation.ts';
+import './sidebar.css';
 import { ScriptForm } from './ScriptForm.tsx';
 import { useAppearance, type Appearance } from './theme.ts';
 import { Editor } from './Editor.tsx';
@@ -40,6 +42,7 @@ declare global {
 }
 declare const acquireVsCodeApi: () => { postMessage: (v: unknown) => void };
 const api = typeof acquireVsCodeApi === 'function' ? acquireVsCodeApi() : null;
+const sidebar = !!api && document.body.dataset.view === 'sidebar';
 let messageId = 0;
 const pending = new Map<number, (r: Reply) => void>();
 const subscribers = new Set<(s: Change) => void>();
@@ -261,12 +264,16 @@ function App() {
   const [update, setUpdate] = useState<AgentUpdate>();
   const [retrying, setRetrying] = useState(false);
   const [deletion, setDeletion] = useState<DeletePrompt | null>(null);
+  const [dialog, setDialog] = useState<LibraryDialog>();
+  const [destination, setDestination] = useState<Destination>();
   useEffect(() => {
     if (window.bashboard) return window.bashboard.onDelete(setDeletion);
     const receive = (e: MessageEvent) => {
       if (e.data?.deletion) setDeletion(e.data.deletion);
+      if (!sidebar && e.data?.destination) setDestination(e.data.destination);
     };
     window.addEventListener('message', receive);
+    if (!sidebar) api?.postMessage({ ready: true });
     return () => window.removeEventListener('message', receive);
   }, []);
   function decide(choice: boolean) {
@@ -423,6 +430,44 @@ function App() {
     if (action === 'copy' && result) setNotice(t('Copied'));
     if (action === 'clear') setEcho(undefined);
   }
+  async function navigate(target: Destination) {
+    if (sidebar) {
+      if ('id' in target) setSelected(target.id);
+      api?.postMessage({ destination: target });
+      return;
+    }
+    if ('id' in target) {
+      const script = scripts.find((s) => s.id === target.id);
+      if (!script) return setError(t('Script not found'));
+      if (target.view === 'edit') return edit(script);
+      if (target.view === 'output' || target.view === 'run') {
+        if (
+          !(await choose(script)) ||
+          target.view === 'output' ||
+          isRunning(script) ||
+          script.workflowRunId
+        )
+          return;
+      }
+      return command(target.view, script.id);
+    }
+    switch (target.view) {
+      case 'add':
+        return edit();
+      case 'discover':
+        return discover();
+      case 'dashboard':
+        return;
+      default:
+        setDialog(target);
+    }
+  }
+  useEffect(() => {
+    if (!destination || !snap) return;
+    setDestination(undefined);
+    // Keep an open form or confirmation intact when the sidebar reveals its tab.
+    if (!document.querySelector('dialog[open]')) void navigate(destination);
+  }, [destination, snap]);
   async function reconnect() {
     setRetrying(true);
     if (!update?.review) setUpdate(undefined);
@@ -498,25 +543,29 @@ function App() {
           t,
           clock,
           execute,
-          edit,
+          sidebar,
+          navigate,
+          dialog,
+          close: () => setDialog(undefined),
           choose,
-          command,
-          discover,
+          stop: (id) => command('stop', id),
           scanning,
           error,
           dirty,
         }}
       />
-      <div
-        role="separator"
-        aria-orientation="vertical"
-        className="splitter"
-        onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
-        onPointerMove={(e) => {
-          if (e.currentTarget.hasPointerCapture(e.pointerId))
-            setWidth(Math.min(window.innerWidth - 380, Math.max(240, e.clientX)));
-        }}
-      />
+      {!sidebar && (
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          className="splitter"
+          onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
+          onPointerMove={(e) => {
+            if (e.currentTarget.hasPointerCapture(e.pointerId))
+              setWidth(Math.min(window.innerWidth - 380, Math.max(240, e.clientX)));
+          }}
+        />
+      )}
       {deletion && <DeleteDialog key={deletion.token} prompt={deletion} t={t} decide={decide} />}
       {discovery && (
         <DiscoveryDialog
@@ -531,235 +580,244 @@ function App() {
           }}
         />
       )}
-      <article>
-        {error && !draft && !launch && (
-          <div role="alert" className="error">
+      {sidebar ? (
+        error && (
+          <div className="error" role="alert">
             {error}
             <button onClick={() => setError('')}>×</button>
           </div>
-        )}
-        {notice && (
-          <div className="notice" role="status">
-            {notice}
-          </div>
-        )}
-        {current ? (
-          <>
-            <header className="detail-head">
-              <div>
-                <div className="eyebrow">{current.category || t('Scripts')}</div>
-                <h1>{current.name}</h1>
-                <p className="muted path">{current.path || t('Stored in SQLite')}</p>
-              </div>
-              <span className={'status ' + current.status}>{t(current.status)}</span>
-            </header>
-            <div className="controls">
-              <button
-                className="primary"
-                onClick={() =>
-                  current.workflowRunId
-                    ? execute({ action: 'stopWorkflow', id: current.workflowRunId })
-                    : command(isRunning(current) ? 'stop' : 'run')
-                }
-              >
-                {current.workflowRunId
-                  ? '■ ' + t('Stop workflow')
-                  : isRunning(current)
-                    ? '■ ' + t('Stop')
-                    : '▶ ' + t('Run')}
-              </button>
-              <button
-                disabled={isRunning(current) || !!current.workflowRunId}
-                onClick={() => edit(current)}
-              >
-                {t('Edit')}
-              </button>
-              <button onClick={() => command('copy')}>{t('Copy command')}</button>
-              <button
-                disabled={isRunning(current) || !!current.workflowRunId}
-                onClick={() => command('open')}
-              >
-                {t('Open file')}
-              </button>
-              <button
-                className="delete-action"
-                disabled={!!current.workflowRunId}
-                onClick={() => command('delete')}
-              >
-                <Glyph name="delete" size={16} />
-                {t('Delete')}
-              </button>
+        )
+      ) : (
+        <article>
+          {error && !draft && !launch && (
+            <div role="alert" className="error">
+              {error}
+              <button onClick={() => setError('')}>×</button>
             </div>
-            <nav>
-              {(['Output', 'Statistics', 'History', 'Source'] as const).map((item) => (
-                <button
-                  key={item}
-                  className={tab === item ? 'active' : ''}
-                  onClick={async () => {
-                    if (item !== tab && (await allowDiscard())) {
-                      setTab(item);
-                      setPast('');
-                    }
-                  }}
-                >
-                  {t(item)}
-                  {item === 'Source' && dirty ? ' •' : ''}
-                </button>
-              ))}
-            </nav>
-            {tab === 'Output' && (
-              <>
-                <div className="output-toolbar">
-                  <span>
-                    {started ? (
-                      <>
-                        {current.pid ? 'PID ' + current.pid + ' · ' : ''}
-                        {t('Started')} {new Date(started).toLocaleTimeString()} ·{' '}
-                        {duration((current.startedAt ? clock : last.finishedAt) - started)} ·{' '}
-                        {((current.bytes ?? last?.outputBytes ?? 0) / 1024).toFixed(1)}{' '}
-                        {t('KB output')}{' '}
-                        {!isRunning(current) && last
-                          ? ' · ' + t('exit') + ' ' + (last.exitCode ?? '—')
-                          : ''}
-                      </>
-                    ) : (
-                      t('Latest output')
-                    )}
-                  </span>
-                  <button onClick={() => command('clear')}>{t('Clear')}</button>
+          )}
+          {notice && (
+            <div className="notice" role="status">
+              {notice}
+            </div>
+          )}
+          {current ? (
+            <>
+              <header className="detail-head">
+                <div>
+                  <div className="eyebrow">{current.category || t('Scripts')}</div>
+                  <h1>{current.name}</h1>
+                  <p className="muted path">{current.path || t('Stored in SQLite')}</p>
                 </div>
-                <Console
-                  key={current.id}
-                  tools={
-                    <LogTools
-                      {...{ scripts, current, execute, t, appearance, subscribe }}
-                      log={current.log}
-                    />
-                  }
-                  t={t}
-                  appearance={appearance}
-                  log={current.log}
-                  echo={echo}
-                />
-                <form
-                  className="stdin"
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    const value = input;
-                    if (await execute({ action: 'input', id: current.id, value })) {
-                      if (showInput) setEcho({ value });
-                      setInput('');
-                    }
-                  }}
-                >
-                  <input
-                    aria-label={t('Process input')}
-                    disabled={!isRunning(current)}
-                    value={input}
-                    onChange={(e) => setInput(e.target.value)}
-                    placeholder={t('Send input to running process…')}
-                  />
-                  <button
-                    type="button"
-                    className="echo"
-                    aria-pressed={showInput}
-                    title={t('Show input locally')}
-                    onClick={() => setShowInput((v) => !v)}
-                  >
-                    {showInput ? '◉' : '○'}
-                  </button>
-                  <button disabled={!isRunning(current)} type="submit">
-                    {t('Send')}
-                  </button>
-                </form>
-              </>
-            )}
-            {(tab === 'Statistics' || tab === 'History') && (
-              <Runs
-                key={current.id}
-                t={t}
-                history={current.history}
-                language={pref.language}
-                showHistory={tab === 'History'}
-                selected={past}
-                select={setPast}
-                open={(id) => {
-                  setPast(id);
-                  setTab('History');
-                }}
-                log={
-                  selectedRun && (
-                    <Console
-                      key={selectedRun.id}
-                      tools={
-                        pastLog !== null && (
-                          <LogTools
-                            {...{ scripts, current, execute, t, appearance, subscribe }}
-                            runId={selectedRun.id}
-                            log={pastLog}
-                          />
-                        )
-                      }
-                      t={t}
-                      appearance={appearance}
-                      log={pastLog ?? t('Loading…')}
-                    />
-                  )
-                }
-              />
-            )}
-            {tab === 'Source' && (
-              <div className="source">
-                <Editor
-                  appearance={appearance}
-                  shell={current.shell}
-                  path={current.path}
-                  value={source ?? ''}
-                  onChange={setSource}
-                  readOnly={source === null || isRunning(current) || !!current.workflowRunId}
-                />
+                <span className={'status ' + current.status}>{t(current.status)}</span>
+              </header>
+              <div className="controls">
                 <button
                   className="primary"
-                  disabled={!dirty || isRunning(current) || !!current.workflowRunId}
-                  onClick={async () => {
-                    const previous = original.current;
-                    if (
-                      source !== null &&
-                      (await execute({
-                        action: 'writeSource',
-                        id: current.id,
-                        value: source,
-                        previous,
-                      })) &&
-                      original.current === previous
-                    ) {
-                      original.current = source;
-                      setNotice(t('Saved'));
-                    }
-                  }}
+                  onClick={() =>
+                    current.workflowRunId
+                      ? execute({ action: 'stopWorkflow', id: current.workflowRunId })
+                      : command(isRunning(current) ? 'stop' : 'run')
+                  }
                 >
-                  {t('Save source')}
+                  {current.workflowRunId
+                    ? '■ ' + t('Stop workflow')
+                    : isRunning(current)
+                      ? '■ ' + t('Stop')
+                      : '▶ ' + t('Run')}
+                </button>
+                <button
+                  disabled={isRunning(current) || !!current.workflowRunId}
+                  onClick={() => edit(current)}
+                >
+                  {t('Edit')}
+                </button>
+                <button onClick={() => command('copy')}>{t('Copy command')}</button>
+                <button
+                  disabled={isRunning(current) || !!current.workflowRunId}
+                  onClick={() => command('open')}
+                >
+                  {t('Open file')}
+                </button>
+                <button
+                  className="delete-action"
+                  disabled={!!current.workflowRunId}
+                  onClick={() => command('delete')}
+                >
+                  <Glyph name="delete" size={16} />
+                  {t('Delete')}
                 </button>
               </div>
-            )}
-          </>
-        ) : (
-          <div className="welcome">
-            <Logo big />
-            <h1>{t('Your scripts, in one place.')}</h1>
-            <p className="muted">
-              {t('Run commands and see output, execution history and statistics.')}
-            </p>
-            <button className="primary" onClick={() => edit()}>
-              {t('Add script')}
-            </button>
+              <nav>
+                {(['Output', 'Statistics', 'History', 'Source'] as const).map((item) => (
+                  <button
+                    key={item}
+                    className={tab === item ? 'active' : ''}
+                    onClick={async () => {
+                      if (item !== tab && (await allowDiscard())) {
+                        setTab(item);
+                        setPast('');
+                      }
+                    }}
+                  >
+                    {t(item)}
+                    {item === 'Source' && dirty ? ' •' : ''}
+                  </button>
+                ))}
+              </nav>
+              {tab === 'Output' && (
+                <>
+                  <div className="output-toolbar">
+                    <span>
+                      {started ? (
+                        <>
+                          {current.pid ? 'PID ' + current.pid + ' · ' : ''}
+                          {t('Started')} {new Date(started).toLocaleTimeString()} ·{' '}
+                          {duration((current.startedAt ? clock : last.finishedAt) - started)} ·{' '}
+                          {((current.bytes ?? last?.outputBytes ?? 0) / 1024).toFixed(1)}{' '}
+                          {t('KB output')}{' '}
+                          {!isRunning(current) && last
+                            ? ' · ' + t('exit') + ' ' + (last.exitCode ?? '—')
+                            : ''}
+                        </>
+                      ) : (
+                        t('Latest output')
+                      )}
+                    </span>
+                    <button onClick={() => command('clear')}>{t('Clear')}</button>
+                  </div>
+                  <Console
+                    key={current.id}
+                    tools={
+                      <LogTools
+                        {...{ scripts, current, execute, t, appearance, subscribe }}
+                        log={current.log}
+                      />
+                    }
+                    t={t}
+                    appearance={appearance}
+                    log={current.log}
+                    echo={echo}
+                  />
+                  <form
+                    className="stdin"
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      const value = input;
+                      if (await execute({ action: 'input', id: current.id, value })) {
+                        if (showInput) setEcho({ value });
+                        setInput('');
+                      }
+                    }}
+                  >
+                    <input
+                      aria-label={t('Process input')}
+                      disabled={!isRunning(current)}
+                      value={input}
+                      onChange={(e) => setInput(e.target.value)}
+                      placeholder={t('Send input to running process…')}
+                    />
+                    <button
+                      type="button"
+                      className="echo"
+                      aria-pressed={showInput}
+                      title={t('Show input locally')}
+                      onClick={() => setShowInput((v) => !v)}
+                    >
+                      {showInput ? '◉' : '○'}
+                    </button>
+                    <button disabled={!isRunning(current)} type="submit">
+                      {t('Send')}
+                    </button>
+                  </form>
+                </>
+              )}
+              {(tab === 'Statistics' || tab === 'History') && (
+                <Runs
+                  key={current.id}
+                  t={t}
+                  history={current.history}
+                  language={pref.language}
+                  showHistory={tab === 'History'}
+                  selected={past}
+                  select={setPast}
+                  open={(id) => {
+                    setPast(id);
+                    setTab('History');
+                  }}
+                  log={
+                    selectedRun && (
+                      <Console
+                        key={selectedRun.id}
+                        tools={
+                          pastLog !== null && (
+                            <LogTools
+                              {...{ scripts, current, execute, t, appearance, subscribe }}
+                              runId={selectedRun.id}
+                              log={pastLog}
+                            />
+                          )
+                        }
+                        t={t}
+                        appearance={appearance}
+                        log={pastLog ?? t('Loading…')}
+                      />
+                    )
+                  }
+                />
+              )}
+              {tab === 'Source' && (
+                <div className="source">
+                  <Editor
+                    appearance={appearance}
+                    shell={current.shell}
+                    path={current.path}
+                    value={source ?? ''}
+                    onChange={setSource}
+                    readOnly={source === null || isRunning(current) || !!current.workflowRunId}
+                  />
+                  <button
+                    className="primary"
+                    disabled={!dirty || isRunning(current) || !!current.workflowRunId}
+                    onClick={async () => {
+                      const previous = original.current;
+                      if (
+                        source !== null &&
+                        (await execute({
+                          action: 'writeSource',
+                          id: current.id,
+                          value: source,
+                          previous,
+                        })) &&
+                        original.current === previous
+                      ) {
+                        original.current = source;
+                        setNotice(t('Saved'));
+                      }
+                    }}
+                  >
+                    {t('Save source')}
+                  </button>
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="welcome">
+              <Logo big />
+              <h1>{t('Your scripts, in one place.')}</h1>
+              <p className="muted">
+                {t('Run commands and see output, execution history and statistics.')}
+              </p>
+              <button className="primary" onClick={() => edit()}>
+                {t('Add script')}
+              </button>
+            </div>
+          )}
+          <div className="config muted" title={snap.configPath}>
+            {snap.configPath}
+            {!snap.waitingDetection ? ' · ' + t('Manual stdin') : ''}
           </div>
-        )}
-        <div className="config muted" title={snap.configPath}>
-          {snap.configPath}
-          {!snap.waitingDetection ? ' · ' + t('Manual stdin') : ''}
-        </div>
-      </article>
+        </article>
+      )}
       {launch && (
         <RunForm
           {...launch}

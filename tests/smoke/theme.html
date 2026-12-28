@@ -26,6 +26,15 @@
     <!-- Use the extension bundle with webview colors and the existing test Agent connection. -->
     <script>
       window.acquireVsCodeApi = () => null;
+      if (location.search) {
+        document.body.dataset.view = new URLSearchParams(location.search).get('view');
+        window.acquireVsCodeApi = () => ({
+          postMessage(message) {
+            if (message.request?.action === 'snapshot') window.requested = true;
+            if (message.destination) window.destination = message.destination;
+          },
+        });
+      }
     </script>
     <script
       data-editor="../../apps/vscode/dist/editor.js"

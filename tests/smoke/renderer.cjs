@@ -465,6 +465,74 @@ async function run() {
   console.log(
     'VS Code custom palette, live terminal and editor changes and fixed theme overrides OK',
   );
+  const { value } = await contents.executeJavaScript(
+    "window.bashboard.request({action:'snapshot'})",
+  );
+  await checkWebviews(value);
+}
+
+async function checkWebviews(snapshot) {
+  const win = new BrowserWindow({
+    show: false,
+    useContentSize: true,
+    webPreferences: { backgroundThrottling: false },
+  });
+  const evaluate = (code) => win.webContents.executeJavaScript(code);
+  const check = async (condition) => {
+    for (let i = 0; i < 100; i++) {
+      if (await evaluate(condition)) return;
+      await delay(30);
+    }
+    throw Error('Webview assertion failed: ' + condition);
+  };
+  snapshot.scripts = Array.from({ length: 50 }, (_, i) => ({
+    ...snapshot.scripts[0],
+    id: 'test-' + i,
+    name: 'Script ' + i,
+    category: 'Group',
+    parameters: undefined,
+  }));
+  const publish = () =>
+    evaluate(
+      `window.postMessage({change:{kind:'snapshot',snapshot:${JSON.stringify(snapshot)}}},'*')`,
+    );
+  const scroll = async () => {
+    await check("document.querySelectorAll('.script').length===50");
+    await evaluate("document.querySelector('.tree').scrollTop=100000");
+    await check(`(() => {
+      const tree=document.querySelector('.tree'), footer=document.querySelector('footer');
+      return tree.scrollTop>0 && tree.scrollWidth<=tree.clientWidth &&
+        document.querySelectorAll('.script')[49].getBoundingClientRect().bottom<=tree.getBoundingClientRect().bottom &&
+        footer.getBoundingClientRect().bottom<=innerHeight+1;
+    })()`);
+  };
+  try {
+    win.setContentSize(224, 630);
+    await win.loadFile(join(__dirname, 'theme.html'), { query: { view: 'sidebar' } });
+    await check("window.requested && document.body.dataset.follow==='vscode'");
+    await publish();
+    await scroll();
+    await check(
+      "!document.querySelector('article,.splitter') && !!document.querySelector('.dashboard-link')",
+    );
+    await evaluate("document.querySelectorAll('.script-label')[49].click()");
+    await check("window.destination?.view==='output' && window.destination.id==='test-49'");
+    const target = await evaluate('window.destination');
+    await evaluate("document.querySelector('.workflow-toggle').click()");
+    await check("window.destination?.view==='workflows' && !document.querySelector('dialog')");
+    win.setContentSize(1080, 680);
+    await win.loadFile(join(__dirname, 'theme.html'), { query: { view: 'dashboard' } });
+    await check("window.requested && document.body.dataset.follow==='vscode'");
+    await evaluate(`window.postMessage({destination:${JSON.stringify(target)}},'*')`);
+    await publish();
+    await check("document.querySelector('h1')?.textContent==='Script 49'");
+    await scroll();
+    await evaluate("window.postMessage({destination:{view:'workflows'}},'*')");
+    await check("!!document.querySelector('dialog.workflows[open]')");
+    console.log('Compact sidebar, dashboard navigation and long lists in both VS Code layouts OK');
+  } finally {
+    win.destroy();
+  }
 }
 run().then(
   () => app.exit(0),

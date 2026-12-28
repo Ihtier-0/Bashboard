@@ -20,10 +20,21 @@ export function Glyph({
   name,
   size = 18,
 }: {
-  name: 'settings' | 'close' | 'delete' | 'plus' | 'check' | 'folder' | 'file' | 'up' | 'down';
+  name:
+    | 'settings'
+    | 'close'
+    | 'delete'
+    | 'plus'
+    | 'check'
+    | 'folder'
+    | 'file'
+    | 'up'
+    | 'down'
+    | 'dashboard';
   size?: number;
 }) {
   const paths = {
+    dashboard: 'M3 4h18v16H3zM9 4v16M9 10h12',
     settings:
       'M9.6 3.8 10.1 2h3.8l.5 1.8 2.2 1.3 1.9-.5 1.9 3.3-1.4 1.4v2.6l1.4 1.4-1.9 3.3-1.9-.5-2.2 1.3-.5 1.8h-3.8l-.5-1.8-2.2-1.3-1.9.5-1.9-3.3L5 11.9V9.3L3.6 7.9l1.9-3.3 1.9.5Z',
     up: 'm6 15 6-6 6 6',

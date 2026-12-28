@@ -291,6 +291,8 @@ export const ru = {
   'Previous match': 'Назад',
   'Next match': 'Далее',
   Regex: 'Рег. выражение',
+  'Open dashboard': 'Открыть панель во вкладке',
+  Dashboard: 'Обзор',
   'Process input': 'Ввод в процесс',
   'Send input to running process…': 'Отправить текст в процесс…',
   Send: 'Отправить',

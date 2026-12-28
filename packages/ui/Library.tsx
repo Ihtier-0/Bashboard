@@ -1,3 +1,4 @@
+import type { Destination, LibraryDialog } from './navigation.ts';
 import { CategoryActions } from './CategoryActions.tsx';
 import { Workflows } from './Workflows.tsx';
 import { Processes } from './Processes.tsx';
@@ -13,13 +14,16 @@ interface Props {
   t: T;
   clock: number;
   execute: Execute;
-  edit: (s?: ScriptView) => void;
+  navigate: (target: Destination) => void;
+  dialog?: LibraryDialog;
+  close: () => void;
+  sidebar: boolean;
   choose: (s: ScriptView) => Promise<boolean>;
-  discover: () => void;
+
   scanning: boolean;
   error: string;
   dirty: boolean;
-  command: (action: 'run' | 'stop' | 'copy' | 'delete', id: string) => void;
+  stop: (id: string) => void;
 }
 const recent = (s: ScriptView) => s.startedAt ?? s.history[0]?.startedAt ?? 0;
 const running = (s: ScriptView) => s.status === 'running' || s.status === 'waiting';
@@ -29,23 +33,22 @@ export function Library({
   t,
   clock,
   execute,
-  edit,
+  navigate,
+  dialog,
+  close,
+  sidebar,
   choose,
-  command,
-  discover,
+  stop,
   scanning,
   error,
   dirty,
 }: Props) {
   const [filter, setFilter] = useState(''),
     [mode, setMode] = useState<'All' | 'Favorites' | 'Recent'>('All');
-  const [category, setCategory] = useState('');
-  const [workflows, setWorkflows] = useState(false);
+
   const pending = snap.workflowRuns.filter((r) => !r.finishedAt);
   const approval = pending.some((r) => r.steps.some((s) => s.status === 'approval'));
-  const [monitor, setMonitor] = useState(false);
-  const [settings, setSettings] = useState(false),
-    [collapsed, setCollapsed] = useState<string[]>([]),
+  const [collapsed, setCollapsed] = useState<string[]>([]),
     [menu, setMenu] = useState('');
   const [rename, setRename] = useState(''),
     [newName, setNewName] = useState('');
@@ -150,7 +153,7 @@ export function Library({
               className="category-actions"
               title={t('Category actions')}
               aria-label={t('Category actions') + ' · ' + group}
-              onClick={() => setCategory(group)}
+              onClick={() => navigate({ view: 'category', category: group })}
             >
               ⋯
             </button>
@@ -175,7 +178,11 @@ export function Library({
           {...target({ id: s.id }, 's:' + s.id)}
           className={'script ' + (current?.id === s.id ? 'selected' : '')}
         >
-          <button title={details} className="script-label" onClick={() => void choose(s)}>
+          <button
+            title={s.name + ' · ' + details}
+            className="script-label"
+            onClick={() => navigate({ view: 'output', id: s.id })}
+          >
             <span className={'dot ' + s.status} />
             <span>
               <b>{s.name}</b>
@@ -196,13 +203,10 @@ export function Library({
           <button
             className="icon"
             title={s.workflowRunId ? t('Workflows') : active ? t('Stop') : t('Run')}
-            onClick={async () => {
-              if (s.workflowRunId) {
-                setWorkflows(true);
-                return;
-              }
-              if (active) command('stop', s.id);
-              else if (await choose(s)) command('run', s.id);
+            onClick={() => {
+              if (s.workflowRunId) navigate({ view: 'workflows' });
+              else if (active) stop(s.id);
+              else navigate({ view: 'run', id: s.id });
             }}
           >
             {s.workflowRunId ? '↗' : active ? '■' : '▶'}
@@ -217,11 +221,19 @@ export function Library({
         </div>
         {menu === s.id && (
           <div className="row-menu" onClick={() => setMenu('')}>
-            <button onClick={() => command('copy', s.id)}>{t('Copy command')}</button>
-            <button disabled={active || !!s.workflowRunId} onClick={() => edit(s)}>
+            <button onClick={() => navigate({ view: 'copy', id: s.id })}>
+              {t('Copy command')}
+            </button>
+            <button
+              disabled={active || !!s.workflowRunId}
+              onClick={() => navigate({ view: 'edit', id: s.id })}
+            >
               {t('Edit')}
             </button>
-            <button disabled={!!s.workflowRunId} onClick={() => command('delete', s.id)}>
+            <button
+              disabled={!!s.workflowRunId}
+              onClick={() => navigate({ view: 'delete', id: s.id })}
+            >
               {t('Delete')}
             </button>
           </div>
@@ -232,37 +244,52 @@ export function Library({
   return (
     <aside>
       <header className="brand">
-        <Logo />
-        <strong>Bashboard{__TEST_EDITION__ && <small className="test-label">TEST</small>}</strong>
+        {sidebar ? (
+          <button
+            className="dashboard-link"
+            title={t('Open dashboard')}
+            aria-label={t('Open dashboard')}
+            onClick={() => navigate({ view: 'dashboard' })}
+          >
+            <Glyph name="dashboard" size={16} />
+            <span>{t('Dashboard')}</span>
+          </button>
+        ) : (
+          <>
+            <Logo />
+            <strong>
+              Bashboard{__TEST_EDITION__ && <small className="test-label">TEST</small>}
+            </strong>
+          </>
+        )}
         <span className="spacer" />
         <button
           className="icon scan"
           title={t('Discover scripts')}
           aria-label={t('Discover scripts')}
           disabled={scanning}
-          onClick={discover}
+          onClick={() => navigate({ view: 'discover' })}
         >
           <Glyph name="folder" size={19} />
         </button>
         <button
           className="icon settings-button"
           title={t('Settings')}
-          onClick={() => setSettings((v) => !v)}
+          onClick={() => navigate({ view: 'settings' })}
         >
           <Glyph name="settings" size={21} />
         </button>
-        <button title={t('Add script')} className="primary icon add" onClick={() => edit()}>
+        <button
+          title={t('Add script')}
+          className="primary icon add"
+          onClick={() => navigate({ view: 'add' })}
+        >
           <Glyph name="plus" size={20} />
         </button>
       </header>
       {scanning && <span className="muted">{t('Scanning…')}</span>}
-      {settings && (
-        <Settings
-          prefs={snap.preferences}
-          t={t}
-          execute={execute}
-          close={() => setSettings(false)}
-        />
+      {dialog?.view === 'settings' && (
+        <Settings prefs={snap.preferences} t={t} execute={execute} close={close} />
       )}
       <div className="search">
         <input
@@ -294,7 +321,7 @@ export function Library({
       </div>
       <button
         className={'workflow-toggle' + (approval ? ' approval' : '')}
-        onClick={() => setWorkflows(true)}
+        onClick={() => navigate({ view: 'workflows' })}
       >
         <svg
           width="17"
@@ -317,24 +344,22 @@ export function Library({
             ? t('Running') + ' · ' + pending.length
             : snap.workflows.length || <span aria-hidden="true">›</span>}
       </button>
-      {category && (
+      {dialog?.view === 'category' && (
         <CategoryActions
-          {...{ category, execute, t, dirty, error }}
-          scripts={snap.scripts.filter((s) => s.category === category)}
-          close={() => setCategory('')}
+          category={dialog.category}
+          {...{ execute, t, dirty, error }}
+          scripts={snap.scripts.filter((s) => s.category === dialog.category)}
+          close={close}
         />
       )}
-      {workflows && (
-        <Workflows
-          {...{ snap, t, execute, choose, error, dirty }}
-          close={() => setWorkflows(false)}
-        />
+      {dialog?.view === 'workflows' && (
+        <Workflows {...{ snap, t, execute, choose, error, dirty }} close={close} />
       )}
-      {monitor && (
-        <Processes {...{ snap, t, execute, clock, choose }} close={() => setMonitor(false)} />
+      {dialog?.view === 'processes' && (
+        <Processes {...{ snap, t, execute, clock, choose }} close={close} />
       )}
       <footer>
-        <button className="process-toggle" onClick={() => setMonitor(true)}>
+        <button className="process-toggle" onClick={() => navigate({ view: 'processes' })}>
           <span className={'dot ' + (active ? 'running' : 'idle')} /> {t('Processes')} · {active}
         </button>
         <span className="spacer" />

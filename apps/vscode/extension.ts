@@ -5,6 +5,7 @@ import { isAbsolute, join } from 'node:path';
 import { AgentClient } from '../../packages/agent/client.ts';
 import { deletionDialog, handle, type NativeActions } from '../../packages/agent/host.ts';
 import type { Change, Request, RunAlert } from '../../packages/core/model.ts';
+import type { Destination } from '../../packages/ui/navigation.ts';
 
 const native: NativeActions = {
   async saveLog() {
@@ -102,7 +103,15 @@ export function activate(context: vscode.ExtensionContext) {
       },
     );
   }
-  const attach = (webview: vscode.Webview, disposables: vscode.Disposable[]) => {
+  let panel: vscode.WebviewPanel | undefined;
+  let ready = false;
+  let pending: Destination | undefined;
+  function navigate() {
+    if (!ready || !panel || !pending) return;
+    void panel.webview.postMessage({ destination: pending });
+    pending = undefined;
+  }
+  const attach = (webview: vscode.Webview, disposables: vscode.Disposable[], sidebar: boolean) => {
     const base = vscode.Uri.joinPath(context.extensionUri, 'dist');
     webview.options = { enableScripts: true, localResourceRoots: [base] };
     const nonce = randomBytes(18).toString('base64');
@@ -110,12 +119,18 @@ export function activate(context: vscode.ExtensionContext) {
     const css = webview.asWebviewUri(vscode.Uri.joinPath(base, 'ui.css'));
     const editorJs = webview.asWebviewUri(vscode.Uri.joinPath(base, 'editor.js'));
     const editorCss = webview.asWebviewUri(vscode.Uri.joinPath(base, 'editor.css'));
-    webview.html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src ${webview.cspSource} 'unsafe-inline'; font-src ${webview.cspSource} data:; worker-src blob:;"><link rel="stylesheet" href="${editorCss}"><link rel="stylesheet" href="${css}"></head><body class="vscode"><div id="root"></div><script data-editor="${editorJs}" nonce="${nonce}" src="${js}"></script></body></html>`;
+    webview.html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src ${webview.cspSource} 'unsafe-inline'; font-src ${webview.cspSource} data:; worker-src blob:;"><link rel="stylesheet" href="${editorCss}"><link rel="stylesheet" href="${css}"></head><body class="vscode" data-view="${sidebar ? 'sidebar' : 'dashboard'}"><div id="root"></div><script data-editor="${editorJs}" nonce="${nonce}" src="${js}"></script></body></html>`;
     const deletion = deletionDialog((prompt) => webview.postMessage({ deletion: prompt }));
     const actions = { ...native, confirmDelete: deletion.confirmDelete };
     views.add(webview);
     disposables.push(
       webview.onDidReceiveMessage(async (m) => {
+        if (!vscode.workspace.isTrusted) return;
+        if (sidebar && m?.destination) return openDashboard(m.destination);
+        if (!sidebar && m?.ready && panel?.webview === webview) {
+          ready = true;
+          return navigate();
+        }
         if (m?.decision && vscode.workspace.isTrusted)
           return deletion.answer(m.decision.token, m.decision.choice);
         if (typeof m?.id !== 'number' || !m.request) return;
@@ -130,11 +145,40 @@ export function activate(context: vscode.ExtensionContext) {
       },
     );
   };
+  function openDashboard(destination?: Destination) {
+    if (!vscode.workspace.isTrusted) return;
+    if (destination && destination.view !== 'dashboard') pending = destination;
+    if (panel) {
+      panel.reveal(panel.viewColumn);
+      navigate();
+      return;
+    }
+    const p = vscode.window.createWebviewPanel(
+      prefix + '.dashboard',
+      testEdition ? 'Bashboard Test' : 'Bashboard',
+      vscode.ViewColumn.One,
+      { enableScripts: true, retainContextWhenHidden: true },
+    );
+    panel = p;
+    const ds: vscode.Disposable[] = [];
+    attach(p.webview, ds, false);
+    ds.push(
+      p.onDidChangeViewState(() => {
+        if (p.visible) refresh(p.webview);
+      }),
+    );
+    p.onDidDispose(() => {
+      panel = undefined;
+      pending = undefined;
+      ready = false;
+      ds.forEach((d) => d.dispose());
+    });
+  }
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(prefix + '.scripts', {
       resolveWebviewView(view) {
         const ds: vscode.Disposable[] = [];
-        attach(view.webview, ds);
+        attach(view.webview, ds, true);
         ds.push(
           view.onDidChangeVisibility(() => {
             if (view.visible) refresh(view.webview);
@@ -143,21 +187,6 @@ export function activate(context: vscode.ExtensionContext) {
         view.onDidDispose(() => ds.forEach((d) => d.dispose()));
       },
     }),
-    vscode.commands.registerCommand(prefix + '.open', () => {
-      const p = vscode.window.createWebviewPanel(
-        prefix + '.dashboard',
-        testEdition ? 'Bashboard Test' : 'Bashboard',
-        vscode.ViewColumn.One,
-        { enableScripts: true, retainContextWhenHidden: true },
-      );
-      const ds: vscode.Disposable[] = [];
-      attach(p.webview, ds);
-      ds.push(
-        p.onDidChangeViewState(() => {
-          if (p.visible) refresh(p.webview);
-        }),
-      );
-      p.onDidDispose(() => ds.forEach((d) => d.dispose()));
-    }),
+    vscode.commands.registerCommand(prefix + '.open', () => openDashboard()),
   );
 }
