@@ -12,9 +12,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: npm install
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
       - run: npm test
-      - run: npm run build
+      - run: xvfb-run -a npm run smoke:desktop
+        if: runner.os == 'Linux'
+      - run: npm run smoke:desktop
+        if: runner.os != 'Linux'
       - run: npm run package:desktop
       - run: npm run package:vscode
         if: runner.os == 'Linux'

@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { createRequire } from 'node:module';
+import { AgentClient } from '../../packages/agent/client.ts';
+import type { Snapshot } from '../../packages/core/model.ts';
+
+const electron: string = createRequire(import.meta.url)('electron');
+const dir = mkdtempSync(join(tmpdir(), 'bashboard-desktop-'));
+const config = join(dir, 'scripts.json');
+writeFileSync(
+  config,
+  JSON.stringify([{ id: 'smoke', name: 'Smoke', path: 'sample.cjs', shell: process.execPath }]),
+);
+writeFileSync(
+  join(dir, 'sample.cjs'),
+  `
+  console.log('waiting for input');
+  process.stdin.once('data',d=>{console.log('received:'+d.toString().trim());process.exit(0)});
+  setTimeout(()=>process.exit(2),15000);`,
+);
+
+// The second client uses the extension's bundle and a private test configuration.
+const client = new AgentClient({
+  entry: resolve('apps/vscode/dist/agent.cjs'),
+  config,
+  idleMs: 600,
+});
+let ui: ChildProcess | undefined;
+try {
+  await client.connect();
+  ui = spawn(electron, ['tests/smoke/renderer.cjs'], {
+    env: { ...process.env, BASHBOARD_CONFIG: config },
+    windowsHide: true,
+    stdio: 'inherit',
+    timeout: 35000,
+  });
+  const result = once(ui, 'exit');
+  const current = async () =>
+    ((await client.request({ action: 'snapshot' })) as Snapshot).scripts[0];
+  const deadline = Date.now() + 25000;
+  while (!(await current()).log.includes('waiting for input')) {
+    if (ui.exitCode !== null || Date.now() > deadline)
+      throw new Error('Desktop did not start the sample');
+    await delay(50);
+  }
+  await client.request({ action: 'input', id: 'smoke', value: 'from-extension' });
+  const [code] = await result;
+  assert.equal(code, 0);
+  assert.equal((await current()).history[0].status, 'success');
+  console.log('Desktop Run → extension client input → desktop history OK');
+} finally {
+  if (ui && ui.exitCode === null && ui.signalCode === null) {
+    ui.kill();
+    await once(ui, 'exit');
+  }
+  client.close();
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+}
