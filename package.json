@@ -1,0 +1,56 @@
+{
+  "name": "bashboard-next",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "main": "dist/desktop/main.cjs",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "desktop": "npm run build && electron .",
+    "test": "node --experimental-strip-types --test tests/typescript/*.test.ts",
+    "package:desktop": "npm run build && electron-builder",
+    "package:vscode": "npm run build && cd apps/vscode && vsce package --no-dependencies"
+  },
+  "dependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "@xterm/xterm": "^5.5.0",
+    "@xterm/addon-fit": "^0.10.0",
+    "@xterm/addon-search": "^0.15.0"
+  },
+  "devDependencies": {
+    "electron": "^35.0.0",
+    "electron-builder": "^26.0.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.8.0",
+    "@vscode/vsce": "^3.0.0"
+  },
+  "build": {
+    "appId": "io.bashboard.app",
+    "productName": "Bashboard",
+    "files": [
+      "dist/desktop/**/*",
+      "package.json"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ]
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ]
+    }
+  }
+}
