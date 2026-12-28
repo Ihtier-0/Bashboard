@@ -1,8 +1,16 @@
 # Bashboard
 
-Desktop GUI for running bash scripts on Linux (tested only on Ubuntu). Built with PySide6.
-
 [Русская версия](README.ru.md)
+
+## Bashboard Next (preview)
+
+The Electron app and the VS Code extension share a local Agent. Start a script in one window and send input, read its live log or stop it in the other. Both clients must use the same local `scripts.json`. The extension also works on its own. Run history and statistics are available per script.
+
+With Node.js 24, run `npm ci`, then `npm run desktop` or `npm run package:vscode`. See [development, testing and storage](NEXT.md) for VSIX installation and configuration. Use a separate config during migration. The Python app expects string arguments, and the preview saves arrays.
+
+## Original Linux application
+
+The following instructions cover the Python/PySide6 GUI for running bash scripts on Linux, tested on Ubuntu.
 
 ## Features
 
