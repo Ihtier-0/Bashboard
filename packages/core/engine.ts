@@ -58,6 +58,7 @@ export class Engine extends EventEmitter {
   private scripts: Script[];
   private profiles: Profiles;
   private automation: Automation;
+  private readonly timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   private monitor = new ResourceMonitor();
   private active = new Map<string, Active>();
   private inspection?: Promise<ProcessInfo[]>;
@@ -176,6 +177,7 @@ export class Engine extends EventEmitter {
       ...this.workflows.snapshot(),
       profiles: this.profiles.list(),
       rules: this.automation.list(),
+      timeZone: this.timeZone,
       configPath: this.path,
       preferences: this.preferences,
       platform: process.platform,
@@ -655,7 +657,7 @@ export class Engine extends EventEmitter {
     return failures;
   }
   request(req: Request): unknown {
-    if (req.action === 'automation') return this.automation.save(req);
+    if (req.action === 'automation' || req.action === 'pauseRule') return this.automation.save(req);
     if (req.action === 'saveProfile' || req.action === 'deleteProfile') {
       const id = this.profiles.change(
         req,

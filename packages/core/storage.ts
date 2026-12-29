@@ -31,6 +31,9 @@ export class Storage {
        CREATE TABLE IF NOT EXISTS workflows(id TEXT PRIMARY KEY, definition TEXT NOT NULL);
        CREATE TABLE IF NOT EXISTS profiles(id TEXT PRIMARY KEY, definition TEXT NOT NULL);
        CREATE TABLE IF NOT EXISTS automation(target TEXT PRIMARY KEY, definition TEXT NOT NULL);
+       CREATE TABLE IF NOT EXISTS automation_v2(target TEXT PRIMARY KEY, definition TEXT NOT NULL);
+       CREATE TRIGGER IF NOT EXISTS replace_newer_rule AFTER INSERT ON automation
+       BEGIN DELETE FROM automation_v2 WHERE target=NEW.target; END;
        CREATE TABLE IF NOT EXISTS workflow_runs(
          workflow TEXT NOT NULL, id TEXT PRIMARY KEY, finishedAt INTEGER NOT NULL,
          summary TEXT NOT NULL, graph TEXT NOT NULL);
@@ -130,17 +133,32 @@ export class Storage {
   }
   rules(): Rule[] {
     return this.db
-      .prepare('SELECT definition FROM automation ORDER BY rowid')
+      .prepare('SELECT definition FROM automation UNION ALL SELECT definition FROM automation_v2')
       .all()
       .map((row) => JSON.parse(String(row.definition)));
   }
   saveRule(rule: Rule) {
+    // Older Agents must never arm a paused rule, or treat a weekly rule as daily.
+    // An edit by a legacy client replaces the newer rule through the trigger.
+    if (rule.paused || rule.schedule.kind === 'weekly' || rule.schedule.kind === 'folder') {
+      this.transaction(() => {
+        const key = targetKey(rule.target);
+        this.db.prepare('DELETE FROM automation WHERE target=?').run(key);
+        this.db
+          .prepare('INSERT OR REPLACE INTO automation_v2 VALUES(?,?)')
+          .run(key, JSON.stringify(rule));
+      });
+      return;
+    }
     this.db
       .prepare('INSERT OR REPLACE INTO automation VALUES(?,?)')
       .run(targetKey(rule.target), JSON.stringify(rule));
   }
   removeRule(target: RuleTarget) {
-    this.db.prepare('DELETE FROM automation WHERE target=?').run(targetKey(target));
+    this.transaction(() => {
+      this.db.prepare('DELETE FROM automation WHERE target=?').run(targetKey(target));
+      this.db.prepare('DELETE FROM automation_v2 WHERE target=?').run(targetKey(target));
+    });
   }
   profiles(): StoredProfile[] {
     return this.db

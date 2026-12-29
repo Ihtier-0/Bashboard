@@ -5,8 +5,8 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Socket } from 'node:net';
 import type { AgentRequest, Change, Reply, Script } from '../core/model.ts';
 
-// Older Agents would silently ignore parameters on restart and CLI sequences.
-export const VERSION = 10;
+// Weekly schedules, folder watches and persistent pause require the new scheduler.
+export const VERSION = 11;
 export const HOST = '127.0.0.1';
 export const REQUEST_LIMIT = 4 * 1024 * 1024;
 const FRAME_LIMIT = 16 * 1024 * 1024;
@@ -143,13 +143,16 @@ export function validRequest(r: AgentRequest): boolean {
   switch (r.action) {
     case 'addExamples':
       return true;
+    case 'pauseRule':
+      return row(r.target) && !('category' in r.target) && id(r.previous);
     case 'automation':
       return (
         row(r.target) &&
         !('category' in r.target) &&
         (r.previous === undefined || id(r.previous)) &&
         (r.schedule === null ||
-          (!!r.schedule && ['interval', 'daily', 'file', 'webhook'].includes(r.schedule.kind)))
+          (!!r.schedule &&
+            ['interval', 'daily', 'weekly', 'folder', 'file', 'webhook'].includes(r.schedule.kind)))
       );
     case 'saveProfile':
       return (

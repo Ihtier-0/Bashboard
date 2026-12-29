@@ -106,7 +106,10 @@ export type Schedule =
   | { kind: 'webhook' }
   | { kind: 'interval'; minutes: number }
   | { kind: 'daily'; time: string }
+  | { kind: 'weekly'; time: string; days: number[] }
+  | { kind: 'folder'; path: string; patterns: string[]; recursive: boolean }
   | { kind: 'file'; path: string };
+export type TriggerResult = 'started' | 'skipped' | 'blocked';
 export interface Rule {
   url?: string;
   target: RuleTarget;
@@ -114,17 +117,23 @@ export interface Rule {
   revision: string;
   nextAt?: number;
   lastAt?: number;
-  result?: 'started' | 'skipped' | 'blocked';
+  result?: TriggerResult;
+  recent?: { at: number; result: TriggerResult }[];
+  paused?: boolean;
+  issue?: 'limit' | 'unavailable';
 }
-export type RuleRequest = {
-  action: 'automation';
-  target: RuleTarget;
-  schedule: Schedule | null;
-  previous?: string;
-};
+export type RuleRequest =
+  | {
+      action: 'automation';
+      target: RuleTarget;
+      schedule: Schedule | null;
+      previous?: string;
+    }
+  | { action: 'pauseRule'; target: RuleTarget; previous: string };
 export type Move = { action: 'move'; from: Row; to?: Row; position: 'before' | 'after' | 'on' };
 export type SourceEdit = { value: string; original: string | null };
 export interface Snapshot {
+  timeZone?: string;
   rules?: Rule[];
   profiles?: Profile[];
   workflows: Workflow[];

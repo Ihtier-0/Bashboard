@@ -428,6 +428,29 @@ test('a configured rule keeps the Agent alive until disabled by the other client
   assert.deepEqual((await snapshot(app)).rules, []);
 });
 
+test('weekly rules can be paused across clients and release an idle Agent', async (t) => {
+  const f = fixture(t);
+  const app = f.client(),
+    ext = f.client(extension);
+  const target = { id: 'a' };
+  const schedule = { kind: 'weekly' as const, time: '07:37', days: [1, 3, 5] };
+  await app.request({ action: 'automation', target, schedule });
+  const state = await snapshot(ext);
+  assert.ok(state.timeZone);
+  const previous = state.rules![0].revision;
+  const request = { action: 'pauseRule' as const, target, previous };
+  await ext.request(request);
+  assert.equal((await snapshot(app)).rules![0].paused, true);
+  await assert.rejects(app.request(request), /changed/);
+  app.close();
+  ext.close();
+  await until(() => !existsSync(locate(f.config, f.runtimeDir).file));
+  const restored = f.client();
+  const rule = (await snapshot(restored)).rules![0];
+  assert.equal(rule.paused, true);
+  assert.deepEqual(rule.schedule, schedule);
+  await restored.request({ action: 'automation', target, schedule: null, previous: rule.revision });
+});
 test('review streams output, blocks stale approval and stops only the listed runs', async (t) => {
   const f = fixture(t);
   const old = await peer(f.dir);
