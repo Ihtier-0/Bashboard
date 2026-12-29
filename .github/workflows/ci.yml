@@ -33,11 +33,11 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
-      - name: Run desktop with the runner's installed Chromium sandbox
+      - name: Run desktop with Electron's Chromium sandbox
         if: runner.os == 'Linux'
         run: |
-          test -u /opt/google/chrome/chrome-sandbox
-          ln -sf /opt/google/chrome/chrome-sandbox node_modules/electron/dist/chrome-sandbox
+          sudo chown root:root node_modules/electron/dist/chrome-sandbox
+          sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
           xvfb-run -a npm run smoke:desktop
       - run: npm run smoke:desktop
         if: runner.os != 'Linux'
@@ -65,7 +65,8 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           for app in release/linux-unpacked release/test/linux-unpacked; do
-            ln -sf /opt/google/chrome/chrome-sandbox "$app/chrome-sandbox"
+            sudo chown root:root "$app/chrome-sandbox"
+            sudo chmod 4755 "$app/chrome-sandbox"
           done
           xvfb-run -a npm run smoke:packaged -- release/linux-unpacked/bashboard-next release/test/linux-unpacked/bashboard-test
       - name: Verify both disk images and test their Agents
