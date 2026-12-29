@@ -1,4 +1,5 @@
 import type { Parameter, Values } from './parameters.ts';
+import type { FolderFile } from './folder.ts';
 import type { Workflow, WorkflowRun, WorkflowRequest } from './workflow.ts';
 export type Status = 'idle' | 'running' | 'waiting' | 'success' | 'failed' | 'cancelled';
 export interface Script {
@@ -65,7 +66,8 @@ export interface Preferences {
   vscodeTheme?: Preferences['theme'];
   language: 'en' | 'ru';
 }
-export type Row = { id: string } | { category: string };
+export type Row = { id: string } | { category: string } | { workflow: string };
+export type ExportTarget = Row | 'library';
 export type Move = { action: 'move'; from: Row; to?: Row; position: 'before' | 'after' | 'on' };
 export type SourceEdit = { value: string; original: string | null };
 export interface Snapshot {
@@ -98,6 +100,11 @@ export interface ProcessInfo {
 }
 export type Request =
   | WorkflowRequest
+  | { action: 'exportFolder'; target: ExportTarget; preview: FolderFile }
+  | { action: 'folderData'; target: ExportTarget }
+  | { action: 'favoriteWorkflow'; id: string; value: boolean }
+  | { action: 'readFolder' }
+  | { action: 'importFolder'; folder: FolderFile; category: string }
   | { action: 'addExamples' }
   | {
       action: 'category';
@@ -137,6 +144,8 @@ export type AgentRequest = Exclude<
   Request,
   {
     action:
+      | 'exportFolder'
+      | 'readFolder'
       | 'exportLog'
       | 'openLogPath'
       | 'pickFile'

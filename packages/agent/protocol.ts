@@ -4,7 +4,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Socket } from 'node:net';
 import type { AgentRequest, Change, Reply, Script } from '../core/model.ts';
 
-// v7 supports per-node run forms and on-demand workflow history.
+// v7 supports node run forms, workflow history and transfers of mixed library items.
 export const VERSION = 7;
 export const HOST = '127.0.0.1';
 export const REQUEST_LIMIT = 4 * 1024 * 1024;
@@ -114,6 +114,22 @@ export function validRequest(r: AgentRequest): boolean {
   switch (r.action) {
     case 'addExamples':
       return true;
+    case 'folderData':
+      return r.target === 'library' || row(r.target);
+    case 'favoriteWorkflow':
+      return id(r.id) && typeof r.value === 'boolean';
+    case 'importFolder':
+      return (
+        field(r.category) &&
+        r.category.length <= 512 &&
+        !!r.folder &&
+        r.folder.format === 'bashboard' &&
+        r.folder.version === 1 &&
+        id(r.folder.name) &&
+        Array.isArray(r.folder.items) &&
+        r.folder.items.length > 0 &&
+        r.folder.items.length <= 600
+      );
     case 'category':
       return (
         id(r.category) &&
@@ -203,8 +219,6 @@ export function validRequest(r: AgentRequest): boolean {
   if (r.action === 'rename') return id(r.category) && id(r.name);
   if (r.action === 'readDraft' || r.action === 'openDraft') return field(r.path) && !!r.path;
   if (r.action === 'move') {
-    const row = (v: unknown) =>
-      !!v && typeof v === 'object' && ('id' in v ? id(v.id) : 'category' in v && id(v.category));
     return (
       row(r.from) &&
       (r.to === undefined || row(r.to)) &&
@@ -249,6 +263,13 @@ export function validRequest(r: AgentRequest): boolean {
     default:
       return false;
   }
+}
+function row(v: unknown) {
+  if (!v || typeof v !== 'object') return false;
+  return (
+    Object.keys(v).length === 1 &&
+    ('id' in v ? id(v.id) : 'workflow' in v ? id(v.workflow) : 'category' in v && id(v.category))
+  );
 }
 function validValues(values: unknown) {
   return (

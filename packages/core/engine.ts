@@ -27,9 +27,10 @@ import type {
   SourceEdit,
 } from './model.ts';
 import { Storage } from './storage.ts';
-import { move, flatten, ordered } from './library.ts';
+import { move, flatten, ordered, entries, type Entry } from './library.ts';
 import { WorkingFiles, sourcePath, checkContent, saveContent, readText } from './source.ts';
 import { addExamples, hasExamples } from './examples.ts';
+import { prepareImport, exportFolder } from './folder.ts';
 type Active = {
   child: ChildProcessWithoutNullStreams;
   startedAt: number;
@@ -217,13 +218,35 @@ export class Engine extends EventEmitter {
     }
     return s.id;
   }
-  private persist(next: Script[]) {
+  private rows() {
+    return entries(this.scripts, this.workflows.snapshot().workflows);
+  }
+  private persistRows(rows: Entry[], sources?: Map<string, string>) {
+    const scripts: Script[] = [];
+    const prior = this.scripts;
+    try {
+      this.storage.transaction(() => {
+        for (const [id, source] of sources ?? []) this.storage.write(id, source);
+        ordered(rows).forEach((row, position) => {
+          if ('steps' in row) this.storage.saveWorkflow({ ...row, position });
+          else scripts.push(row);
+        });
+        this.persist(scripts, false);
+      });
+    } catch (error) {
+      this.scripts = prior;
+      throw error;
+    }
+    this.workflows.reloadDefinitions();
+    this.update();
+  }
+  private persist(next: Script[], notify = true) {
     if (existsSync(this.path) && !existsSync(this.path + '.bak'))
       writeFileSync(this.path + '.bak', readFileSync(this.path), { flag: 'wx', mode: 0o600 });
     next = ordered(next);
     saveScripts(this.path, next);
     this.scripts = next;
-    this.update();
+    if (notify) this.update();
   }
   private append(id: string, a: Active, chunk: string) {
     if (!chunk) return;
@@ -475,6 +498,23 @@ export class Engine extends EventEmitter {
     for (const id of this.active.keys()) this.stopProcess(id);
   }
   request(req: Request): unknown {
+    if (req.action === 'folderData')
+      return exportFolder(req.target, this.rows(), (s) => this.read(s));
+    if (req.action === 'importFolder') {
+      const rows = this.rows();
+      const { added, sources } = prepareImport(req.folder, req.category, rows);
+      for (const row of added) if (!('steps' in row) && row.path) this.file(row.path);
+      this.persistRows([...rows, ...added], sources);
+      return added.length;
+    }
+    if (req.action === 'favoriteWorkflow') {
+      const flow = this.workflows.snapshot().workflows.find((w) => w.id === req.id);
+      if (!flow) throw Error('Item no longer exists');
+      this.storage.saveWorkflow({ ...flow, favorite: req.value });
+      this.workflows.reloadDefinitions();
+      this.update();
+      return true;
+    }
     if (req.action === 'addExamples') {
       const changed = addExamples(this.path, this.storage, this.scripts, (next) =>
         this.persist(next),
@@ -562,9 +602,9 @@ export class Engine extends EventEmitter {
         this.update();
         return true;
       case 'move':
-        this.persist(
+        this.persistRows(
           move(
-            this.scripts,
+            this.rows(),
             req,
             this.preferences.language === 'ru' ? 'Новая категория' : 'New category',
           ),
@@ -572,10 +612,10 @@ export class Engine extends EventEmitter {
         return true;
       case 'rename': {
         const name = req.name.trim();
-        if (!name || this.scripts.some((s) => s.category === name))
+        if (!name || this.rows().some((s) => s.category === name))
           throw new Error('Choose a unique category name.');
-        this.persist(
-          this.scripts.map((s) => (s.category === req.category ? { ...s, category: name } : s)),
+        this.persistRows(
+          this.rows().map((s) => (s.category === req.category ? { ...s, category: name } : s)),
         );
         return true;
       }
@@ -589,6 +629,8 @@ export class Engine extends EventEmitter {
         readText(file);
         return file;
       }
+      case 'exportFolder':
+      case 'readFolder':
       case 'exportLog':
       case 'stopForUpgrade':
       case 'reconnect':
@@ -639,9 +681,9 @@ export class Engine extends EventEmitter {
       case 'delete':
         this.workflows.available(id);
         if (this.active.has(id)) throw new Error('Stop the script first');
-        this.persist(
+        this.persistRows(
           flatten(
-            this.scripts.filter((s) => s.id !== id),
+            this.rows().filter((s) => 'steps' in s || s.id !== id),
             this.script(id).category,
           ),
         );

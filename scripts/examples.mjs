@@ -20,7 +20,7 @@ export async function examples() {
       add(
         entry.path.split('/').pop().split('.')[0],
         entry.name,
-        row.scripts ? row.name : '',
+        row.scripts ? row.name : /^[12]\./.test(entry.name) ? 'Test' : '',
         'bash',
         source,
         { legacy: true },

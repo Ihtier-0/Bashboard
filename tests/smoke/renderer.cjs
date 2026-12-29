@@ -13,7 +13,12 @@ app.once('browser-window-created', (_, win) => {
   win.hide();
 });
 const exportPath = join(dirname(process.env.BASHBOARD_CONFIG), 'result.log');
-dialog.showSaveDialog = async () => ({ canceled: false, filePath: exportPath });
+const folderPath = join(dirname(process.env.BASHBOARD_CONFIG), 'Test.bashboard.json');
+dialog.showSaveDialog = async (options) => ({
+  canceled: false,
+  filePath: options.defaultPath?.endsWith('.json') ? folderPath : exportPath,
+});
+dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folderPath] });
 require('../../dist/desktop/main.cjs');
 
 async function run() {
@@ -83,6 +88,7 @@ async function run() {
   await click('.process-toggle');
   await waitFor("document.querySelector('.processes')?.textContent.includes('No active scripts')");
   await click('.processes .bare');
+  await click('.add');
   await click('.wf-new');
   await waitFor(
     "document.querySelector('article .wf-node') && !document.querySelector('dialog.workflows')",
@@ -143,6 +149,9 @@ async function run() {
   await capture('workflow-approval');
   await click('.script:not(.flow-entry) .script-label');
   await waitFor("!!document.querySelector('.flow-icon.approval')");
+  await waitFor(
+    "!!document.querySelector('.script-icon') && !document.querySelector('.flow-section')",
+  );
   await click('.flow-entry .script-label');
   await click('.wf-approve');
   await waitFor(
@@ -318,6 +327,7 @@ async function run() {
   await waitFor("document.documentElement.lang==='ru'&&document.body.dataset.theme==='light'");
   await click('.settings .primary');
   await click('.add');
+  await click('.new-script');
   await waitFor("!!document.querySelector('dialog[open] .monaco-editor .view-line')");
   await contents.executeJavaScript(
     `const nameInput=document.querySelector('input[name=name]');nameInput.focus();document.execCommand('insertText',false,'Inline test');`,
@@ -327,6 +337,10 @@ async function run() {
   );
   await waitFor(
     "document.activeElement?.matches('dialog[open] .monaco-editor textarea.inputarea:read-write')",
+  );
+  await delay(180);
+  await contents.executeJavaScript(
+    "document.querySelector('dialog[open] .monaco-editor textarea.inputarea').focus()",
   );
   await contents.insertText('echo hello');
   await waitFor(
@@ -353,7 +367,12 @@ async function run() {
     "document.querySelectorAll('.category-members > div').length===2 && document.querySelector('.category-run').textContent.includes('2')",
   );
   await capture('category-actions');
-  await click('.category-dialog .cancel');
+  await click('.export-folder');
+  await waitFor(
+    "!!document.querySelector('.folder-confirm:enabled') && document.querySelectorAll('.transfer-list details').length===2",
+  );
+  await click('.folder-confirm');
+  await waitFor("!document.querySelector('.folder-dialog')");
   await click('nav button:last-child');
   await waitFor("document.querySelector('.source .view-lines')?.textContent.includes('hello')");
   await capture('source');
@@ -551,6 +570,9 @@ async function run() {
     "document.querySelector('.script-pane .xterm-rows')?.textContent.includes('waiting for input') && !!document.querySelector('.script-pane .terminal-line')",
   );
   await click('.script-pane .console');
+  await waitFor(
+    "!!document.querySelector('.entry-icon.flow-icon:is(.running,.waiting)') && !!document.querySelector('.entry-icon.script-icon:is(.running,.waiting)')",
+  );
   await contents.insertText('Ввод в узле');
   await waitFor("document.querySelector('.terminal-line')?.value==='Ввод в узле'");
   await capture('workflow-input');
@@ -628,6 +650,17 @@ async function run() {
     "window.bashboard.request({action:'snapshot'})",
   );
   await checkWebviews(value);
+  await click('.add');
+  await click('.import-library');
+  await waitFor(
+    "!!document.querySelector('.folder-confirm:enabled') && document.querySelectorAll('.transfer-list details').length===2",
+  );
+  await capture('transfer');
+  await click('.folder-confirm');
+  await waitFor(
+    "!document.querySelector('.folder-dialog') && document.querySelectorAll('.nested .script-icon').length>=2",
+  );
+  console.log('Folder export, preview and import OK');
 }
 
 async function checkWebviews(snapshot) {
@@ -685,6 +718,8 @@ async function checkWebviews(snapshot) {
     await evaluate("document.querySelectorAll('.script .script-label')[49].click()");
     await check("window.destination?.view==='output' && window.destination.id==='test-49'");
     const target = await evaluate('window.destination');
+    await evaluate("document.querySelector('.add').click()");
+    await check("!!document.querySelector('.wf-new')");
     await evaluate("document.querySelector('.wf-new').click()");
     await check(
       "window.destination?.view==='workflow' && window.destination.flow.create && !document.querySelector('dialog')",

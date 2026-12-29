@@ -9,6 +9,7 @@ import type { Discovery } from '../core/model.ts';
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
+import { FolderDialog } from './FolderDialog.tsx';
 import { CategoryActions } from './CategoryActions.tsx';
 import { Processes } from './Processes.tsx';
 import { Workflows } from './Workflows.tsx';
@@ -451,9 +452,23 @@ function App() {
       {dialog?.view === 'settings' && (
         <Settings prefs={snap.preferences} {...{ t, execute, close }} />
       )}
+      {dialog?.view === 'transfer' && (
+        <FolderDialog
+          {...{ snap, t, execute, error }}
+          dirty={dirty || flowDirty}
+          target={dialog.target}
+          close={(message) => {
+            close();
+            setError('');
+            if (message) setNotice(message);
+          }}
+        />
+      )}
       {dialog?.view === 'category' && (
         <CategoryActions
           category={dialog.category}
+          workflows={snap.workflows.filter((w) => w.category === dialog.category)}
+          onExport={() => setDialog({ view: 'transfer', target: { category: dialog.category } })}
           scripts={snap.scripts.filter((s) => s.category === dialog.category)}
           {...{ execute, t, error, close }}
           dirty={dirty || flowDirty}

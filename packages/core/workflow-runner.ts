@@ -95,6 +95,7 @@ export class WorkflowRunner {
         )
           throw Error('Choose a unique workflow name.');
         const item = {
+          ...previous,
           ...plan,
           id: previous?.id ?? randomUUID(),
           revision: (previous?.revision ?? 0) + 1,
@@ -110,8 +111,8 @@ export class WorkflowRunner {
         const item = this.version(req.id, req.revision);
         if ([...this.jobs.values()].some((j) => j.view.workflowId === item.id))
           throw Error('Stop the workflow first.');
-        this.storage.deleteWorkflow(item.id);
-        this.definitions = this.definitions.filter((w) => w !== item);
+        this.storage.deleteWorkflow(item);
+        this.reloadDefinitions();
         this.host.update();
         return true;
       }

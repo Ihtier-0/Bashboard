@@ -17,6 +17,9 @@ export interface Plan {
 export interface Workflow extends Plan {
   id: string;
   revision: number;
+  category?: string;
+  position?: number;
+  favorite?: boolean;
 }
 export interface StepRun extends WorkflowStep {
   name: string;

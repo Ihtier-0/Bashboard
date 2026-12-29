@@ -1,5 +1,8 @@
 import { dirname, resolve } from 'node:path';
-import { stat, writeFile } from 'node:fs/promises';
+import { stat, writeFile, readFile } from 'node:fs/promises';
+import { readFolder, folderLimit } from '../core/folder.ts';
+import { writeJson } from '../core/config.ts';
+import { sourcePath } from '../core/source.ts';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { discover } from '../core/discover.ts';
@@ -7,6 +10,8 @@ import type { Request, Reply, Snapshot, DeletePrompt } from '../core/model.ts';
 import type { AgentClient } from './client.ts';
 
 export interface NativeActions {
+  saveFolder?: (name: string) => Promise<string | undefined>;
+  pickFolderFile?: () => Promise<string | undefined>;
   saveLog?: () => Promise<string | undefined>;
   reveal?: (path: string, line: number) => PromiseLike<unknown> | void;
   confirmDelete?: (script: Omit<DeletePrompt, 'token'>) => Promise<boolean>;
@@ -22,6 +27,43 @@ export async function handle(
   request: Request,
 ): Promise<Reply> {
   try {
+    if (request.action === 'readFolder') {
+      const path = await native.pickFolderFile?.();
+      if (!path) return { ok: true, value: false };
+      const info = await stat(path);
+      if (!info.isFile() || !/\.json$/i.test(path)) throw Error('Choose a valid Bashboard file.');
+      if (info.size > folderLimit) throw Error('Bashboard files are limited to 3 MiB.');
+      let data: unknown;
+      try {
+        data = JSON.parse((await readFile(path, 'utf8')).replace(/^\uFEFF/, ''));
+      } catch {
+        throw Error('Choose a valid Bashboard file.');
+      }
+      return { ok: true, value: readFolder(data) };
+    }
+    if (request.action === 'exportFolder') {
+      const folder = readFolder(
+        await client.request({ action: 'folderData', target: request.target }),
+      );
+      if (JSON.stringify(folder) !== JSON.stringify(readFolder(request.preview)))
+        throw Error('Library changed. Review the export again.');
+      const name =
+        folder.name
+          .replace(/[\\/:*?"<>|\x00-\x1f]/g, '_')
+          .slice(0, 100)
+          .trim() || 'Folder';
+      const file = await native.saveFolder?.(name + '.bashboard.json');
+      if (!file) return { ok: true, value: false };
+      if (!/\.json$/i.test(file)) throw Error('Choose a .json file.');
+      const state = (await client.request({ action: 'snapshot' })) as Snapshot;
+      sourcePath(state.configPath, file);
+
+      const text = JSON.stringify(folder, null, 2) + '\n';
+      if (Buffer.byteLength(text) > folderLimit)
+        throw Error('Bashboard files are limited to 3 MiB.');
+      writeJson(file, folder);
+      return { ok: true, value: true };
+    }
     if (request.action === 'exportLog') {
       if (!native.saveLog || typeof request.text !== 'string') throw new Error('Cannot export log');
       const path = await native.saveLog();

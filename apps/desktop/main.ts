@@ -13,6 +13,21 @@ if (process.platform === 'win32')
   app.setAppUserModelId(testEdition ? 'io.bashboard.test' : 'io.bashboard.app');
 const deletion = deletionDialog((prompt) => win?.webContents.send('bashboard:delete', prompt));
 const native: NativeActions = {
+  async saveFolder(defaultPath) {
+    const result = await dialog.showSaveDialog({
+      defaultPath,
+      filters: [{ name: 'Bashboard', extensions: ['json'] }],
+    });
+    return result.canceled ? undefined : result.filePath;
+  },
+  async pickFolderFile() {
+    return (
+      await dialog.showOpenDialog({
+        properties: ['openFile'],
+        filters: [{ name: 'Bashboard', extensions: ['json'] }],
+      })
+    ).filePaths[0];
+  },
   confirmDelete: deletion.confirmDelete,
   async saveLog() {
     const result = await dialog.showSaveDialog({

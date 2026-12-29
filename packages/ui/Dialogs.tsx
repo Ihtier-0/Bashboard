@@ -25,6 +25,8 @@ export function Glyph({
     | 'close'
     | 'delete'
     | 'plus'
+    | 'import'
+    | 'export'
     | 'undo'
     | 'redo'
     | 'check'
@@ -36,6 +38,8 @@ export function Glyph({
   size?: number;
 }) {
   const paths = {
+    import: 'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
+    export: 'M12 15V3m-5 5 5-5 5 5M4 15v5h16v-5',
     dashboard: 'M3 4h18v16H3zM9 4v16M9 10h12',
     settings:
       'M9.6 3.8 10.1 2h3.8l.5 1.8 2.2 1.3 1.9-.5 1.9 3.3-1.4 1.4v2.6l1.4 1.4-1.9 3.3-1.9-.5-2.2 1.3-.5 1.8h-3.8l-.5-1.8-2.2-1.3-1.9.5-1.9-3.3L5 11.9V9.3L3.6 7.9l1.9-3.3 1.9.5Z',

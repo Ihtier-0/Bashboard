@@ -1,8 +1,23 @@
 import type { Move, Row, Script } from './model.ts';
+import type { Workflow } from './workflow.ts';
+
+type Item = { id: string; category: string };
+export type Entry<T extends Script = Script> = T | (Workflow & { category: string });
+export function entries<T extends Script>(scripts: T[], workflows: Workflow[]): Entry<T>[] {
+  const rows: Entry<T>[] = [...scripts];
+  const flows = workflows.map((w) => ({ ...w, category: w.category ?? '' }));
+  for (const flow of flows
+    .filter((w) => w.position !== undefined)
+    .sort((a, b) => a.position! - b.position!)) {
+    rows.splice(flow.position!, 0, flow);
+  }
+  return ordered([...flows.filter((w) => w.position === undefined), ...rows]);
+}
+export const rowFor = (s: Item): Row => ('steps' in s ? { workflow: s.id } : { id: s.id });
 
 // The config has a single level of categories. Preserve root order, including
 // ungrouped scripts between categories, when moving or saving a row.
-export function ordered<T extends Script>(items: T[]): T[] {
+export function ordered<T extends Item>(items: T[]): T[] {
   const groups = new Map<string, T[]>();
   const result: T[][] = [];
   for (const item of items) {
@@ -16,16 +31,19 @@ export function ordered<T extends Script>(items: T[]): T[] {
   }
   return result.flat();
 }
-export function flatten(items: Script[], category: string) {
+export function flatten<T extends Item>(items: T[], category: string): T[] {
   const remaining = items.filter((s) => s.category === category);
   if (!category || remaining.length !== 1) return items;
   return items.map((s) => (s === remaining[0] ? { ...s, category: '' } : s));
 }
-function matches(item: Script, row: Row) {
-  return 'id' in row ? item.id === row.id : item.category === row.category;
+export function matches(item: Item, row: Row) {
+  if ('category' in row) return item.category === row.category;
+  return 'workflow' in row
+    ? 'steps' in item && item.id === row.workflow
+    : !('steps' in item) && item.id === row.id;
 }
 
-export function move(items: Script[], { from, to, position }: Move, base: string) {
+export function move<T extends Item>(items: T[], { from, to, position }: Move, base: string): T[] {
   const moving = items.filter((s) => matches(s, from)),
     remaining = items.filter((s) => !matches(s, from));
   if (!moving.length) throw new Error('Item no longer exists');

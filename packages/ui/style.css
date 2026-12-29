@@ -1049,6 +1049,171 @@ select:focus-visible {
   background: color-mix(in srgb, var(--danger) 12%, transparent);
   color: var(--danger);
 }
+
+.library-add {
+  position: relative;
+  flex: none;
+}
+body[data-follow='vscode'] .popover .dialog-actions .cancel {
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+.transfer-list .linked-path {
+  display: block;
+  margin-top: 3px;
+}
+.transfer-list summary > small {
+  max-width: 42%;
+  text-align: right;
+}
+.transfer-list summary > span {
+  min-width: 0;
+}
+.script.selected .entry-icon.idle {
+  color: inherit;
+  opacity: 0.86;
+}
+.add-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 15;
+  width: max-content;
+  max-width: calc(100vw - 20px);
+  padding: 4px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 6px 24px #0004;
+  display: grid;
+}
+.add-menu button,
+.export-folder {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.add-menu button {
+  border: 0;
+  background: transparent;
+  padding: 8px 10px;
+  text-align: left;
+}
+.add-menu button:not(:disabled):hover {
+  background: var(--surface);
+  color: var(--accent);
+}
+.add-menu .import-library {
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  margin-top: 3px;
+  padding-top: 10px;
+}
+.add-menu svg,
+.transfer-list svg {
+  flex: none;
+  color: var(--accent);
+}
+.entry-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--muted);
+  border-radius: 5px;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+.entry-icon.running {
+  color: var(--accent);
+}
+.entry-icon.success {
+  color: var(--vscode-testing-iconPassed, #42bf91);
+}
+.entry-icon.failed {
+  color: var(--danger);
+}
+.entry-icon:is(.approval, .waiting, .stopping) {
+  color: var(--vscode-editorWarning-foreground, #ebb151);
+}
+.entry-icon.cancelled {
+  opacity: 0.68;
+}
+.entry-icon:is(.running, .waiting, .approval, .stopping) {
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 14%, transparent);
+}
+.entry-icon:is(.running, .waiting, .approval) svg {
+  stroke-width: 2.2;
+}
+body[data-theme='light'] .entry-icon.success {
+  color: var(--vscode-testing-iconPassed, #15835d);
+}
+body[data-theme='light'] .entry-icon:is(.waiting, .approval, .stopping) {
+  color: var(--vscode-editorWarning-foreground, #936100);
+}
+.dialog.popover:is(.category-dialog, .folder-dialog) {
+  width: min(510px, calc(100vw - 24px));
+}
+.category-dialog .export-folder {
+  margin-right: auto;
+  justify-content: center;
+}
+.folder-dialog p {
+  margin: 0;
+  line-height: 1.55;
+}
+.folder-dialog strong,
+.folder-dialog summary {
+  overflow-wrap: anywhere;
+}
+.folder-dialog label {
+  display: grid;
+  gap: 6px;
+}
+.transfer-list {
+  min-height: 44px;
+  max-height: 38vh;
+  overflow: auto;
+  border-block: 1px solid var(--border);
+}
+.transfer-list summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 5px;
+  cursor: pointer;
+}
+.transfer-list summary::after {
+  content: '›';
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+}
+.transfer-list details[open] summary::after {
+  transform: rotate(90deg);
+}
+.transfer-list summary:hover {
+  background: var(--surface);
+}
+.transfer-list small {
+  margin-left: auto;
+  color: var(--muted);
+}
+.transfer-list pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--bg);
+  padding: 10px;
+  margin: 0;
+  font-size: 12px;
+}
+.folder-dialog [role='alert'] {
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
 .delete-file {
   display: flex;
   align-items: center;

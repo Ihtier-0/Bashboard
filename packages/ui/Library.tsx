@@ -1,8 +1,9 @@
 import type { Destination } from './navigation.ts';
 import { Logo, Glyph } from './Dialogs.tsx';
-import { WorkflowList } from './WorkflowList.tsx';
+import { DetachedRuns, FlowIcon, ScriptIcon } from './WorkflowList.tsx';
+import { entries, rowFor, type Entry } from '../core/library.ts';
 declare const __TEST_EDITION__: boolean;
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { type T, type Execute } from './i18n.ts';
 import type { Snapshot, Row, ScriptView, Move } from '../core/model.ts';
 
@@ -18,7 +19,7 @@ interface Props {
   scanning: boolean;
   stop: (id: string) => void;
 }
-const recent = (s: ScriptView) => s.startedAt ?? s.history[0]?.startedAt ?? 0;
+
 const running = (s: ScriptView) => s.status === 'running' || s.status === 'waiting';
 export function Library({
   snap,
@@ -43,12 +44,26 @@ export function Library({
       !snap.workflows.some((w) => w.id === r.workflowId) &&
       r.name.toLowerCase().includes(query),
   );
-  const flows = snap.workflows.filter(
-    (w) =>
-      mode !== 'Favorites' &&
-      (mode === 'All' || snap.workflowRuns.some((r) => r.workflowId === w.id)) &&
-      w.name.toLowerCase().includes(query),
-  );
+  const latest = (id: string) => snap.workflowRuns.find((r) => r.workflowId === id);
+  const recent = (s: Entry<ScriptView>) =>
+    'steps' in s ? (latest(s.id)?.startedAt ?? 0) : (s.startedAt ?? s.history[0]?.startedAt ?? 0);
+  const [adding, setAdding] = useState(false);
+  const pop = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!adding) return;
+    const dismiss = (e: PointerEvent) => {
+      if (!pop.current?.contains(e.target as Node)) setAdding(false);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setAdding(false);
+    };
+    window.addEventListener('pointerdown', dismiss);
+    window.addEventListener('keydown', key);
+    return () => {
+      window.removeEventListener('pointerdown', dismiss);
+      window.removeEventListener('keydown', key);
+    };
+  }, [adding]);
   const [collapsed, setCollapsed] = useState<string[]>([]),
     [menu, setMenu] = useState('');
   const [rename, setRename] = useState(''),
@@ -56,10 +71,13 @@ export function Library({
   const drag = useRef<Row | null>(null);
   const [indicator, setIndicator] = useState('');
   const active = snap.scripts.filter(running).length;
-  let visible = snap.scripts.filter(
+  const visible = entries(snap.scripts, snap.workflows).filter(
     (s) =>
       (mode === 'All' || (mode === 'Favorites' ? s.favorite : recent(s))) &&
-      [s.name, s.path, s.category].join(' ').toLowerCase().includes(query),
+      [s.name, 'steps' in s ? t('Workflows') : s.path, s.category]
+        .join(' ')
+        .toLowerCase()
+        .includes(query),
   );
   if (mode === 'Recent') visible.sort((a, b) => recent(b) - recent(a));
   const canDrag = mode === 'All' && !filter;
@@ -75,7 +93,10 @@ export function Library({
       onDragStart: (e: React.DragEvent) => {
         if (!row) return;
         drag.current = row;
-        e.dataTransfer.setData('text/plain', 'id' in row ? row.id : row.category);
+        e.dataTransfer.setData(
+          'text/plain',
+          'id' in row ? row.id : 'workflow' in row ? row.workflow : row.category,
+        );
         e.dataTransfer.effectAllowed = 'move';
       },
       onDragOver: (e: React.DragEvent) => {
@@ -164,47 +185,100 @@ export function Library({
     }
     last = group;
     if (hidden) continue;
-    const active = running(s);
+    const flow = 'steps' in s;
+    const row = rowFor(s);
+    const key = (flow ? 'w:' : 's:') + s.id;
+    const lastRun = flow ? latest(s.id) : undefined;
+    const active = flow ? !!lastRun && !lastRun.finishedAt : running(s);
+    const gate = active && lastRun?.steps.some((n) => n.status === 'approval');
+    const waiting =
+      active &&
+      lastRun?.steps.some(
+        (n) =>
+          n.runId && snap.scripts.some((scr) => scr.runId === n.runId && scr.status === 'waiting'),
+      );
+    const status = flow
+      ? gate
+        ? 'approval'
+        : waiting
+          ? 'waiting'
+          : (lastRun?.status ?? 'idle')
+      : s.status;
     const started = recent(s);
+    const label =
+      status === 'stopping'
+        ? t('Stopping')
+        : status === 'approval'
+          ? t('Approval needed')
+          : t(status);
     const details = [
-      t(s.status),
+      label,
       started ? new Date(started).toLocaleString() : '',
-      Math.round((s.bytes ?? s.history[0]?.outputBytes ?? 0) / 1024) + ' ' + t('KB output'),
+      flow
+        ? t('Nodes') + ' ' + s.steps.length
+        : Math.round((s.bytes ?? s.history[0]?.outputBytes ?? 0) / 1024) + ' ' + t('KB output'),
     ]
       .filter(Boolean)
       .join(' · ');
+    const pick = () =>
+      navigate(flow ? { view: 'workflow', flow: { plan: s.id } } : { view: 'output', id: s.id });
     list.push(
-      <div key={'s:' + s.id} className={group ? 'nested' : ''}>
+      <div key={key} className={group ? 'nested' : ''}>
         <div
-          {...target({ id: s.id }, 's:' + s.id)}
-          className={'script ' + (current?.id === s.id ? 'selected' : '')}
+          {...target(row, key)}
+          className={
+            'script ' +
+            (flow ? 'flow-entry ' : '') +
+            ((flow ? selectedFlow : !selectedFlow && current?.id) === s.id ? 'selected' : '')
+          }
         >
-          <button
-            title={s.name + ' · ' + details}
-            className="script-label"
-            onClick={() => navigate({ view: 'output', id: s.id })}
-          >
-            <span className={'dot ' + s.status} />
+          <button title={s.name + ' · ' + details} className="script-label" onClick={pick}>
+            <span
+              title={label}
+              aria-label={label}
+              className={'entry-icon ' + (flow ? 'flow-icon ' : 'script-icon ') + status}
+            >
+              {flow ? <FlowIcon /> : <ScriptIcon />}
+            </span>
             <span>
               <b>{s.name}</b>
               <small>
                 {active
-                  ? Math.floor((clock - started) / 1000) + ' s · ' + t(s.status)
-                  : s.path || t('Stored in SQLite')}
+                  ? Math.max(0, Math.floor((clock - started) / 1000)) + ' s · ' + label
+                  : flow
+                    ? t('Nodes') + ' · ' + s.steps.length
+                    : s.path || t('Stored in SQLite')}
               </small>
             </span>
           </button>
           <button
             title={s.favorite ? t('Remove from favorites') : t('Add to favorites')}
             className={'favorite ' + (s.favorite ? 'pinned' : '')}
-            onClick={() => execute({ action: 'favorite', id: s.id, value: !s.favorite })}
+            onClick={() =>
+              execute({
+                action: flow ? 'favoriteWorkflow' : 'favorite',
+                id: s.id,
+                value: !s.favorite,
+              })
+            }
           >
             {s.favorite ? '★' : '☆'}
           </button>
           <button
-            className="icon"
-            title={s.workflowRunId ? t('Workflows') : active ? t('Stop') : t('Run')}
+            className={'icon' + (flow ? ' flow-play' : '')}
+            title={
+              flow
+                ? active
+                  ? label
+                  : t('Run workflow')
+                : s.workflowRunId
+                  ? t('Workflows')
+                  : active
+                    ? t('Stop')
+                    : t('Run')
+            }
             onClick={() => {
+              if (flow) return navigate({ view: 'workflow', flow: { plan: s.id }, start: !active });
               if (s.workflowRunId) {
                 const run = snap.workflowRuns.find((r) => r.id === s.workflowRunId);
                 navigate({
@@ -219,32 +293,44 @@ export function Library({
               else navigate({ view: 'run', id: s.id });
             }}
           >
-            {s.workflowRunId ? '↗' : active ? '■' : '▶'}
+            {flow ? (gate ? '◷' : active ? '↗' : '▶') : s.workflowRunId ? '↗' : active ? '■' : '▶'}
           </button>
           <button
             className="more"
             aria-label={s.name + ' …'}
-            onClick={() => setMenu(menu === s.id ? '' : s.id)}
+            onClick={() => setMenu(menu === key ? '' : key)}
           >
             ⋯
           </button>
         </div>
-        {menu === s.id && (
+        {menu === key && (
           <div className="row-menu" onClick={() => setMenu('')}>
-            <button onClick={() => navigate({ view: 'copy', id: s.id })}>
-              {t('Copy command')}
-            </button>
+            {flow ? (
+              <button onClick={pick}>{t('Graph')}</button>
+            ) : (
+              <>
+                <button onClick={() => navigate({ view: 'copy', id: s.id })}>
+                  {t('Copy command')}
+                </button>
+                <button
+                  disabled={active || !!s.workflowRunId}
+                  onClick={() => navigate({ view: 'edit', id: s.id })}
+                >
+                  {t('Edit')}
+                </button>
+                <button
+                  disabled={!!s.workflowRunId}
+                  onClick={() => navigate({ view: 'delete', id: s.id })}
+                >
+                  {t('Delete')}
+                </button>
+              </>
+            )}
             <button
-              disabled={active || !!s.workflowRunId}
-              onClick={() => navigate({ view: 'edit', id: s.id })}
+              className="export-item"
+              onClick={() => navigate({ view: 'transfer', target: row })}
             >
-              {t('Edit')}
-            </button>
-            <button
-              disabled={!!s.workflowRunId}
-              onClick={() => navigate({ view: 'delete', id: s.id })}
-            >
-              {t('Delete')}
+              {t('Export')}
             </button>
           </div>
         )}
@@ -289,13 +375,44 @@ export function Library({
         >
           <Glyph name="settings" size={21} />
         </button>
-        <button
-          title={t('Add script')}
-          className="primary icon add"
-          onClick={() => navigate({ view: 'add' })}
-        >
-          <Glyph name="plus" size={20} />
-        </button>
+        <div ref={pop} className="library-add">
+          <button
+            className="primary icon add"
+            title={t('Add or transfer')}
+            aria-expanded={adding}
+            onClick={() => setAdding(!adding)}
+          >
+            <Glyph name="plus" size={20} />
+          </button>
+          {adding && (
+            <div className="add-menu" onClick={() => setAdding(false)}>
+              <button className="new-script" onClick={() => navigate({ view: 'add' })}>
+                <ScriptIcon />
+                {t('Add script')}
+              </button>
+              <button
+                className="wf-new"
+                disabled={!snap.scripts.length}
+                onClick={() => navigate({ view: 'workflow', flow: { create: true } })}
+              >
+                <FlowIcon />
+                {t('New workflow')}
+              </button>
+              <button className="import-library" onClick={() => navigate({ view: 'transfer' })}>
+                <Glyph name="import" size={16} />
+                {t('Import from file')}
+              </button>
+              <button
+                className="export-library"
+                disabled={!snap.scripts.length && !snap.workflows.length}
+                onClick={() => navigate({ view: 'transfer', target: 'library' })}
+              >
+                <Glyph name="export" size={16} />
+                {t('Export library')}
+              </button>
+            </div>
+          )}
+        </div>
       </header>
       {scanning && <span className="muted">{t('Scanning…')}</span>}
       <div className="search">
@@ -314,11 +431,9 @@ export function Library({
         ))}
       </div>
       <div className="tree">
-        {(!!flows.length || !!detached.length || (!filter && mode === 'All')) && (
-          <WorkflowList {...{ snap, flows, detached, t, navigate, selectedFlow, filter }} />
-        )}
         {list}
-        {!list.length && !flows.length && !detached.length && (
+        <DetachedRuns {...{ detached, t, navigate, selectedFlow, filter }} />
+        {!list.length && !detached.length && (
           <p className="muted empty">
             {snap.scripts.length ? t('No matching scripts.') : t('Add your first script.')}
           </p>

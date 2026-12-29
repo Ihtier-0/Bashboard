@@ -7,6 +7,8 @@ import { describe, type Execute, type T } from './i18n.ts';
 export function CategoryActions({
   category,
   scripts,
+  workflows,
+  onExport,
   execute,
   t,
   dirty,
@@ -15,6 +17,8 @@ export function CategoryActions({
 }: {
   category: string;
   scripts: ScriptView[];
+  workflows: { id: string; name: string }[];
+  onExport: () => void;
   execute: Execute;
   t: T;
   dirty: boolean;
@@ -78,7 +82,7 @@ export function CategoryActions({
       </header>
       <p className="muted">
         {t(
-          'Actions cover the whole category, including hidden scripts. Workflow steps are excluded.',
+          'Run and Stop apply to standalone scripts. Export includes workflows and their dependencies.',
         )}
       </p>
       <div className="category-members">
@@ -94,6 +98,12 @@ export function CategoryActions({
                     ? t('Input required')
                     : t('Ready')}
             </small>
+          </div>
+        ))}
+        {workflows.map((w) => (
+          <div key={'flow:' + w.id}>
+            <span>{w.name}</span>
+            <small>{t('Workflow')}</small>
           </div>
         ))}
       </div>
@@ -113,6 +123,9 @@ export function CategoryActions({
         <p>{t('Save or discard your script edits before running a category.')}</p>
       ) : null}
       <div className="dialog-actions">
+        <button className="export-folder" disabled={busy || changed || dirty} onClick={onExport}>
+          <Glyph name="export" size={16} /> {t('Export')}
+        </button>
         <button className="cancel" onClick={close}>
           {t('Close')}
         </button>

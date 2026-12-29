@@ -132,10 +132,16 @@ export class Storage {
       )
       .run(item.id, JSON.stringify(item));
   }
-  deleteWorkflow(id: string) {
+  deleteWorkflow({ id, position }: Workflow) {
     this.transaction(() => {
       this.db.prepare('DELETE FROM workflows WHERE id=?').run(id);
       this.db.prepare('DELETE FROM workflow_runs WHERE workflow=?').run(id);
+      // Positioned workflows use offsets in the combined library, including scripts.
+      if (position !== undefined)
+        for (const other of this.workflows()) {
+          if (other.position !== undefined && other.position > position)
+            this.saveWorkflow({ ...other, position: other.position - 1 });
+        }
     });
   }
   recordWorkflow(run: WorkflowRun) {

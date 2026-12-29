@@ -107,10 +107,7 @@ body.vscode :is(.tree, .xterm-viewport)::-webkit-scrollbar-thumb:hover {
 [data-view='sidebar'] .script-label small {
   display: none;
 }
-[data-view='sidebar'] .dot {
-  width: 6px;
-  height: 6px;
-}
+
 [data-view='sidebar'] .script .icon {
   background: none;
   font-size: 11px;
@@ -133,13 +130,7 @@ body.vscode :is(.tree, .xterm-viewport)::-webkit-scrollbar-thumb:hover {
   ):hover {
   background: var(--vscode-list-hoverBackground, var(--surface));
 }
-[data-view='sidebar'] .app .workflow-toggle {
-  margin: 0;
-  border-width: 1px 0 0;
-  border-radius: 0;
-  padding: 8px 12px;
-  flex-wrap: wrap;
-}
+
 [data-view='sidebar'] .app aside footer {
   padding: 4px;
 }

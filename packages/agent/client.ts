@@ -484,6 +484,8 @@ export class AgentClient extends EventEmitter {
     }
     if (
       request.action === 'exportLog' ||
+      request.action === 'readFolder' ||
+      request.action === 'exportFolder' ||
       request.action === 'openLogPath' ||
       request.action === 'pickFile' ||
       request.action === 'pickDirectory' ||

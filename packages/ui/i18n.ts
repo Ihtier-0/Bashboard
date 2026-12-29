@@ -66,8 +66,27 @@ export const ru = {
   'Adds missing scripts and workflows without replacing your edits.':
     'Добавляет недостающие скрипты и сценарии. Ваши правки сохранятся.',
   'Category actions': 'Действия с категорией',
-  'Actions cover the whole category, including hidden scripts. Workflow steps are excluded.':
-    'Действие затронет всю категорию, включая скрытые скрипты. Шаги сценариев пропускаются.',
+  'Run and Stop apply to standalone scripts. Export includes workflows and their dependencies.':
+    'Запуск и остановка относятся к самостоятельным скриптам. В экспорт попадут и сценарии со всеми зависимостями.',
+  'Add or transfer': 'Добавить или перенести',
+  'Import from file': 'Импорт из файла',
+  'Export library': 'Экспорт библиотеки',
+  Workflow: 'Сценарий',
+  Dependency: 'Зависимость',
+  Exported: 'Экспорт завершён',
+  'Destination folder': 'Папка для импорта',
+  'Library root': 'Корень библиотеки',
+  'Check code and arguments for secrets. Linked files are included by path only.':
+    'Проверьте, нет ли секретов в коде и аргументах. Для внешних файлов сохраняются только пути.',
+  'Review the contents before importing. New copies are added without running anything. Linked files keep their paths.':
+    'Проверьте содержимое. Копии добавятся без запуска. Пути к внешним файлам сохранятся.',
+  'Save or discard changes first.': 'Сначала сохраните или отмените правки.',
+  'Library changed. Review the export again.': 'Библиотека изменилась. Откройте экспорт заново.',
+  'Choose a valid Bashboard file.': 'Выберите корректный файл Bashboard.',
+  'A workflow references a missing script.': 'Сценарий ссылается на отсутствующий скрипт.',
+  'Bashboard files are limited to 3 MiB.': 'Максимальный размер файла Bashboard — 3 МиБ.',
+  'Choose a .json file.': 'Выберите файл .json.',
+  'Item no longer exists': 'Элемент больше не существует',
   'Category changed. Review the scripts and try again.':
     'Категория изменилась. Откройте её заново и проверьте список.',
   'Save or discard your script edits before running a category.':

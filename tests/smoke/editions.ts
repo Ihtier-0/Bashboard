@@ -72,6 +72,11 @@ async function check(entry: string, name: string, expected: number, remove = fal
     }
     if (remove) {
       assert.equal(scripts.filter((s) => s.category === 'Quick demos').length, 2);
+      assert.equal(scripts.filter((s) => s.category === 'Test').length, 2);
+      const bundle = (await app.request({ action: 'folderData', target: 'library' })) as {
+        items: unknown[];
+      };
+      assert.equal(bundle.items.length, 37);
       assert.equal(workflows.length, 8);
       const form = scripts.find((s) => s.id === 'demo-inputs')!;
       assert.deepEqual(

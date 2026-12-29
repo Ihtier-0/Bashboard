@@ -2,12 +2,36 @@ import { testEdition } from '../../packages/core/config.ts';
 import * as vscode from 'vscode';
 import { randomBytes } from 'node:crypto';
 import { isAbsolute, join } from 'node:path';
+import { homedir } from 'node:os';
 import { AgentClient } from '../../packages/agent/client.ts';
 import { deletionDialog, handle, type NativeActions } from '../../packages/agent/host.ts';
 import type { Change, Request, RunAlert } from '../../packages/core/model.ts';
 import type { Destination } from '../../packages/ui/navigation.ts';
 
 const native: NativeActions = {
+  async saveFolder(name) {
+    const base = vscode.workspace.workspaceFolders?.[0]?.uri ?? vscode.Uri.file(homedir());
+    const uri = await vscode.window.showSaveDialog({
+      defaultUri: vscode.Uri.joinPath(base, name),
+      filters: { Bashboard: ['json'] },
+    });
+    if (uri && uri.scheme !== 'file' && uri.scheme !== 'vscode-remote')
+      throw Error('Invalid local path');
+    return uri?.fsPath;
+  },
+  async pickFolderFile() {
+    const uri = (
+      await vscode.window.showOpenDialog({
+        canSelectMany: false,
+        canSelectFiles: true,
+        canSelectFolders: false,
+        filters: { Bashboard: ['json'] },
+      })
+    )?.[0];
+    if (uri && uri.scheme !== 'file' && uri.scheme !== 'vscode-remote')
+      throw Error('Invalid local path');
+    return uri?.fsPath;
+  },
   async saveLog() {
     const uri = await vscode.window.showSaveDialog({ filters: { Log: ['log', 'txt'] } });
     if (uri && uri.scheme !== 'file' && uri.scheme !== 'vscode-remote')
