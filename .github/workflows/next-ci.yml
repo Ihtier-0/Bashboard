@@ -21,8 +21,26 @@ jobs:
       - run: npm run smoke:desktop
         if: runner.os != 'Linux'
       - run: npm run smoke:editions
+      - run: npm run smoke:native -- --keychain
+        if: runner.os == 'Windows'
+      - name: Test Secret Service, loopback OpenSSH and Docker PTYs
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gnome-keyring openssh-server
+          sudo install -d -m 755 /run/sshd
+          bash tests/smoke/secret-service.sh
+          bash tests/smoke/ssh.sh
+          container=$(docker run --rm --detach --network none alpine:3.22 sleep 120)
+          trap 'docker rm --force "$container" >/dev/null 2>&1 || true' EXIT
+          npm run smoke:native -- --docker "$container"
+      - run: npm run package:cli
       - run: npm run package:desktop
       - run: npm run package:desktop:test
+      - name: Verify both disk images and test their Agents
+        if: runner.os == 'macOS'
+        run: bash tests/smoke/dmg.sh
       - run: npm run package:vscode:test
       - run: xvfb-run -a npm run smoke:vscode:test
         if: runner.os == 'Linux'
@@ -37,8 +55,9 @@ jobs:
         with:
           name: bashboard-${{ runner.os }}
           path: |
-            dist/desktop/agent.cjs
-            dist/desktop/bashboard.cjs
+            release/Bashboard-CLI-*.zip
+            release/Bashboard-CLI-*.tar.gz
+            release/Bashboard-CLI-*.sha256
             release/*.exe
             release/*.dmg
             release/*.AppImage
