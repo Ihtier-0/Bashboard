@@ -7,7 +7,7 @@ Open **Bashboard** in the activity bar or run **Bashboard: Open Dashboard**. Sel
 - Use **Run** and **Stop** in the list. Open **…** to copy, edit or remove a script. Type in live output and press Enter to send a line. Search output with Ctrl+F. History and statistics refer to the selected script.
 - In **Settings → Theme**, choose **VS Code** to follow the current window’s colors, including custom editor, sidebar and terminal backgrounds. This choice is independent of the desktop theme. The embedded editor uses Monaco syntax highlighting.
 - New libraries start in English and follow the current VS Code theme. Open Settings to change language, appearance or how many runs to keep per script or workflow. Older records above the limit are removed after the next run.
-- Select **Processes** to inspect live PIDs, resource use, child processes and ports. Restart a run or stop its tree here.
+- Open **Processes** to search active runs by name, PID or port. Expand **Process tree** for CPU time, RAM and ports per PID. To check a local server, set **Port check** in its editor. The Agent reports whether the run or a child owns the expected TCP or UDP port on the extension host without sending network requests. Restart a run or stop its tree here.
 - Use **Log tools** to filter severity, inspect JSON, open local code locations, compare runs or export plain text. Output can combine several selected streams.
 - Completion, failure, slowdown and Linux input alerts are enabled by default. Change them in Settings. Desktop has priority when both clients are connected.
 - Filter History by status, date range and exit code. Statistics includes a chart of recent runs, comparison and a duration trend. CPU and memory measurements cover the launched process. A dash means no sample.
@@ -27,7 +27,7 @@ Select **+ → New workflow** to create a graph. Use **Next node** or **Parallel
 
 Use **Edit → Run parameters** to add text, numeric, checkbox, choice, path or secret fields. Click **Run** to review the command. Secrets are sent once through the environment and exact matches are masked in output.
 
-This release contains no samples. The separate **Bashboard Test** extension includes 32 example scripts and ten editable workflows and connects to the test desktop library. Run workflow 09, select the second node, choose a color with the arrows and press Enter.
+This release contains no samples. The separate **Bashboard Test** extension includes 33 example scripts and ten editable workflows and connects to the test desktop library. Run workflow 09, select the second node, choose a color with the arrows and press Enter.
 
 To share processes with desktop, set `bashboard.configPath` to the same absolute local path and reload VS Code. Otherwise the extension uses `BASHBOARD_CONFIG` or the platform default. The first client supplies the process environment. A remote extension host has its own files and processes.
 
