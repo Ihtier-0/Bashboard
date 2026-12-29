@@ -4,7 +4,7 @@ import type { RuleTarget } from './model.ts';
 import { bind, definitions, type Values } from './parameters.ts';
 import { WorkflowRunner, type StepExecution } from './workflow-runner.ts';
 import { LogBuffer } from './log-buffer.ts';
-import { inspectProcesses } from './processes.ts';
+import { inspectProcesses, checkPort } from './processes.ts';
 import { ResourceMonitor, type Resources } from './resources.ts';
 import { invocation, copyCommand, shellInput } from './command.ts';
 import { publicScript, savedEnvironment, redact } from './environment.ts';
@@ -38,6 +38,8 @@ import { addExamples, hasExamples } from './examples.ts';
 import { prepareImport, exportFolder } from './folder.ts';
 type Active = {
   child: ChildProcessWithoutNullStreams | TerminalSession;
+  portCheck?: Script['portCheck'];
+  wsl?: boolean;
   startedAt: number;
   log: LogBuffer;
   bytes: number;
@@ -373,6 +375,8 @@ export class Engine extends EventEmitter {
         });
     const a: Active = {
       child,
+      portCheck: script.portCheck,
+      wsl,
       runId: randomUUID(),
       startedAt: Date.now(),
       log: new LogBuffer(),
@@ -517,6 +521,7 @@ export class Engine extends EventEmitter {
             {
               id,
               pid,
+              runId: run.runId,
               startedAt: run.startedAt,
               cpuPercent: run.cpuPercent,
               rssBytes: run.sample?.rssBytes,
@@ -530,6 +535,16 @@ export class Engine extends EventEmitter {
                       ? 'waiting'
                       : 'alive',
               children: info?.children ?? [],
+              members: info?.members ?? [],
+              ...(run.portCheck
+                ? {
+                    portCheck: checkPort(
+                      run.portCheck,
+                      run.cancelled || run.wsl ? undefined : info,
+                      Date.now() - run.startedAt,
+                    ),
+                  }
+                : {}),
               ports: info?.ports ?? [],
               partial: info?.partial ?? true,
             },

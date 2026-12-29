@@ -1,4 +1,6 @@
 import { newStep } from '../../packages/core/workflow.ts';
+import { checkPort } from '../../packages/core/processes.ts';
+import { readFolder } from '../../packages/core/folder.ts';
 import { peer } from '../support/peer.ts';
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
@@ -694,6 +696,115 @@ test('deleting a running script confirms first, protects a new run and preserves
   assert.equal(readFileSync(join(f.dir, sample.path), 'utf8'), source);
 });
 
+test('port checks distinguish startup, absent sockets and incomplete samples', () => {
+  const check = { port: 3000, protocol: 'TCP' as const, graceSeconds: 10 };
+  const info = { ports: [{ pid: 42, port: 3000, protocol: 'UDP' as const }], partial: false };
+  assert.equal(checkPort(check, info, 9999)?.state, 'starting');
+  assert.equal(checkPort(check, info, 10000)?.state, 'missing');
+  assert.equal(checkPort(check, { ...info, partial: true }, 12000)?.state, 'unknown');
+  assert.equal(checkPort(check, undefined, 12000)?.state, 'unknown');
+  assert.deepEqual(checkPort({ ...check, protocol: 'UDP' }, { ...info, partial: true }, 0), {
+    ...check,
+    protocol: 'UDP',
+    state: 'ready',
+    pid: 42,
+  });
+});
+test('port checks persist in bundles, ignore other listeners and follow a nested server', async (t) => {
+  const f = fixture(t),
+    a = f.client(),
+    b = f.client(extension);
+  const other = createServer();
+  other.listen(0, '127.0.0.1');
+  await once(other, 'listening');
+  t.after(() => {
+    other.close();
+  });
+  const address = other.address();
+  assert(address && typeof address === 'object');
+  const portCheck = { protocol: 'TCP' as const, port: address.port, graceSeconds: 0 };
+  for (const invalid of [
+    { port: 0 },
+    { port: 65536 },
+    { port: 3.1 },
+    { graceSeconds: -1 },
+    { graceSeconds: 601 },
+  ]) {
+    await assert.rejects(
+      a.request({ action: 'save', script: { ...sample, portCheck: { ...portCheck, ...invalid } } }),
+    );
+  }
+  await a.request({ action: 'save', script: { ...sample, portCheck } });
+  assert.deepEqual((await first(b)).portCheck, portCheck);
+  const file = readFolder(await a.request({ action: 'folderData', target: 'library' }));
+  assert.equal(file.version, 4);
+  const item = file.items[0];
+  assert(item.kind === 'script');
+  assert.deepEqual(item.portCheck, portCheck);
+  assert.equal(
+    await b.request({ action: 'importFolder', folder: file, category: 'With check' }),
+    1,
+  );
+  assert.deepEqual((await snapshot(a)).scripts.find((s) => s.id !== 'a')?.portCheck, portCheck);
+  const legacy = readFolder({
+    ...file,
+    version: 3,
+    items: [{ ...item, portCheck: undefined, pty: true }],
+  });
+  assert.equal(
+    await b.request({ action: 'importFolder', folder: legacy, category: 'Terminal' }),
+    1,
+  );
+  assert.ok((await snapshot(a)).scripts.some((s) => s.pty && !s.portCheck));
+  assert.throws(() => readFolder({ ...file, version: 3 }));
+  assert.throws(() => readFolder({ ...file, items: [{ ...item, shell: 'wsl' }] }));
+  assert.throws(() =>
+    readFolder({ ...file, items: [{ ...item, portCheck: { ...portCheck, protocol: 'HTTP' } }] }),
+  );
+  const server =
+    "require('node:net').createServer().listen(" +
+    address.port +
+    ",'127.0.0.1',()=>console.log('bound',process.pid));setTimeout(()=>process.exit(),30000)";
+  const spawnServer =
+    "require('node:child_process').spawn(process.execPath,['-e'," +
+    JSON.stringify(server) +
+    "],{stdio:'inherit'})";
+  const launcher =
+    process.platform === 'linux'
+      ? "new (require('node:worker_threads').Worker)(" +
+        JSON.stringify(spawnServer) +
+        ',{eval:true})'
+      : spawnServer;
+  writeFileSync(
+    join(f.dir, 'sample.cjs'),
+    "process.stdin.once('data',()=>{require('node:child_process').spawn(process.execPath,['-e'," +
+      JSON.stringify(launcher) +
+      "],{stdio:'inherit'})});console.log('waiting');setTimeout(()=>process.exit(),30000)",
+  );
+  const runId = await a.request({ action: 'run', id: 'a' });
+  const inspect = async () => ((await b.request({ action: 'processes' })) as ProcessInfo[])[0];
+  await until(async () => (await first(a)).log.includes('waiting'));
+  const before = await inspect();
+  assert.equal(before.portCheck?.state, before.partial ? 'unknown' : 'missing');
+  await new Promise<void>((resolve) => other.close(() => resolve()));
+  await a.request({ action: 'input', id: 'a', value: 'start' });
+  await until(async () => (await first(a)).log.includes('bound'));
+  const pid = Number(/bound (\d+)/.exec((await first(a)).log)![1]);
+  const after = await inspect();
+  assert.equal(after.runId, runId);
+  assert(!JSON.stringify(after).includes('node:net'));
+  if (process.env.BASHBOARD_STRICT_MONITOR) assert.equal(after.partial, false);
+  if (!after.partial) {
+    assert.deepEqual(after.portCheck, { ...portCheck, state: 'ready', pid });
+    const leaf = after.members.find((p) => p.pid === pid);
+    assert(leaf?.parent && leaf.parent !== after.pid);
+    assert.equal(after.members.find((p) => p.pid === leaf.parent)?.parent, after.pid);
+    assert(leaf.rssBytes && leaf.rssBytes > 0);
+    assert(leaf.cpuMs !== undefined && leaf.cpuMs >= 0);
+  }
+  await b.request({ action: 'stop', id: 'a', startedAt: after.startedAt });
+  await until(async () => !(await first(a)).runId);
+});
 test('monitor reports only owned descendants and sockets, restart and stop guard the selected run', async (t) => {
   const f = fixture(t),
     a = f.client(),

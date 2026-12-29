@@ -28,6 +28,9 @@ test('CLI controls the existing Agent, reads one history and stops a workflow on
     shell: process.execPath,
     path: 'sample.cjs',
     args: [name],
+    ...(name === 'Long'
+      ? { portCheck: { protocol: 'TCP' as const, port: 43127, graceSeconds: 0 } }
+      : {}),
     cwd: '',
     env: {},
     category: '',
@@ -65,6 +68,9 @@ test('CLI controls the existing Agent, reads one history and stops a workflow on
     const row = await cli('status', 'Long');
     assert.equal(row.runId, start.runId);
     assert.equal(row.health, 'alive');
+    assert.equal(row.members[0].pid, row.pid);
+    assert.equal(row.portCheck.state, row.partial ? 'unknown' : 'missing');
+    assert.equal(row.portCheck.port, 43127);
     assert.notEqual((await cli('restart', 'Long')).runId, start.runId);
     assert.equal((await cli('stop', 'Long')).status, 'cancelled');
     assert.deepEqual(await cli('status'), []);

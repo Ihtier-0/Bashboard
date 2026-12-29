@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Script, ExportTarget, Profile, ProfileFields } from './model.ts';
 import { fields, profileLimit, projectPath, type StoredProfile } from './profiles.ts';
-import { definition, remoteOptions, isRemoteShell } from './model.ts';
+import { definition, remoteOptions, isRemoteShell, portOptions, bundleVersions } from './model.ts';
 import { savedEnvironment } from './environment.ts';
 import { definitions, sensitive } from './parameters.ts';
 import { checkContent } from './source.ts';
@@ -13,7 +13,7 @@ type FolderItem =
   | (Plan & { kind: 'workflow'; id: string; category: string; favorite?: boolean });
 export interface FolderFile {
   format: 'bashboard';
-  version: 1 | 2 | 3;
+  version: (typeof bundleVersions)[number];
   profiles?: (ProfileFields & { id: string })[];
   scope: 'folder' | 'library' | 'workflow' | 'script';
   name: string;
@@ -38,7 +38,7 @@ export function readFolder(data: unknown): FolderFile {
   if (
     !file ||
     file.format !== 'bashboard' ||
-    (file.version !== 1 && file.version !== 2 && file.version !== 3) ||
+    !bundleVersions.includes(file.version) ||
     !['library', 'folder', 'workflow', 'script'].includes(file.scope) ||
     !nameOK(file.name) ||
     !Array.isArray(file.items) ||
@@ -75,7 +75,8 @@ export function readFolder(data: unknown): FolderFile {
     if (row.kind === 'workflow') return { ...common, kind: 'workflow', ...validatePlan(row) };
     if (
       row.kind !== 'script' ||
-      (row.pty !== undefined && (file.version !== 3 || typeof row.pty !== 'boolean')) ||
+      (row.pty !== undefined && (file.version < 3 || typeof row.pty !== 'boolean')) ||
+      (row.portCheck !== undefined && file.version < 4) ||
       !text(row.name) ||
       !row.name.trim() ||
       !text(row.shell) ||
@@ -109,6 +110,7 @@ export function readFolder(data: unknown): FolderFile {
       ...common,
       kind: 'script',
       ...(row.pty ? { pty: true } : {}),
+      ...portOptions(row),
       // Consent to send configured variables belongs to this machine.
       ...remoteOptions({ shell, destination: row.destination }),
       ...(project ? { project } : {}),
@@ -190,13 +192,15 @@ export function exportFolder(
     .filter((p) => target === 'library' || refs.has(p.id))
     .map((p) => ({ id: p.id, ...fields(p) }));
   const terminal = items.some((s) => s.kind === 'script' && s.pty);
+  const monitored = items.some((s) => s.kind === 'script' && s.portCheck);
   const extended =
+    monitored ||
     terminal ||
     profiles.length ||
     items.some((s) => s.kind === 'script' && (s.project || isRemoteShell(s.shell)));
   return readFolder({
     format: 'bashboard',
-    version: terminal ? 3 : extended ? 2 : 1,
+    version: monitored ? 4 : terminal ? 3 : extended ? 2 : 1,
     ...(extended ? { profiles } : {}),
     name: name.slice(0, 512),
     scope,

@@ -21,6 +21,8 @@ export type ProfileRequest =
       secrets: Record<string, string>;
     }
   | { action: 'deleteProfile'; id: string; revision: number };
+export const bundleVersions = [1, 2, 3, 4] as const;
+export type PortCheck = { protocol: 'TCP' | 'UDP'; port: number; graceSeconds: number };
 export interface Script {
   id: string;
   name: string;
@@ -29,6 +31,7 @@ export interface Script {
   cwd: string;
   shell: string;
   pty?: boolean;
+  portCheck?: PortCheck;
   destination?: string;
   sendEnv?: boolean;
   category: string;
@@ -152,14 +155,23 @@ export interface DeletePrompt {
   path: string;
   running: boolean;
 }
+export interface ProcessMember {
+  pid: number;
+  parent?: number;
+  cpuMs?: number;
+  rssBytes?: number;
+}
 export interface ProcessInfo {
   id: string;
+  runId: string;
   pid: number;
   startedAt: number;
   cpuPercent?: number;
   rssBytes?: number;
   health: 'alive' | 'waiting' | 'stopping' | 'exited' | 'restarting';
   children: number[];
+  members: ProcessMember[];
+  portCheck?: PortCheck & { state: 'starting' | 'ready' | 'missing' | 'unknown'; pid?: number };
   ports: { pid: number; protocol: 'TCP' | 'UDP'; port: number }[];
   partial: boolean;
 }
@@ -304,6 +316,33 @@ export function applyChange(previous: Snapshot | null, change: Change): Snapshot
 }
 
 export const isRemoteShell = (shell: string) => shell === 'ssh-sh' || shell === 'docker-sh';
+export const supportsPortCheck = (shell: string) =>
+  typeof shell === 'string' && !isRemoteShell(shell) && !/^wsl(?:\.exe)?$/i.test(shell);
+export function validPortCheck(check: PortCheck, shell: string) {
+  return (
+    supportsPortCheck(shell) &&
+    !!check &&
+    (check.protocol === 'TCP' || check.protocol === 'UDP') &&
+    Number.isInteger(check.port) &&
+    check.port >= 1 &&
+    check.port <= 65535 &&
+    Number.isInteger(check.graceSeconds) &&
+    check.graceSeconds >= 0 &&
+    check.graceSeconds <= 600
+  );
+}
+export function portOptions({
+  portCheck,
+  shell,
+}: Pick<Script, 'portCheck' | 'shell'>): Pick<Script, 'portCheck'> {
+  if (portCheck === undefined) return {};
+  if (!validPortCheck(portCheck, shell))
+    throw Error(
+      'Choose a local port from 1 to 65535 and a startup grace period from 0 to 600 seconds.',
+    );
+  const { protocol, port, graceSeconds } = portCheck;
+  return { portCheck: { protocol, port, graceSeconds } };
+}
 export function remoteOptions({
   shell,
   destination,
@@ -328,6 +367,7 @@ export function definition({
   cwd,
   shell,
   pty,
+  portCheck,
   destination,
   sendEnv,
   category,
@@ -345,6 +385,7 @@ export function definition({
     cwd,
     shell,
     ...(pty === true ? { pty: true } : {}),
+    ...portOptions({ shell, portCheck }),
     ...remoteOptions({ shell, destination, sendEnv }),
     category,
     ...(project ? { project } : {}),

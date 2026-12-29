@@ -10,7 +10,7 @@ import {
 import { dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
-import { splitArgs, remoteOptions } from './model.ts';
+import { splitArgs, remoteOptions, portOptions } from './model.ts';
 import type { Script } from './model.ts';
 declare const __TEST_EDITION__: boolean;
 export const testEdition = typeof __TEST_EDITION__ !== 'undefined' && __TEST_EDITION__;
@@ -94,6 +94,7 @@ export function loadScripts(path: string): Script[] {
       category,
       ...(row.pty ? { pty: true } : {}),
       ...remoteOptions(row),
+      ...portOptions(row),
       ...(row.project ? { project: row.project } : {}),
       ...(row.profile ? { profile: row.profile } : {}),
       env: row.env || {},

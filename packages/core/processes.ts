@@ -2,9 +2,28 @@ import { execFile } from 'node:child_process';
 import { readFile, readdir, readlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import type { ProcessInfo } from './model.ts';
+import type { PortCheck, ProcessInfo, ProcessMember } from './model.ts';
+import { linuxUsage, parsePsTime } from './resources.ts';
 
-type Details = Pick<ProcessInfo, 'children' | 'ports' | 'partial'>;
+type Details = Pick<ProcessInfo, 'children' | 'ports' | 'partial' | 'members'>;
+
+// Inspect sockets already attributed to this run. An unrelated local listener
+// must never count, even if it is using the configured port.
+export function checkPort(
+  check: PortCheck,
+  info: Pick<Details, 'ports' | 'partial'> | undefined,
+  uptimeMs: number,
+): ProcessInfo['portCheck'] {
+  const found = info?.ports.find((p) => p.port === check.port && p.protocol === check.protocol);
+  if (found) return { ...check, state: 'ready', pid: found.pid };
+  if (!info || info.partial) return { ...check, state: 'unknown' };
+  return { ...check, state: uptimeMs < check.graceSeconds * 1000 ? 'starting' : 'missing' };
+}
+
+function usage(member: ProcessMember, cpuMs: number, rssBytes: number) {
+  if (Number.isSafeInteger(cpuMs) && cpuMs >= 0) member.cpuMs = cpuMs;
+  if (Number.isSafeInteger(rssBytes) && rssBytes > 0) member.rssBytes = rssBytes;
+}
 const execute = promisify(execFile);
 const limit = 512;
 const run = async (bin: string, args: string[]) =>
@@ -31,6 +50,7 @@ async function tree(root: number, info: Details, children: (pid: number) => Prom
         }
         seen.add(child);
         info.children.push(child);
+        info.members.push({ pid: child, parent: pid });
       }
     } catch {
       info.partial = true;
@@ -42,10 +62,37 @@ async function linux(output: Map<number, Details>) {
   const sockets = new Map<string, { pid: number; info: Details }>();
   for (const [root, info] of output) {
     await tree(root, info, async (pid) => {
-      const text = await readFile('/proc/' + pid + '/task/' + pid + '/children', 'utf8');
-      return text.trim().split(/\s+/).map(Number);
+      // Linux assigns each child to the thread that launched it. A worker
+      // can own a server even when the main thread has no children.
+      const task = '/proc/' + pid + '/task/';
+      const threads = await readdir(task);
+      if (threads.length > limit) info.partial = true;
+      const result: number[] = [];
+      for (let i = 0; i < Math.min(threads.length, limit); i += 32) {
+        const lists = await Promise.all(
+          threads.slice(i, i + 32).map((tid) =>
+            readFile(task + tid + '/children', 'utf8').catch((error) => {
+              if (error.code !== 'ENOENT') info.partial = true;
+              return '';
+            }),
+          ),
+        );
+        for (const text of lists)
+          if (text.trim()) result.push(...text.trim().split(/\s+/).map(Number));
+      }
+      return result;
     });
-    for (const pid of [root, ...info.children]) {
+    for (const member of info.members) {
+      const { pid } = member;
+      try {
+        const [stat, status] = await Promise.all(
+          ['stat', 'status'].map((name) => readFile('/proc/' + pid + '/' + name, 'utf8')),
+        );
+        const { cpuMs, rssBytes } = linuxUsage(stat, status);
+        usage(member, cpuMs, rssBytes);
+      } catch {
+        // A short-lived process may have exited between samples.
+      }
       const folder = '/proc/' + pid + '/fd/';
       try {
         const fds = await readdir(folder);
@@ -53,7 +100,10 @@ async function linux(output: Map<number, Details>) {
         for (let i = 0; i < Math.min(fds.length, 4096); i += 64) {
           await Promise.all(
             fds.slice(i, i + 64).map(async (fd) => {
-              const target = await readlink(folder + fd).catch(() => '');
+              const target = await readlink(folder + fd).catch((error) => {
+                if (error.code !== 'ENOENT') info.partial = true;
+                return '';
+              });
               const inode = /^socket:\[(\d+)\]$/.exec(target)?.[1];
               if (inode && !sockets.has(inode)) sockets.set(inode, { pid, info });
             }),
@@ -91,20 +141,49 @@ async function native(output: Map<number, Details>) {
         '-NoProfile',
         '-NonInteractive',
         '-Command',
-        '$ErrorActionPreference=\'Stop\'; Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId | ForEach-Object { [Console]::WriteLine("$($_.ProcessId) $($_.ParentProcessId)") }',
+        '$ErrorActionPreference=\'Stop\'; Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,KernelModeTime,UserModeTime,WorkingSetSize,CreationDate | ForEach-Object { [Console]::WriteLine("$($_.ProcessId) $($_.ParentProcessId) $($_.KernelModeTime) $($_.UserModeTime) $($_.WorkingSetSize) $($_.CreationDate.Ticks)") }',
       ])
-    : await run('/bin/ps', ['-axo', 'pid=,ppid=']);
+    : await run('/bin/ps', ['-axo', 'pid=,ppid=,time=,rss=']);
   const children = new Map<number, number[]>();
+  const samples = new Map<number, { cpuMs: number; rssBytes: number; created: number }>();
   for (const row of ps.trim().split('\n')) {
-    const [pid, parent] = row.trim().split(/\s+/).map(Number);
+    const [id, ppid, a, b, c, d] = row.trim().split(/\s+/);
+    const pid = Number(id),
+      parent = Number(ppid);
+    samples.set(
+      pid,
+      windows
+        ? {
+            cpuMs: Math.round((Number(a) + Number(b)) / 10000),
+            rssBytes: Number(c),
+            created: Number(d),
+          }
+        : { cpuMs: parsePsTime(a), rssBytes: Number(b) * 1024, created: 0 },
+    );
     if (!children.has(parent)) children.set(parent, []);
     children.get(parent)!.push(pid);
   }
   const owners = new Map<number, Details>();
   for (const [root, info] of output) {
-    await tree(root, info, async (pid) => children.get(pid) ?? []);
-    for (const pid of [root, ...info.children]) owners.set(pid, info);
+    if (!samples.has(root)) {
+      info.partial = true;
+      continue;
+    }
+    await tree(root, info, async (pid) =>
+      (children.get(pid) ?? []).filter((child) => {
+        // On Windows a detached child can retain the ID of a previous owner.
+        const start = samples.get(pid)?.created,
+          birth = samples.get(child)?.created;
+        return !start || !birth || birth >= start;
+      }),
+    );
+    for (const member of info.members) {
+      owners.set(member.pid, info);
+      const sample = samples.get(member.pid);
+      if (sample) usage(member, sample.cpuMs, sample.rssBytes);
+    }
   }
+  if (!owners.size) return;
   const add = (pid: number, protocol: string, address: string) => {
     const port = Number(/:(\d+)$/.exec(address)?.[1]);
     if (port && (protocol === 'TCP' || protocol === 'UDP'))
@@ -146,7 +225,8 @@ async function native(output: Map<number, Details>) {
 
 export async function inspectProcesses(pids: number[]) {
   const result = new Map<number, Details>();
-  for (const pid of pids) result.set(pid, { children: [], ports: [], partial: false });
+  for (const pid of pids)
+    result.set(pid, { children: [], members: [{ pid }], ports: [], partial: false });
   if (!result.size) return result;
   try {
     if (process.platform === 'linux') await linux(result);

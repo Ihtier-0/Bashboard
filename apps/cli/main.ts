@@ -326,7 +326,7 @@ async function main(args: string[]) {
       const details = (await client.request({ action: 'processes' })) as ProcessInfo[];
       const rows = (s ? [s] : scripts.filter((r) => r.startedAt !== undefined)).map((r) => ({
         ...summary(r),
-        ...details.find((p) => p.id === r.id && p.startedAt === r.startedAt),
+        ...details.find((p) => p.id === r.id && p.runId === r.runId),
         uptimeMs: r.startedAt ? Date.now() - r.startedAt : null,
         lastRun: r.history[0] ?? null,
       }));

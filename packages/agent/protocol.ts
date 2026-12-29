@@ -5,8 +5,10 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Socket } from 'node:net';
 import type { AgentRequest, Change, Reply, Script } from '../core/model.ts';
 
-// Weekly schedules, folder watches and persistent pause require the new scheduler.
-export const VERSION = 11;
+import { validPortCheck, bundleVersions } from '../core/model.ts';
+
+// Older Agents drop port checks on save and omit process tree details.
+export const VERSION = 12;
 export const HOST = '127.0.0.1';
 export const REQUEST_LIMIT = 4 * 1024 * 1024;
 const FRAME_LIMIT = 16 * 1024 * 1024;
@@ -101,6 +103,7 @@ function validScript(s: Script): boolean {
     (s.parameters === undefined || Array.isArray(s.parameters)) &&
     (s.profile === undefined || id(s.profile)) &&
     (s.pty === undefined || typeof s.pty === 'boolean') &&
+    (s.portCheck === undefined || validPortCheck(s.portCheck, s.shell)) &&
     (s.destination === undefined || field(s.destination)) &&
     (s.sendEnv === undefined || typeof s.sendEnv === 'boolean') &&
     (s.project === undefined ||
@@ -181,7 +184,7 @@ export function validRequest(r: AgentRequest): boolean {
         r.category.length <= 512 &&
         !!r.folder &&
         r.folder.format === 'bashboard' &&
-        (r.folder.version === 1 || r.folder.version === 2) &&
+        bundleVersions.includes(r.folder.version) &&
         id(r.folder.name) &&
         Array.isArray(r.folder.items) &&
         r.folder.items.length > 0 &&

@@ -15,20 +15,24 @@ export interface Resources {
 }
 
 let ticksPerSecond: number | undefined;
+export function linuxUsage(stat: string, status: string): Resources {
+  ticksPerSecond ??= Number(
+    execFileSync('/usr/bin/getconf', ['CLK_TCK'], { encoding: 'utf8', timeout: 1000 }),
+  );
+  if (!ticksPerSecond) throw Error('Clock tick frequency unavailable');
+  // comm can contain spaces and closing parentheses. The next field is #3.
+  const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+  const cpuMs = Math.round(((Number(fields[11]) + Number(fields[12])) * 1000) / ticksPerSecond);
+  const peakRssBytes = Number(/^VmHWM:\s+(\d+) kB/m.exec(status)?.[1]) * 1024;
+  const rssBytes = Number(/^VmRSS:\s+(\d+) kB/m.exec(status)?.[1]) * 1024;
+  return { cpuMs, peakRssBytes, rssBytes };
+}
 function linux(pid: number): Resources | undefined {
   try {
-    ticksPerSecond ??= Number(
-      execFileSync('/usr/bin/getconf', ['CLK_TCK'], { encoding: 'utf8', timeout: 1000 }),
+    return linuxUsage(
+      readFileSync('/proc/' + pid + '/stat', 'utf8'),
+      readFileSync('/proc/' + pid + '/status', 'utf8'),
     );
-    if (!ticksPerSecond) return;
-    const stat = readFileSync('/proc/' + pid + '/stat', 'utf8');
-    // comm can contain spaces and closing parentheses. The next field is #3.
-    const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
-    const cpuMs = Math.round(((Number(fields[11]) + Number(fields[12])) * 1000) / ticksPerSecond);
-    const status = readFileSync('/proc/' + pid + '/status', 'utf8');
-    const peakRssBytes = Number(/^VmHWM:\s+(\d+) kB/m.exec(status)?.[1]) * 1024;
-    const rssBytes = Number(/^VmRSS:\s+(\d+) kB/m.exec(status)?.[1]) * 1024;
-    return { cpuMs, peakRssBytes, rssBytes };
   } catch {
     return;
   }
