@@ -317,7 +317,17 @@ export function Library({
         {menu === key && (
           <div className="row-menu" onClick={() => setMenu('')}>
             {flow ? (
-              <button onClick={pick}>{t('Graph')}</button>
+              <>
+                <button onClick={pick}>{t('Graph')}</button>
+                <button
+                  className="as-template"
+                  onClick={() =>
+                    navigate({ view: 'workflow', flow: { create: true, template: s.id } })
+                  }
+                >
+                  {t('Use as template')}
+                </button>
+              </>
             ) : (
               <>
                 {!['task', 'make', 'npm', 'direct'].includes(s.shell) && (

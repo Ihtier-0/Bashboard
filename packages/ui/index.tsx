@@ -272,7 +272,7 @@ function App() {
       setDraft({
         ...copy,
         id: '',
-        name: copy.name + ' ' + t('Copy suffix'),
+        name: copy.name + ' ' + t('(copy)'),
         path: '',
         profile: undefined,
         sendEnv: undefined,
@@ -334,6 +334,8 @@ function App() {
       return;
     }
     if (target.view === 'workflow') {
+      if (target.flow.template && !snap?.workflows.some((w) => w.id === target.flow.template))
+        return setError(t('Workflow changed. Reopen it and try again.'));
       if (
         flowDirty &&
         flow?.plan === target.flow.plan &&

@@ -22,6 +22,20 @@ import { removeNode, toggleParent } from './workflow-layout.ts';
 import { Runs, duration } from './Runs.tsx';
 import './workflows.css';
 
+function newDraft(snap: Snapshot, template: string | undefined, t: T): Workflow {
+  const source = snap.workflows.find((w) => w.id === template);
+  const draft = { id: '', revision: 0, name: '', failFast: true };
+  if (!source) return { ...draft, steps: [newStep(snap.scripts[0]?.id ?? '', 0)] };
+  const names = new Set(snap.workflows.map((w) => w.name.toLowerCase()));
+  let suffix = ' ' + t('(copy)');
+  for (let n = 2; ; n++) {
+    const name = source.name.slice(0, 100 - suffix.length).trimEnd() + suffix;
+    if (!names.has(name.toLowerCase()))
+      return { ...draft, name, failFast: source.failFast, steps: structuredClone(source.steps) };
+    suffix = ' ' + t('(copy)') + ' ' + n;
+  }
+}
+
 type Props = {
   context: ScriptContext;
   startWorkflow: (plan: Workflow) => Promise<void>;
@@ -81,15 +95,7 @@ export function Workflows({
   if (!recent && archive) records.push(archive);
   const active = records.find((r) => !r.finishedAt);
   const [draft, setDraft] = useState<Workflow | undefined>(() =>
-    flow.create
-      ? {
-          id: '',
-          revision: 0,
-          name: '',
-          failFast: true,
-          steps: [newStep(scripts[0]?.id ?? '', 0)],
-        }
-      : undefined,
+    flow.create ? newDraft(snap, flow.template, t) : undefined,
   );
   const [focus, setFocus] = useState(flow.node);
   const [busy, setBusy] = useState(false);
@@ -150,7 +156,10 @@ export function Workflows({
     result = results?.[index];
   const script = (id: string) => scripts.find((s) => s.id === id);
   const names = steps.map(
-    (s, i) => results?.[i].name ?? script(s.script)?.name ?? t('Script not found'),
+    (s, i) =>
+      results?.[i].name ??
+      script(s.script)?.name ??
+      t(s.script ? 'Script not found' : 'Choose a script'),
   );
   const missing = saved?.steps.some((s) => !script(s.script));
   const labels = scripts.map((s) => (s.category ? s.category + ' / ' : '') + s.name);
@@ -174,6 +183,18 @@ export function Workflows({
   }
   function change(patch: Partial<WorkflowStep>) {
     update({ steps: steps.map((s, i) => (i === index ? { ...s, ...patch } : s)) });
+  }
+  function applyTemplate(key: string) {
+    // Leave nodes unbound. The user must choose what each one runs.
+    const first = newStep('', 0);
+    const steps =
+      key === 'join'
+        ? [first, newStep('', 0), { ...newStep('', 0), after: [1, 2] }]
+        : key === 'approval'
+          ? [first, { ...newStep('', 1), confirm: true }]
+          : [first, newStep('', 1), newStep('', 2)];
+    update({ steps });
+    setFocus(0);
   }
   function connect(from: number, to: number) {
     update({ steps: toggleParent(steps, from, to) });
@@ -391,6 +412,29 @@ export function Workflows({
           <div className="wf-row wf-bar">
             {draft ? (
               <>
+                {flow.create &&
+                  !flow.template &&
+                  steps.length === 1 &&
+                  step.script === scripts[0]?.id &&
+                  !step.confirm &&
+                  !step.retries && (
+                    <select
+                      className="wf-template"
+                      aria-label={t('Start from a template')}
+                      value=""
+                      onChange={(e) => applyTemplate(e.target.value)}
+                    >
+                      <option disabled value="">
+                        {t('Start from a template')}
+                      </option>
+                      <option value="sequence">{t('Three steps in sequence')}</option>
+                      <option value="join">{t('Parallel branches and join')}</option>
+                      <option value="approval">{t('Check and approve')}</option>
+                    </select>
+                  )}
+                {flow.template && (
+                  <small className="muted">{t('The new workflow uses the same scripts.')}</small>
+                )}
                 <span className="wf-undo-group">
                   <button
                     className="wf-undo"
@@ -544,7 +588,7 @@ export function Workflows({
                     >
                       {!script(step.script) && (
                         <option disabled value={step.script}>
-                          {t('Script not found')}
+                          {t(step.script ? 'Script not found' : 'Choose a script')}
                         </option>
                       )}
                       {scripts.map((s, i) => (

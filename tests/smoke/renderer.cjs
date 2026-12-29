@@ -94,6 +94,17 @@ async function run() {
     "document.querySelector('article .wf-node') && !document.querySelector('dialog.workflows')",
   );
   await contents.executeJavaScript(
+    "const preset=document.querySelector('.wf-template');preset.value='join';preset.dispatchEvent(new Event('change',{bubbles:true}))",
+  );
+  await waitFor(
+    "document.querySelectorAll('.wf-node').length===3 && document.querySelectorAll('.wf-edge').length===2 && !document.querySelector('.wf-script select').value && document.querySelector('.wf-save').disabled",
+  );
+  await capture('workflow-template');
+  await click('.wf-undo');
+  await waitFor(
+    "document.querySelectorAll('.wf-node').length===1 && document.querySelector('.wf-script select').value==='smoke'",
+  );
+  await contents.executeJavaScript(
     `const wfTitle=document.querySelector('.wf-input');wfTitle.focus();document.execCommand('insertText',false,'Build & test')`,
   );
   await click('.wf-gate');
@@ -899,6 +910,26 @@ async function run() {
   console.log(
     'Folder selection, workflow overlap, cancelled forms, scoped restart and mixed stop OK',
   );
+  await click('.flow-entry .more');
+  await click('.flow-entry + .row-menu .as-template');
+  await waitFor(
+    "document.querySelector('.wf-input')?.value.includes('(копия)') && !!document.querySelector('.wf-save:enabled')",
+  );
+  const beforeCopy = await rpc({ action: 'snapshot' });
+  const copyTitle = await contents.executeJavaScript("document.querySelector('.wf-input').value");
+  await click('.wf-save');
+  await waitFor("!document.querySelector('.wf-save') && !!document.querySelector('.wf-edit')");
+  const afterCopy = await rpc({ action: 'snapshot' });
+  const copyPlan = afterCopy.workflows.find((w) => w.name === copyTitle);
+  if (
+    !copyPlan ||
+    afterCopy.workflows.length !== beforeCopy.workflows.length + 1 ||
+    afterCopy.scripts.length !== beforeCopy.scripts.length ||
+    !beforeCopy.workflows.some((w) => JSON.stringify(w.steps) === JSON.stringify(copyPlan.steps)) ||
+    afterCopy.workflowRuns.some((r) => r.workflowId === copyPlan.id)
+  )
+    throw Error('Template copy failed');
+  console.log('Workflow templates, undo and independent copy with shared scripts OK');
   if (process.platform === 'win32') {
     await win.loadFile(join(__dirname, '../../dist/desktop/index.html'));
     await waitFor("!!document.querySelector('.settings-button')");

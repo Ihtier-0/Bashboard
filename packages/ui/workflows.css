@@ -94,6 +94,10 @@
   color: var(--muted);
   font-size: 12px;
 }
+.wf-template {
+  max-width: min(220px, 100%);
+  text-overflow: ellipsis;
+}
 .wf-input {
   margin-top: 5px;
   width: 100%;

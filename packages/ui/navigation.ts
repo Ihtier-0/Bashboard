@@ -6,7 +6,13 @@ export type LibraryDialog =
   | { view: 'automation'; target: RuleTarget }
   | { view: 'settings' | 'processes' }
   | { view: 'category'; category: string; scope?: string };
-export type FlowSelection = { plan?: string; run?: string; node?: number; create?: boolean };
+export type FlowSelection = {
+  plan?: string;
+  run?: string;
+  node?: number;
+  create?: boolean;
+  template?: string;
+};
 export type Destination =
   | LibraryDialog
   | { view: 'workflow'; flow: FlowSelection; start?: boolean }
