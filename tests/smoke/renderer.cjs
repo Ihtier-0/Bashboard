@@ -709,6 +709,23 @@ async function run() {
     "document.querySelectorAll('.script').length===1 && document.querySelector('.tree').textContent.includes('Template test')",
   );
   await capture('project');
+  await click('.tree .script .more');
+  await click('.auto-item');
+  await click('.trigger-interval');
+  await waitFor("document.querySelector('.automation input[type=number]')?.value==='30'");
+  await capture('automation');
+  await click('.save-rule');
+  await waitFor("!!document.querySelector('.script-icon[data-auto]')");
+  await click('.settings-button');
+  await click('.settings-rules summary');
+  await click('.settings-rules button');
+  await waitFor("!!document.querySelector('.trigger-status')");
+  await click('.disable-rule');
+  await waitFor(
+    "!document.querySelector('.script-icon[data-auto]')&&!document.querySelector('.settings-rules')",
+  );
+  await click('.settings .primary');
+  console.log('Enable and disable automatic runs OK');
   await click('.settings-button');
   await click('.theme-option.vscode');
   await waitFor("document.body.dataset.follow==='vscode'");

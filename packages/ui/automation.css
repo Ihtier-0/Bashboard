@@ -1,0 +1,90 @@
+.entry-icon[data-auto] {
+  position: relative;
+}
+.entry-icon[data-auto]::after {
+  content: '';
+  position: absolute;
+  right: -3px;
+  bottom: -2px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  border: 1.5px solid var(--panel);
+  background: var(--blue);
+}
+.dialog.popover.automation {
+  width: min(465px, calc(100vw - 24px));
+  gap: 15px;
+}
+.automation strong,
+.automation [role='alert'],
+.trigger-status,
+.settings-rules button {
+  overflow-wrap: anywhere;
+}
+.automation p {
+  margin: 0;
+  line-height: 1.55;
+}
+.automation label,
+.trigger-status,
+.trigger-options {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+.automation .field-row input {
+  min-width: 0;
+  flex: 1;
+}
+.trigger-options {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--bg);
+}
+.trigger-options button {
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid transparent;
+  padding: 7px 3px;
+  font-size: 12px;
+  line-height: 1.2;
+}
+.trigger-options button[aria-pressed='true'] {
+  color: var(--accent);
+  border-color: var(--border);
+  background: var(--panel);
+}
+.trigger-status {
+  border-left: 2px solid var(--accent);
+  padding-left: 12px;
+  color: var(--text);
+}
+.automation [role='alert'],
+.automation .disable-rule {
+  color: var(--danger);
+}
+.automation .disable-rule {
+  margin-right: auto;
+  background: transparent;
+}
+.settings-rules summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.settings-rules button {
+  width: 100%;
+  margin-top: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  background: transparent;
+}
+.settings-rules button small {
+  flex: none;
+  color: var(--muted);
+}

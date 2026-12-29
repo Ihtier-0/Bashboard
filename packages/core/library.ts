@@ -13,7 +13,8 @@ export function entries<T extends Script>(scripts: T[], workflows: Workflow[]): 
   }
   return ordered([...flows.filter((w) => w.position === undefined), ...rows]);
 }
-export const rowFor = (s: Item): Row => ('steps' in s ? { workflow: s.id } : { id: s.id });
+export const rowFor = (s: Item): Exclude<Row, { category: string }> =>
+  'steps' in s ? { workflow: s.id } : { id: s.id };
 
 // The config has a single level of categories. Preserve root order, including
 // ungrouped scripts between categories, when moving or saving a row.

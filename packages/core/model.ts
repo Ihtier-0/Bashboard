@@ -96,9 +96,29 @@ export interface Preferences {
 }
 export type Row = { id: string } | { category: string } | { workflow: string };
 export type ExportTarget = Row | 'library';
+export type RuleTarget = Exclude<Row, { category: string }>;
+export type Schedule =
+  | { kind: 'interval'; minutes: number }
+  | { kind: 'daily'; time: string }
+  | { kind: 'file'; path: string };
+export interface Rule {
+  target: RuleTarget;
+  schedule: Schedule;
+  revision: string;
+  nextAt?: number;
+  lastAt?: number;
+  result?: 'started' | 'skipped' | 'blocked';
+}
+export type RuleRequest = {
+  action: 'automation';
+  target: RuleTarget;
+  schedule: Schedule | null;
+  previous?: string;
+};
 export type Move = { action: 'move'; from: Row; to?: Row; position: 'before' | 'after' | 'on' };
 export type SourceEdit = { value: string; original: string | null };
 export interface Snapshot {
+  rules?: Rule[];
   profiles?: Profile[];
   workflows: Workflow[];
   workflowRuns: WorkflowRun[];
@@ -128,6 +148,7 @@ export interface ProcessInfo {
   partial: boolean;
 }
 export type Request =
+  | RuleRequest
   | ProfileRequest
   | WorkflowRequest
   | { action: 'exportFolder'; target: ExportTarget; preview: FolderFile }

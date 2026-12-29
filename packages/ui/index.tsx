@@ -9,6 +9,9 @@ import type { Discovery } from '../core/model.ts';
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
+import { AutomationDialog, ruleName } from './Automation.tsx';
+import type { RuleTarget } from '../core/model.ts';
+import './automation.css';
 import { FolderDialog } from './FolderDialog.tsx';
 import { CategoryActions } from './CategoryActions.tsx';
 import { Processes } from './Processes.tsx';
@@ -111,6 +114,7 @@ function App() {
   const [flowDirty, setFlowDirty] = useState(false);
   const [dialog, setDialog] = useState<LibraryDialog>();
   const [manageProfiles, setManageProfiles] = useState(false);
+  const [selectedRule, setSelectedRule] = useState<RuleTarget>();
   const [initialSource, setInitialSource] = useState('');
   const [destination, setDestination] = useState<Destination>();
   useEffect(() => {
@@ -312,6 +316,11 @@ function App() {
       api?.postMessage({ destination: target });
       return;
     }
+    if (target.view === 'automation') {
+      setError('');
+      setSelectedRule(target.target);
+      return;
+    }
     if (target.view === 'workflow') {
       if (
         flowDirty &&
@@ -476,10 +485,48 @@ function App() {
       {dialog?.view === 'settings' && (
         <Settings
           prefs={snap.preferences}
+          rules={
+            snap.rules?.length ? (
+              <details className="settings-rules">
+                <summary>
+                  {t('Automatic runs')} · {snap.rules.length}
+                </summary>
+                {snap.rules.map((rule) => (
+                  <button
+                    type="button"
+                    key={rule.revision}
+                    onClick={() => {
+                      setError('');
+                      setSelectedRule(rule.target);
+                    }}
+                  >
+                    {ruleName(snap, rule.target) ?? t('Item no longer exists')}
+                    <small>
+                      {rule.schedule.kind === 'daily'
+                        ? rule.schedule.time
+                        : rule.schedule.kind === 'interval'
+                          ? rule.schedule.minutes + ' ' + t('min')
+                          : t('File change')}
+                    </small>
+                  </button>
+                ))}
+              </details>
+            ) : undefined
+          }
           {...{ t, execute, close }}
           openProfiles={() => {
             setError('');
             setManageProfiles(true);
+          }}
+        />
+      )}
+      {selectedRule && (
+        <AutomationDialog
+          target={selectedRule}
+          {...{ snap, t, execute, error }}
+          close={() => {
+            setSelectedRule(undefined);
+            setError('');
           }}
         />
       )}

@@ -1,3 +1,5 @@
+import { targetKey } from './automation.ts';
+import type { Rule, RuleTarget } from './model.ts';
 import type { StoredProfile } from './profiles.ts';
 import { summarize, type Workflow, type WorkflowRun, type WorkflowSummary } from './workflow.ts';
 import { MAX_ARCHIVE } from './log-buffer.ts';
@@ -28,6 +30,7 @@ export class Storage {
        PRAGMA busy_timeout = 2500;
        CREATE TABLE IF NOT EXISTS workflows(id TEXT PRIMARY KEY, definition TEXT NOT NULL);
        CREATE TABLE IF NOT EXISTS profiles(id TEXT PRIMARY KEY, definition TEXT NOT NULL);
+       CREATE TABLE IF NOT EXISTS automation(target TEXT PRIMARY KEY, definition TEXT NOT NULL);
        CREATE TABLE IF NOT EXISTS workflow_runs(
          workflow TEXT NOT NULL, id TEXT PRIMARY KEY, finishedAt INTEGER NOT NULL,
          summary TEXT NOT NULL, graph TEXT NOT NULL);
@@ -124,6 +127,20 @@ export class Storage {
       theme: theme === 'dark' || theme === 'light' ? theme : 'system',
       vscodeTheme: vscodeTheme === 'dark' || vscodeTheme === 'light' ? vscodeTheme : 'system',
     };
+  }
+  rules(): Rule[] {
+    return this.db
+      .prepare('SELECT definition FROM automation ORDER BY rowid')
+      .all()
+      .map((row) => JSON.parse(String(row.definition)));
+  }
+  saveRule(rule: Rule) {
+    this.db
+      .prepare('INSERT OR REPLACE INTO automation VALUES(?,?)')
+      .run(targetKey(rule.target), JSON.stringify(rule));
+  }
+  removeRule(target: RuleTarget) {
+    this.db.prepare('DELETE FROM automation WHERE target=?').run(targetKey(target));
   }
   profiles(): StoredProfile[] {
     return this.db

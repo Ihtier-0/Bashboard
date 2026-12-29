@@ -337,6 +337,26 @@ test('desktop and extension upgrade a shared Agent only after scripts and approv
   }
 });
 
+test('a configured rule keeps the Agent alive until disabled by the other client', async (t) => {
+  const f = fixture(t);
+  const ext = f.client(extension),
+    app = f.client();
+  const target = { id: 'a' };
+  await ext.request({ action: 'automation', target, schedule: { kind: 'interval', minutes: 100 } });
+  const pid = ext.pid;
+  const revision = (await snapshot(ext)).rules![0].revision;
+  ext.close();
+  await delay(1050);
+  try {
+    await app.connect();
+    assert.equal(app.pid, pid);
+    assert.equal((await snapshot(app)).rules![0].revision, revision);
+  } finally {
+    await app.request({ action: 'automation', target, schedule: null, previous: revision });
+  }
+  assert.deepEqual((await snapshot(app)).rules, []);
+});
+
 test('review streams output, blocks stale approval and stops only the listed runs', async (t) => {
   const f = fixture(t);
   const old = await peer(f.dir);

@@ -87,12 +87,14 @@ export function useModal() {
 }
 export function Settings({
   prefs,
+  rules,
   openProfiles,
   t,
   execute,
   close,
 }: {
   prefs: Preferences;
+  rules?: React.ReactNode;
   openProfiles: () => void;
   t: T;
   execute: Execute;
@@ -296,6 +298,7 @@ export function Settings({
         {t('Environment profiles')}
         <span>›</span>
       </button>
+      {rules}
       {__TEST_EDITION__ && (
         <div>
           <button

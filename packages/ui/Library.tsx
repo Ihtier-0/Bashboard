@@ -1,3 +1,4 @@
+import { matchesTarget } from './Automation.tsx';
 import type { Destination } from './navigation.ts';
 import { Logo, Glyph } from './Dialogs.tsx';
 import { inScope } from './scope.ts';
@@ -195,6 +196,7 @@ export function Library({
     if (hidden) continue;
     const flow = 'steps' in s;
     const row = rowFor(s);
+    const automatic = snap.rules?.some((r) => matchesTarget(r.target, row));
     const key = (flow ? 'w:' : 's:') + s.id;
     const lastRun = flow ? latest(s.id) : undefined;
     const active = flow ? !!lastRun && !lastRun.finishedAt : running(s);
@@ -242,7 +244,8 @@ export function Library({
         >
           <button title={s.name + ' · ' + details} className="script-label" onClick={pick}>
             <span
-              title={label}
+              title={label + (automatic ? ' · ' + t('Automatic run') : '')}
+              data-auto={automatic || undefined}
               aria-label={label}
               className={'entry-icon ' + (flow ? 'flow-icon ' : 'script-icon ') + status}
             >
@@ -342,6 +345,13 @@ export function Library({
                 </button>
               </>
             )}
+            <button
+              className="auto-item"
+              onClick={() => navigate({ view: 'automation', target: row })}
+            >
+              {t('Automatic run')}
+              {automatic ? ' ✓' : ''}
+            </button>
             <button
               className="export-item"
               onClick={() => navigate({ view: 'transfer', target: row })}

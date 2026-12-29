@@ -1,3 +1,5 @@
+import { Automation } from './automation.ts';
+import type { RuleTarget } from './model.ts';
 import { bind, definitions, type Values } from './parameters.ts';
 import { WorkflowRunner, type StepExecution } from './workflow-runner.ts';
 import { LogBuffer } from './log-buffer.ts';
@@ -53,6 +55,7 @@ export class Engine extends EventEmitter {
   readonly path: string;
   private scripts: Script[];
   private profiles: Profiles;
+  private automation: Automation;
   private monitor = new ResourceMonitor();
   private active = new Map<string, Active>();
   private inspection?: Promise<ProcessInfo[]>;
@@ -101,8 +104,51 @@ export class Engine extends EventEmitter {
       const h = (this.histories[s.id] = this.storage.history(s.id));
       if (h.length) this.logs.set(s.id, this.storage.log(s.id, h[0].id).slice(-MAX_LOG));
     }
+    this.automation = new Automation(this.storage, {
+      path: (p) => this.file(p),
+      update: () => this.update(),
+      check: (target) => {
+        if ('id' in target) this.checkDefaults(target.id);
+        else {
+          const plan = this.planFor(target);
+          for (const node of plan.steps) {
+            if (node.confirm)
+              throw Error('Remove manual approvals before enabling automatic runs.');
+            this.checkDefaults(node.script);
+          }
+        }
+      },
+      busy: (target) => {
+        const reserved = (id: string) => this.active.has(id) || !!this.workflows.owner(id);
+        return 'id' in target
+          ? reserved(target.id)
+          : !!this.workflows
+              .snapshot()
+              .workflows.find((w) => w.id === target.workflow)
+              ?.steps.some((step) => reserved(step.script));
+      },
+      start: (target) => {
+        if ('id' in target) this.run(target.id);
+        else {
+          const plan = this.planFor(target);
+          this.workflows.request({ action: 'runWorkflow', id: plan.id, revision: plan.revision });
+        }
+      },
+    });
+  }
+  private planFor(target: Extract<RuleTarget, { workflow: string }>) {
+    const plan = this.workflows.snapshot().workflows.find((w) => w.id === target.workflow);
+    if (!plan) throw Error('Item no longer exists');
+    return plan;
+  }
+  get automated() {
+    return this.automation.active;
+  }
+  stopScheduling() {
+    this.automation.close();
   }
   close() {
+    this.stopScheduling();
     this.monitor.close();
     this.working.close();
     this.storage.close();
@@ -134,6 +180,7 @@ export class Engine extends EventEmitter {
     return {
       ...this.workflows.snapshot(),
       profiles: this.profiles.list(),
+      rules: this.automation.list(),
       configPath: this.path,
       preferences: this.preferences,
       platform: process.platform,
@@ -518,6 +565,7 @@ export class Engine extends EventEmitter {
     for (const id of this.active.keys()) this.stopProcess(id);
   }
   request(req: Request): unknown {
+    if (req.action === 'automation') return this.automation.save(req);
     if (req.action === 'saveProfile' || req.action === 'deleteProfile') {
       const id = this.profiles.change(
         req,
@@ -604,11 +652,16 @@ export class Engine extends EventEmitter {
       return this.save(req.script, req.content);
     }
     switch (req.action) {
+      case 'deleteWorkflow': {
+        const result = this.workflows.request(req);
+        this.automation.forget({ workflow: req.id });
+        this.update();
+        return result;
+      }
       case 'runWorkflow':
       case 'workflowHistory':
       case 'workflowRun':
       case 'saveWorkflow':
-      case 'deleteWorkflow':
       case 'stopWorkflow':
       case 'approveStep':
       case 'runSequence':
@@ -728,9 +781,11 @@ export class Engine extends EventEmitter {
             this.script(id).category,
           ),
         );
+        this.automation.forget({ id });
         this.working.drop(id);
         this.storage.remove(id);
         this.logs.delete(id);
+        this.update();
         break;
       case 'input': {
         const a = this.active.get(id);

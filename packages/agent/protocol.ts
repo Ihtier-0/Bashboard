@@ -117,6 +117,14 @@ export function validRequest(r: AgentRequest): boolean {
   switch (r.action) {
     case 'addExamples':
       return true;
+    case 'automation':
+      return (
+        row(r.target) &&
+        !('category' in r.target) &&
+        (r.previous === undefined || id(r.previous)) &&
+        (r.schedule === null ||
+          (!!r.schedule && ['interval', 'daily', 'file'].includes(r.schedule.kind)))
+      );
     case 'saveProfile':
       return (
         (r.id === undefined

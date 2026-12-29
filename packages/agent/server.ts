@@ -64,6 +64,7 @@ export async function startAgent(location: Location, idleMs = 300_000) {
     if (closing) return;
     closing = true;
     clearTimeout(idle);
+    engine.stopScheduling();
     engine.stopAll();
     if (!engine.busy) finish();
   }
@@ -83,7 +84,8 @@ export async function startAgent(location: Location, idleMs = 300_000) {
     clearTimeout(idle);
     if (closing) {
       if (!engine.busy) finish();
-    } else if (!clients.size && !engine.busy) idle = setTimeout(shutdown, idleMs);
+    } else if (!clients.size && !engine.busy && !engine.automated)
+      idle = setTimeout(shutdown, idleMs);
   }
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);

@@ -1,6 +1,31 @@
 import type { Request } from '../core/model.ts';
 export type Execute = (request: Request) => Promise<unknown>;
 export const ru = {
+  'Automatic run': 'Автозапуск',
+  'Automatic runs': 'Автозапуски',
+  'Local time on the Agent host': 'Местное время на компьютере с Agent',
+  'Repeat every (minutes)': 'Интервал в минутах',
+  'File change': 'Изменение файла',
+  'File to watch': 'Отслеживаемый файл',
+  'Choose a local file to watch.': 'Выберите локальный файл для отслеживания.',
+  'Choose a valid time or interval.': 'Проверьте время или интервал.',
+  'Automation changed. Reopen it and try again.': 'Правило изменилось. Откройте его заново.',
+  'Up to 64 automatic runs can be configured.': 'Можно настроить до 64 автозапусков.',
+  'Remove manual approvals before enabling automatic runs.':
+    'Для автозапуска уберите ручные подтверждения из сценария.',
+  'The Agent stays running after you close both clients. Runs use defaults and skip busy scripts. Missed runs are not replayed.':
+    'Agent продолжит работу после закрытия обоих клиентов. Используются параметры по умолчанию. Занятые скрипты и пропущенные запуски не ставятся в очередь.',
+  'Only watch trusted files. Avoid files written by this run.':
+    'Выбирайте доверенный файл, который этот запуск не меняет.',
+  'Next run': 'Следующий запуск',
+  'Started automatically': 'Запущено автоматически',
+  'Could not start. Check the run settings.': 'Запустить не удалось. Проверьте параметры.',
+  Daily: 'Ежедневно',
+  Interval: 'Интервал',
+  Enable: 'Включить',
+  Enabled: 'Включено',
+  Disable: 'Отключить',
+  min: 'мин',
   'Slower runs': 'Замедление запуска',
   'Keep in system tray when closing': 'При закрытии сворачивать в системный трей',
   'Increase value': 'Увеличить значение',

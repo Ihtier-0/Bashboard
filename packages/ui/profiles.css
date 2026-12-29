@@ -1,8 +1,8 @@
 .profiles .back-profile {
- color: var(--accent);
- background: transparent;
- border: none;
- padding: 5px 0;
+  color: var(--accent);
+  background: transparent;
+  border: none;
+  padding: 5px 0;
 }
 .dialog.popover.profiles {
   width: min(540px, calc(100vw - 24px));
