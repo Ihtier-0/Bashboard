@@ -18,7 +18,12 @@ dialog.showSaveDialog = async (options) => ({
   canceled: false,
   filePath: options.defaultPath?.endsWith('.json') ? folderPath : exportPath,
 });
-dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folderPath] });
+const watchRoot = join(dirname(process.env.BASHBOARD_CONFIG), 'watch-sample');
+require('node:fs').mkdirSync(watchRoot, { recursive: true });
+dialog.showOpenDialog = async (options) => ({
+  canceled: false,
+  filePaths: [options.properties.includes('openDirectory') ? watchRoot : folderPath],
+});
 require('../../dist/desktop/main.cjs');
 
 async function run() {
@@ -795,6 +800,54 @@ async function run() {
   );
   await click('.settings .primary');
   console.log('Enable and disable automatic runs OK');
+  const openAutomation = async () => {
+    await click('.tree .script .more');
+    await click('.auto-item');
+    await waitFor("!!document.querySelector('.automation[open]')");
+  };
+  await openAutomation();
+  await click('.weekdays');
+  await click('.trigger-days [data-day="3"]');
+  const fourDays = "document.querySelectorAll('.trigger-days [aria-pressed=true]').length===4";
+  await waitFor(fourDays);
+  await capture('weekday-schedule');
+  await click('.save-rule');
+  const enabled =
+    "!!document.querySelector('.script-icon[data-auto=active]') && !document.querySelector('.automation')";
+  await waitFor(enabled);
+  await openAutomation();
+  await waitFor(fourDays);
+  await click('.pause-rule');
+  await waitFor(
+    "!!document.querySelector('.script-icon[data-auto=paused]') && !document.querySelector('.automation')",
+  );
+  await openAutomation();
+  await waitFor(fourDays);
+  await click('.save-rule');
+  await waitFor(enabled);
+  await openAutomation();
+  await click('.trigger-file');
+  await click('.watch-folder');
+  await click('.watch-browse');
+  await contents.executeJavaScript("typeField('.watch-patterns','../x')");
+  await waitFor("document.querySelector('.save-rule').disabled");
+  await contents.executeJavaScript("typeField('.watch-patterns','*.ts, *.tsx')");
+  await click('.watch-recursive input');
+  await waitFor("!document.querySelector('.save-rule').disabled");
+  await capture('folder-watch');
+  await click('.save-rule');
+  await waitFor(enabled);
+  await openAutomation();
+  await waitFor(
+    "document.querySelector('.watch-recursive input')?.checked && document.querySelector('.watch-patterns').value==='*.ts, *.tsx'",
+  );
+  require('node:fs').writeFileSync(join(watchRoot, 'sample.ts'), 'export {}');
+  await waitFor(
+    "window.bashboard.request({action:'snapshot'}).then(({value})=>value.rules?.[0]?.result==='started')",
+  );
+  await click('.disable-rule');
+  await waitFor("!document.querySelector('.script-icon[data-auto]')");
+  console.log('Weekday selection, pause, resume and real folder trigger OK');
   await click('.tree .script .more');
   await click('.auto-item');
   await click('.trigger-webhook');

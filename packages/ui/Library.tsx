@@ -196,7 +196,7 @@ export function Library({
     if (hidden) continue;
     const flow = 'steps' in s;
     const row = rowFor(s);
-    const automatic = snap.rules?.some((r) => matchesTarget(r.target, row));
+    const automatic = snap.rules?.find((r) => matchesTarget(r.target, row));
     const key = (flow ? 'w:' : 's:') + s.id;
     const lastRun = flow ? latest(s.id) : undefined;
     const active = flow ? !!lastRun && !lastRun.finishedAt : running(s);
@@ -244,8 +244,13 @@ export function Library({
         >
           <button title={s.name + ' · ' + details} className="script-label" onClick={pick}>
             <span
-              title={label + (automatic ? ' · ' + t('Automatic run') : '')}
-              data-auto={automatic || undefined}
+              title={
+                label +
+                (automatic
+                  ? ' · ' + t('Automatic run') + (automatic.paused ? ' · ' + t('Paused') : '')
+                  : '')
+              }
+              data-auto={automatic ? (automatic.paused ? 'paused' : 'active') : undefined}
               aria-label={label}
               className={'entry-icon ' + (flow ? 'flow-icon ' : 'script-icon ') + status}
             >
@@ -360,7 +365,7 @@ export function Library({
               onClick={() => navigate({ view: 'automation', target: row })}
             >
               {t('Automatic run')}
-              {automatic ? ' ✓' : ''}
+              {automatic?.paused ? ' · ' + t('Paused') : automatic ? ' ✓' : ''}
             </button>
             <button
               className="export-item"

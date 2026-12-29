@@ -9,7 +9,7 @@ import type { Discovery } from '../core/model.ts';
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
-import { AutomationDialog, ruleName } from './Automation.tsx';
+import { AutomationDialog, ruleName, ruleSummary } from './Automation.tsx';
 import type { RuleTarget } from '../core/model.ts';
 import './automation.css';
 import { FolderDialog } from './FolderDialog.tsx';
@@ -514,16 +514,8 @@ function App() {
                       setSelectedRule(rule.target);
                     }}
                   >
-                    {ruleName(snap, rule.target) ?? t('Item no longer exists')}
-                    <small>
-                      {rule.schedule.kind === 'daily'
-                        ? rule.schedule.time
-                        : rule.schedule.kind === 'interval'
-                          ? rule.schedule.minutes + ' ' + t('min')
-                          : rule.schedule.kind === 'webhook'
-                            ? t('Webhook')
-                            : t('File change')}
-                    </small>
+                    <span>{ruleName(snap, rule.target) ?? t('Item no longer exists')}</span>
+                    <small>{ruleSummary(rule, t)}</small>
                   </button>
                 ))}
               </details>
