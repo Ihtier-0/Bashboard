@@ -9,9 +9,15 @@ Open **Bashboard** in the activity bar or run **Bashboard: Open Dashboard**. Sel
 - New libraries start in English and follow the current VS Code theme. Open Settings to change language, appearance or how many runs to keep per script or workflow. Older records above the limit are removed after the next run.
 - Select **Processes** to inspect live PIDs, resource use, child processes and ports. Restart a run or stop its tree here.
 - Use **Log tools** to filter severity, inspect JSON, open local code locations, compare runs or export plain text. Output can combine several selected streams.
-- Completion, failure and Linux input alerts are enabled by default. Change them in Settings. Desktop has priority when both clients are connected.
+- Completion, failure, slowdown and Linux input alerts are enabled by default. Change them in Settings. Desktop has priority when both clients are connected.
 - Filter History by status, date range and exit code. Statistics includes a chart of recent runs, comparison and a duration trend. CPU and memory measurements cover the launched process. A dash means no sample.
 - Use **Open file** for the native VS Code editor. For inline scripts, save the temporary file while the Agent is running.
+
+Use **Project and environment → Use workspace folder** in the script editor to assign a script to a folder. **Settings → Environment profiles** manages reusable variables. Mark confidential values as **Secret** to store them in the extension host’s keychain. Linux requires Secret Service. Ordinary variables are included in exports. Re-enter secrets after importing. Use **+ → Add script** to start with a template or **⋯ → Use as template** to reuse existing code.
+
+In VS Code Remote, install the extension on the workspace host. Check the execution location in the library footer. For scripts on other hosts, choose **Run on** with Bash or sh. The SSH and Docker clients send source to POSIX sh over stdin. Interactive input is unavailable. Forwarding configured variables requires explicit permission. Stop disconnects the local client and remote jobs may continue.
+
+**⋯ → Automatic run** offers daily, interval, file change and webhook triggers. Manage them under **Settings → Automatic runs**. Active rules keep the Agent alive after you close VS Code. Use non-interactive scripts with defaults. Webhooks accept empty authenticated POSTs from the same host until the Agent exits. Save the token when shown and keep the port private. Rules stay local.
 
 Drag scripts and workflows into the same folders. Terminal and graph icons show status. Use **⋯ → Export** on a row or folder, **+ → Export library** for all items and **+ → Import from file** to preview a `.bashboard.json` file. Workflows include their scripts. Imports add copies without running them. Check for secrets in code and arguments before sharing. External files are referenced by path. History stays local.
 
@@ -25,6 +31,6 @@ To share processes with desktop, set `bashboard.configPath` to the same absolute
 
 Select a workflow to open the graph. Use Undo and Redo when editing the graph. Select a node for the full script pane and type directly into its running console. The Statistics and History tabs above the graph cover the workflow. Completed runs and graphs survive Agent restarts. Use **Workflows** to save sequences or parallel branches, choose retries, pass redacted stdout to dependent steps, and approve or stop a run started from any client. Use the menu beside a category to start idle scripts or stop running ones. Steps reserved by a workflow are excluded.
 
-Closing a window leaves scripts and workflows running. **Stop all** asks for confirmation and affects all clients of this configuration. A disconnected Agent exits after five minutes without active scripts.
+Closing a window leaves scripts and workflows running. **Stop all** asks for confirmation and affects all clients of this configuration. A disconnected Agent exits after five minutes without active scripts or automatic rules.
 
 Back up `scripts.json` and `scripts.json.sqlite` together after the Agent exits. The database holds workflow definitions, inline scripts, settings and per-script run logs in plain text. The first library change backs up an existing config to `.bak` and converts legacy argument strings to arrays. Reference sensitive environment values with `${env:NAME}`. Avoid secrets in code, arguments and logs.

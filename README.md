@@ -7,7 +7,7 @@ Run local scripts from a desktop app or VS Code. Either client works independent
 ## Choose a build
 
 - **Bashboard** starts with an empty library on a fresh install and keeps existing libraries intact.
-- **Bashboard Test** has a separate library in the `Bashboard Test` folder. A new profile includes 29 scripts and eight editable workflows. The scripts cover the six original Bash demos, all listed interpreters, project tasks and run parameters. Use **Settings → Add examples** in an existing test profile to add missing samples while keeping your edits. Project files go into a new Bashboard-samples directory beside the configuration. Install the matching interpreter or tool to run a sample. Windows PowerShell, CMD and BAT target Windows. Workflow examples require Node.js on PATH. Examples 05 and 06 fail intentionally. In 07 type a name into the second node’s output and press Enter. In 08 fill in the launch form and inspect the next node’s output. The desktop and VS Code test builds share this library. Use **Bashboard Test: Open Dashboard** in the editor. Deleted samples stay deleted until you add examples again.
+- **Bashboard Test** has a separate library in the `Bashboard Test` folder. A new profile includes 29 scripts and eight editable workflows. The scripts cover the six original Bash demos, local interpreters, project tasks and run parameters. Use **Settings → Add examples** in an existing test profile to add missing samples while keeping your edits. Project files go into a new Bashboard-samples directory beside the configuration. Install the matching interpreter or tool to run a sample. Windows PowerShell, CMD and BAT target Windows. Workflow examples require Node.js on PATH. Examples 05 and 06 fail intentionally. In 07 type a name into the second node’s output and press Enter. In 08 fill in the launch form and inspect the next node’s output. The desktop and VS Code test builds share this library. Use **Bashboard Test: Open Dashboard** in the editor. Deleted samples stay deleted until you add examples again.
 
 ## First run
 
@@ -24,7 +24,28 @@ New libraries default to English. Desktop follows the operating system theme and
 - **Editing.** The **…** menu includes Copy command, Edit and Delete. Use Monaco in the form or on the Source tab. Open file uses the native VS Code editor or a desktop editor honoring `VISUAL` and `EDITOR`. Editing from Bashboard is disabled while a script is running. Deleting a running script prompts for confirmation and stops it first. Deleting a library entry keeps an external file and removes an inline script's stored source.
 - **Output.** Ctrl+F opens search, Enter and Shift+Enter navigate matches and Esc closes search. Enable **Local echo** to leave sent lines visible in this window. This setting defaults to off. Scripts can print their own input to the shared log. Clear resets the shared output view and preserves history. The Agent restores the latest completed log on restart.
 - **History and statistics** cover only the selected script. Filter by period, status or exit code. Choose a chart metric and click a bar to see that run's log. Compare two runs in the table below the chart.
-- **Execution.** Different scripts can run concurrently. A second run of the same script is blocked. Closing a window leaves processes running. **Stop all** asks for confirmation and affects all clients sharing the configuration. The Agent exits after five minutes without clients or active scripts.
+- **Execution.** Different scripts can run concurrently. A second run of the same script is blocked. Closing a window leaves processes running. **Stop all** asks for confirmation and affects all clients sharing the configuration. The Agent exits after five minutes without clients, active scripts or automatic rules.
+
+## Projects, templates and profiles
+
+- In **+ → Add script**, start from a Bash, PowerShell, Python, Node.js or CMD template. **⋯ → Use as template** copies a script into an unsaved draft. Check the source, paths and arguments before saving.
+- In **Project and environment**, choose a project folder or leave it blank for a global script. VS Code also offers **Use workspace folder**. The project filter includes workflows by their steps. Folder discovery can assign the scanned directory to imported scripts.
+- Under **Settings → Environment profiles**, create a profile and assign it to scripts. Per-script variables override profile values. Ordinary variables go into SQLite and exports in plain text. Mark confidential values as **Secret**. The Agent stores those in the host keychain. Linux needs an unlocked Secret Service. If storage is unavailable, the operation fails. Only exact values are masked in output.
+- After import, enter the profile secrets again and verify project paths. Files with project, profile or remote settings require 0.9.0 or later. A profile grants its scripts access to its variables, including secrets. Review the code first.
+
+## Automatic runs
+
+Choose **⋯ → Automatic run** on a script or workflow. Open **Settings → Automatic runs** to inspect, change or disable rules. One rule per item, up to 64 per library. Rules stay local. Run parameters need defaults for required fields. Avoid interactive scripts. Workflows with manual approvals cannot run unattended. Busy targets are skipped.
+
+- Choose a daily time on the Agent host, an interval of 1–10,080 minutes or a single trusted file to watch. Saving a file several times in a burst triggers one run. Avoid watching files the script writes. The Agent restores these rules at startup and skips missed runs.
+- **Webhook** creates a temporary address on `127.0.0.1` for one item. Save the Authorization value when it appears. From the same host, send an empty POST with `Authorization: Bearer <token>`. Never forward the port. HTTP 202 means started, 409 means busy, 422 means blocked and 429 means too many requests. Replacing the webhook, disabling it or restarting the Agent revokes access.
+- Rules keep the Agent running with both windows closed. After a reboot, open Bashboard to start the Agent again. **Stop all** stops active jobs and leaves rules enabled. Desktop can stay available for notifications with **Settings → Keep in system tray when closing**, off by default.
+
+## Remote execution
+
+- Install the extension in a trusted VS Code Remote workspace. The Agent, configuration, file pickers and keychain use the extension host. Its library is separate from the desktop library on another machine.
+- For a Bash or sh script, **Run on** can send the local source to POSIX `sh` over SSH or to a running Docker container. Use an SSH alias or `user@host` with an already trusted host key and noninteractive authentication, or a container name. Install the corresponding client on the Agent host. The working directory applies to that client. Use `cd` in the script to change remote directories.
+- Sending configured variables, including profile secrets and workflow outputs, requires explicit permission on the script. Import and templates reset it. Interactive input is unavailable because the source uses stdin. Process metrics and Stop apply to the local client. Verify remote processes separately after disconnecting.
 
 ## Run parameters
 
@@ -49,7 +70,7 @@ In Settings, **Run history limit** controls how many recent runs to keep for eac
 
 Open **Processes** below the library to see active scripts, elapsed time, PID, CPU use and resident memory. CPU measures the root process and can exceed 100% across multiple cores. Health indicates whether the process is alive or waiting for input. Child PIDs and listening TCP and bound UDP ports are collected on demand. Permissions, detached children and WSL boundaries may limit visibility. Select a name to open its output. **Restart** waits for the old run to close. **Stop tree** targets the process group on POSIX and uses Windows tree termination on Windows.
 
-Alerts for failures, successful completion and waiting for input (Linux) are on by default. Turn individual alerts off under **Settings → Notifications**. The Agent sends each event once, preferring desktop notifications and otherwise using one connected VS Code host. A client must be connected. Alerts contain the script name and status.
+Alerts for failures, successful completion, slower runs and waiting for input (Linux) are on by default. A run at least 25% and 100 ms above the median of the previous five successes gets a slowdown alert in place of the standard success alert. Turn individual alerts off under **Settings → Notifications**. The Agent sends each event once, preferring desktop notifications and otherwise using one connected VS Code host. A client must be connected. Alerts contain the script name and status.
 
 ## Working with logs
 
@@ -81,7 +102,7 @@ Click a node to open the script pane below the graph. **Output** follows the sel
 
 ## Command line
 
-Use Node.js 24. Keep `bashboard.cjs` and `agent.cjs` together in the extracted CLI folder or in desktop resources. From a built checkout, use `npm run cli -- list`. Commands share the same Agent and library as the graphical clients.
+Use Node.js 24. Keep `bashboard.cjs`, `agent.cjs` and `keyring/` together in the extracted CLI folder or in desktop resources. From a built checkout, use `npm run cli -- list`. Commands share the same Agent and library as the graphical clients.
 
 ```sh
 node bashboard.cjs list
@@ -115,9 +136,9 @@ Set `BASHBOARD_CONFIG` or pass `-c PATH` or `--config PATH` to desktop to use a 
 
 - Bashboard reads legacy categories and argument strings. The first library change backs up an existing configuration to `.bak` unless one already exists. Arguments are saved as arrays. Use the original copy to return to the Python client, available in Git at `bde3a06`.
 - On database initialization the Agent imports existing sibling `scripts.json.runs.json` and `settings.json` files once. Both remain on disk.
-- Desktop and VS Code automatically replace an incompatible older Agent when it is idle. With protocols v4–v6 you can inspect active scripts, workflow steps and their latest output. Wait for them to finish, or choose **Stop and update** and confirm the list. This stops the displayed runs and cancels their workflows, including pending approvals and retries. If the task list changes, review it again. With earlier protocols, finish work in the previous version and click **Reconnect**. If the Agent is newer, update your client.
+- Desktop and VS Code automatically replace an incompatible older Agent when it is idle. With protocols v4–v7 you can inspect active scripts, workflow steps and their latest output. Wait for them to finish, or choose **Stop and update** and confirm the list. This stops the displayed runs and cancels their workflows, including pending approvals and retries. If the task list changes, review it again. With earlier protocols, finish work in the previous version and click **Reconnect**. If the Agent is newer, update your client.
 - Agents shipped through 0.6.0 lack the immediate restart command. When upgrading across incompatible protocols from those releases, close old clients for that library and leave the new dashboard open. It reconnects automatically after the old Agent exits following five idle minutes. Versions 0.6.0 and 0.6.1 both use protocol v6 and can share an Agent.
-- Relative paths and working directories resolve from the configuration directory. The default working directory is the file's parent or the configuration directory for inline scripts. Running, copying a command or externally editing an inline script creates a temporary file. Save changes while the Agent is running. Normal shutdown removes the temporary file.
+- Relative file paths resolve from the configuration folder. Relative working directories resolve from the project or the configuration folder. The default working directory is the file's parent for linked files and the project or configuration folder for inline scripts. Running, copying a command or externally editing an inline script creates a temporary file. Save changes while the Agent is running. Normal shutdown removes the temporary file.
 - Copy command targets PowerShell on Windows and POSIX shells on Linux and macOS. It omits per-script environment values. Select `wsl` for Bash on Windows. The System32 `bash.exe` launcher uses WSL automatically. CMD rejects arguments containing double quotes or newlines.
 
 Use trusted configurations. Reference environment variables with `{"API_TOKEN":"${env:MY_TOKEN}"}`. The Agent resolves values on launch and masks exact matches in new output. Configuration files, backups, SQLite and external files are unencrypted. Keep secrets out of code, arguments and logs. Transformed values and older logs can still contain secrets.
