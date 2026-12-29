@@ -18,7 +18,6 @@ import { Processes } from './Processes.tsx';
 import { Workflows } from './Workflows.tsx';
 import { Settings } from './Dialogs.tsx';
 import { Profiles } from './Profiles.tsx';
-import { inScope } from './scope.ts';
 import './profiles.css';
 import { Library } from './Library.tsx';
 import type { Destination, LibraryDialog, FlowSelection } from './navigation.ts';
@@ -104,7 +103,11 @@ function App() {
     [draft, setDraft] = useState<Script | null>(null),
     [clock, setClock] = useState(Date.now()),
     [width, setWidth] = useState(300);
-  const [launch, setLaunch] = useState<{ script: Script; action: 'run' | 'copy' }>();
+  const [launch, setLaunch] = useState<{
+    script: Script;
+    action: 'run' | 'copy' | 'restart';
+    runId?: string;
+  }>();
   const [update, setUpdate] = useState<AgentUpdate>();
   const [retrying, setRetrying] = useState(false);
   const [deletion, setDeletion] = useState<DeletePrompt | null>(null);
@@ -565,19 +568,24 @@ function App() {
       {dialog?.view === 'category' && (
         <CategoryActions
           category={dialog.category}
-          workflows={snap.workflows.filter(
-            (w) => w.category === dialog.category && inScope(w, dialog.scope, snap.scripts),
-          )}
+          scope={dialog.scope}
+          snap={snap}
           onExport={() => setDialog({ view: 'transfer', target: { category: dialog.category } })}
-          scripts={snap.scripts.filter(
-            (s) => s.category === dialog.category && inScope(s, dialog.scope, snap.scripts),
-          )}
           {...{ execute, t, error, close }}
           dirty={dirty || flowDirty}
         />
       )}
-      {dialog?.view === 'processes' && (
-        <Processes {...{ snap, t, execute, clock, choose, close }} />
+      {dialog?.view === 'processes' && !launch && (
+        <Processes
+          {...{ snap, t, execute, clock, choose, close }}
+          restart={(s) => {
+            if (!s.runId) return;
+            if (s.parameters?.length) {
+              setError('');
+              setLaunch({ action: 'restart', script: definition(s), runId: s.runId });
+            } else void execute({ action: 'restart', id: s.id, runId: s.runId });
+          }}
+        />
       )}
       {!external && !sidebar && (
         <div
@@ -672,10 +680,9 @@ function App() {
             setForms(undefined);
             setError('');
           }}
-          workflow={{
-            name: forms.plan.name,
-            step: forms.queue[0].step,
-            last: forms.queue.length === 1,
+          group={{
+            title: forms.plan.name + ' · #' + forms.queue[0].step,
+            button: t(forms.queue.length === 1 ? 'Run workflow' : 'Next'),
             submit: async (values) => {
               const [head, ...queue] = forms.queue;
               const inputs = [...forms.inputs, { step: head.step, previous: head.script, values }];

@@ -803,6 +803,102 @@ async function run() {
   await waitFor("document.body.dataset.follow==='vscode'");
   await click('.settings .primary');
   console.log('Templates, environment profile creation, masked secret field and project scope OK');
+  await contents.executeJavaScript("pickOption('.project-filter','')");
+  const rpc = async (request) => {
+    const reply = await contents.executeJavaScript(
+      'window.bashboard.request(' + JSON.stringify(request) + ')',
+    );
+    if (!reply.ok) throw Error(reply.error);
+    return reply.value;
+  };
+  const category = 'Batch';
+  for (const id of ['worker', 'gate']) {
+    await rpc({
+      action: 'save',
+      script: {
+        ...item,
+        id,
+        name: id,
+        category,
+        parameters: [
+          { key: 'name', type: 'string', target: 'arg', required: true },
+          { key: 'token', type: 'secret', target: 'env', required: true },
+        ],
+      },
+      content: {
+        original: null,
+        value:
+          'console.log(process.argv[2],process.env.BASHBOARD_PARAM_TOKEN);setTimeout(()=>{},30000)',
+      },
+    });
+  }
+  const workflow = await rpc({
+    action: 'saveWorkflow',
+    plan: {
+      name: 'Review',
+      failFast: true,
+      steps: [{ ...flowSteps[0], script: 'gate', confirm: true }],
+    },
+  });
+  await rpc({ action: 'move', from: { workflow }, to: { category }, position: 'on' });
+  const batchFolder = '.category-actions[aria-label$="Batch"]';
+  await waitFor("!!document.querySelector('.category-actions[aria-label$=Batch]')");
+  await click(batchFolder);
+  await click('.category-members input[aria-label=Review]');
+  await waitFor(
+    "!document.querySelector('.category-members input[aria-label=gate]').checked && document.querySelectorAll('.category-members input:checked').length===2",
+  );
+  await capture('mixed-folder');
+  await waitFor(
+    "document.querySelector('.category-selection .bare').scrollWidth<=document.querySelector('.category-selection .bare').clientWidth+1",
+  );
+  await click('.category-run');
+  async function fillBatch(name) {
+    await waitFor(
+      "!!document.querySelector('.run-form button[type=submit]:enabled') && document.querySelector('[data-param=token]').value===''",
+    );
+    await contents.executeJavaScript(
+      "typeField('[data-param=name]'," +
+        JSON.stringify(name) +
+        ");typeField('[data-param=token]','temporary-input')",
+    );
+    await click('.run-form button[type=submit]');
+  }
+  await fillBatch('draft');
+  await waitFor("!!document.querySelector('.run-form button[type=submit]:enabled')");
+  await click('.run-form .cancel');
+  const currentWorker = async () =>
+    (await rpc({ action: 'snapshot' })).scripts.find((s) => s.id === 'worker');
+  if ((await currentWorker()).runId) throw Error('Partial start after cancelling');
+  await click('.category-run');
+  await fillBatch('initial');
+  await fillBatch('initial');
+  await waitFor(
+    "!document.querySelector('.category-dialog') && !!document.querySelector('.entry-icon.approval')",
+  );
+  await click('.process-toggle');
+  await click('.processes .restart:enabled');
+  const originalWorker = await currentWorker();
+  await fillBatch('restarted');
+  await waitFor("!!document.querySelector('.processes .restart:enabled')");
+  await waitFor(
+    "window.bashboard.request({action:'snapshot'}).then(({value})=>value.scripts.find(s=>s.id==='worker')?.log.includes('restarted'))",
+  );
+  const afterRestart = await currentWorker();
+  if (afterRestart.runId === originalWorker.runId || afterRestart.log.includes('temporary-input'))
+    throw Error('Unsafe restart');
+  await click('.processes .bare');
+  await click(batchFolder);
+  await click('.category-members input[aria-label=Review]');
+  await waitFor("document.querySelector('.category-stop').textContent.includes('2')");
+  await click('.category-stop');
+  await waitFor(
+    "!document.querySelector('.category-dialog') && !document.querySelector('.entry-icon:is(.approval,.running,.waiting)')",
+  );
+  if ((await currentWorker()).status !== 'cancelled') throw Error('Worker still running');
+  console.log(
+    'Folder selection, workflow overlap, cancelled forms, scoped restart and mixed stop OK',
+  );
   if (process.platform === 'win32') {
     await win.loadFile(join(__dirname, '../../dist/desktop/index.html'));
     await waitFor("!!document.querySelector('.settings-button')");

@@ -134,8 +134,14 @@ export const ru = {
   'Adds missing scripts and workflows without replacing your edits.':
     'Добавляет недостающие скрипты и сценарии. Ваши правки сохранятся.',
   'Category actions': 'Действия с категорией',
-  'Run and Stop apply to the listed standalone scripts. Export includes the entire folder and dependencies.':
-    'Запуск и остановка относятся к перечисленным самостоятельным скриптам. Экспорт охватывает всю папку и зависимости.',
+  'Select a workflow to include all its steps. Items that share a script are deselected.':
+    'Сценарий включает все свои шаги. Если у двух задач есть общий скрипт, выбранной останется последняя.',
+  'Export folder': 'Экспорт папки',
+  'Run selected': 'Запустить выбранные',
+  'In workflow': 'В сценарии',
+  Selected: 'Выбрано',
+  'Clear selection': 'Снять выделение',
+  'Select scripts': 'Выбрать скрипты',
   'Project and environment': 'Проект и окружение',
   'Environment profiles': 'Профили окружения',
   'Environment profile': 'Профиль окружения',

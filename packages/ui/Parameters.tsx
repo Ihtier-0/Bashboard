@@ -269,7 +269,8 @@ export function ParameterEditor({
 }
 
 export function RunForm({
-  workflow,
+  group,
+  runId,
   script,
   action,
   t,
@@ -278,11 +279,11 @@ export function RunForm({
   error,
 }: {
   script: Script;
-  action: 'run' | 'copy';
-  workflow?: {
-    step: number;
-    last: boolean;
-    name: string;
+  action: 'run' | 'copy' | 'restart';
+  runId?: string;
+  group?: {
+    title: string;
+    button: string;
     submit: (values: Values) => Promise<void>;
   };
   t: T;
@@ -292,7 +293,7 @@ export function RunForm({
 }) {
   const ref = useModal();
   const all = script.parameters ?? [];
-  const fields = all.filter((f) => action === 'run' || f.target === 'arg');
+  const fields = all.filter((f) => action !== 'copy' || f.target === 'arg');
   const [values, setValues] = useState(() => initialValues(fields));
   const [preview, setPreview] = useState<CommandPreview>();
   const [busy, setBusy] = useState(false);
@@ -311,7 +312,7 @@ export function RunForm({
     };
   }, []);
   const args = fields.filter((f) => f.target === 'arg').map((f) => values[f.key]);
-  const remoteTerminal = script.pty && script.destination && action === 'run';
+  const remoteTerminal = script.pty && script.destination && action !== 'copy';
   const showCommand = (cmd: CommandPreview) => {
     if (remoteTerminal) {
       const shell = ['sh', ...script.args, ...args];
@@ -343,8 +344,14 @@ export function RunForm({
     }
     setBusy(true);
     try {
-      if (workflow) return await workflow.submit(values);
-      const result = await execute({ action, id: script.id, previous: script, values });
+      if (group) return await group.submit(values);
+      const result = await execute({
+        action,
+        id: script.id,
+        previous: script,
+        values,
+        ...(action === 'restart' ? { runId } : {}),
+      });
       if (result) close(true);
     } finally {
       setBusy(false);
@@ -363,11 +370,14 @@ export function RunForm({
       <header>
         <div>
           <small className="eyebrow">
-            {workflow
-              ? workflow.name + ' · #' + workflow.step
-              : action === 'run'
-                ? t('Run parameters')
-                : t('Copy command')}
+            {group?.title ??
+              t(
+                action === 'restart'
+                  ? 'Restart'
+                  : action === 'run'
+                    ? 'Run parameters'
+                    : 'Copy command',
+              )}
           </small>
           <h2 id="run-title">{script.name}</h2>
         </div>
@@ -512,7 +522,7 @@ export function RunForm({
                 </small>
               </>
             )}
-            {action === 'run'
+            {action !== 'copy'
               ? fields
                   .filter((f) => f.target === 'env')
                   .map((f) => (
@@ -536,13 +546,8 @@ export function RunForm({
             {t('Cancel')}
           </button>
           <button className="primary" type="submit" disabled={busy || !preview}>
-            {workflow
-              ? workflow.last
-                ? t('Run workflow')
-                : t('Next')
-              : action === 'copy'
-                ? t('Copy command')
-                : t('Run')}
+            {group?.button ??
+              t(action === 'restart' ? 'Restart' : action === 'copy' ? 'Copy command' : 'Run')}
           </button>
         </div>
       </form>

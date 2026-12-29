@@ -12,6 +12,7 @@ export function Processes({
   close,
   clock,
   choose,
+  restart,
 }: {
   snap: Snapshot;
   t: T;
@@ -19,6 +20,7 @@ export function Processes({
   close: () => void;
   clock: number;
   choose: (s: ScriptView) => Promise<boolean>;
+  restart: (s: ScriptView) => void;
 }) {
   const ref = useModal();
   const [details, setDetails] = useState<ProcessInfo[]>([]);
@@ -114,20 +116,16 @@ export function Processes({
                 <div className="controls">
                   <button
                     className="restart"
-                    title={
-                      s.parameters?.length
-                        ? t('Stop and run again to enter parameters.')
-                        : undefined
-                    }
                     disabled={
-                      !!s.parameters?.length ||
+                      !s.runId ||
                       !!s.workflowRunId ||
                       info?.health === 'restarting' ||
                       info?.health === 'stopping'
                     }
-                    onClick={() => execute({ action: 'restart', id: s.id, startedAt: s.startedAt })}
+                    onClick={() => restart(s)}
                   >
                     {t('Restart')}
+                    {s.parameters?.length ? '…' : ''}
                   </button>
                   <button
                     className="delete-action"

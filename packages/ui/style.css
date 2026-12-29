@@ -1595,22 +1595,77 @@ body[data-follow='vscode'] .status.failed {
 }
 .category-dialog p {
   margin: 0;
+  line-height: 1.5;
+}
+.category-selection {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--muted);
+}
+.category-dialog .category-selection .bare {
+  width: auto;
+  padding: 3px 6px;
+  color: var(--accent);
+}
+.category-dialog .dialog-actions button:not(.primary),
+.category-dialog .category-selection .bare:hover {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+body[data-theme='light'] .category-members input {
+  color-scheme: light;
 }
 .category-members {
   overflow: auto;
   min-height: 44px;
+  margin-top: -10px;
 }
-.category-members > div {
+.category-members > div > label {
   border-top: 1px solid var(--border);
-  padding: 9px 0;
-  display: flex;
+  padding: 12px 4px;
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
-  justify-content: space-between;
+  color: var(--text);
+  cursor: pointer;
+}
+.category-members input {
+  accent-color: var(--blue);
+  width: 15px;
+  height: 15px;
+  margin: 0;
+}
+.category-members label:has(input:disabled) {
+  color: var(--muted);
+  cursor: default;
+}
+.category-members label:has(input:checked) svg {
+  color: var(--blue);
 }
 .category-members small {
-  white-space: nowrap;
+  max-width: 120px;
   color: var(--muted);
+  text-align: right;
+}
+.category-members span small {
+  display: block;
+  max-width: none;
+  margin-top: 4px;
+  line-height: 1.45;
+  text-align: left;
+}
+@media (max-width: 480px) {
+  .category-members > div > label {
+    grid-template-columns: auto auto minmax(0, 1fr);
+    gap: 4px 8px;
+  }
+  .category-members label > small {
+    grid-column: 3;
+    max-width: none;
+    text-align: left;
+  }
 }
 .category-dialog [role='alert'],
 .category-stop {
