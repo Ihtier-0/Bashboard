@@ -154,6 +154,13 @@ export class Storage {
       .prepare('INSERT OR REPLACE INTO automation VALUES(?,?)')
       .run(targetKey(rule.target), JSON.stringify(rule));
   }
+  // Called inside the library transaction, only for freshly allocated IDs.
+  insertPaused(rule: Rule) {
+    if (!rule.paused || rule.schedule.kind === 'webhook') throw Error('Invalid imported rule.');
+    this.db
+      .prepare('INSERT INTO automation_v2(target,definition) VALUES(?,?)')
+      .run(targetKey(rule.target), JSON.stringify(rule));
+  }
   removeRule(target: RuleTarget) {
     this.transaction(() => {
       this.db.prepare('DELETE FROM automation WHERE target=?').run(targetKey(target));

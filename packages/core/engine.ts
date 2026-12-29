@@ -30,6 +30,7 @@ import type {
   Preferences,
   SourceEdit,
   RunInput,
+  Rule,
 } from './model.ts';
 import { Storage } from './storage.ts';
 import { move, flatten, ordered, entries, type Entry } from './library.ts';
@@ -280,11 +281,15 @@ export class Engine extends EventEmitter {
     rows: Entry[],
     sources?: Map<string, string>,
     profiles: StoredProfile[] = [],
+    config?: { rules: Rule[]; preferences?: Partial<Preferences> },
   ) {
     const scripts: Script[] = [];
     const prior = this.scripts;
+    let updated = this.preferences;
     try {
       this.storage.transaction(() => {
+        if (config?.preferences) updated = this.storage.preferences(config.preferences);
+        for (const rule of config?.rules ?? []) this.storage.insertPaused(rule);
         for (const [id, source] of sources ?? []) this.storage.write(id, source);
         for (const profile of profiles) this.storage.saveProfile(profile);
         ordered(rows).forEach((row, position) => {
@@ -299,6 +304,8 @@ export class Engine extends EventEmitter {
     }
     this.workflows.reloadDefinitions();
     if (profiles.length) this.profiles.reload();
+    this.preferences = updated;
+    if (config) this.automation.restoreImported(config.rules);
     this.update();
   }
   private persist(next: Script[], notify = true) {
@@ -683,17 +690,25 @@ export class Engine extends EventEmitter {
       return id;
     }
     if (req.action === 'folderData')
-      return exportFolder(req.target, this.rows(), (s) => this.read(s), this.profiles.list());
+      return exportFolder(req.target, this.rows(), (s) => this.read(s), this.profiles.list(), {
+        preferences: req.options?.preferences ? this.preferences : undefined,
+        rules: req.options?.rules ? this.automation.list() : undefined,
+      });
     if (req.action === 'importFolder') {
       const rows = this.rows();
-      const { added, sources, profiles } = prepareImport(
+      const { added, sources, profiles, rules, preferences } = prepareImport(
         req.folder,
         req.category,
         rows,
         this.profiles.list(),
+        req.options,
       );
+      if (preferences && !isDeepStrictEqual(req.previousPreferences, this.preferences))
+        throw Error('Settings changed. Review the import again.');
+      if (rules.length + this.automation.list().length > 64)
+        throw Error('Up to 64 automatic runs can be configured.');
       for (const row of added) if (!('steps' in row) && row.path) this.file(row.path);
-      this.persistRows([...rows, ...added], sources, profiles);
+      this.persistRows([...rows, ...added], sources, profiles, { rules, preferences });
       return added.length;
     }
     if (req.action === 'favoriteWorkflow') {

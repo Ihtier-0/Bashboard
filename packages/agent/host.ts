@@ -44,7 +44,11 @@ export async function handle(
     }
     if (request.action === 'exportFolder') {
       const folder = readFolder(
-        await client.request({ action: 'folderData', target: request.target }),
+        await client.request({
+          action: 'folderData',
+          target: request.target,
+          options: { preferences: !!request.preview.preferences, rules: !!request.preview.rules },
+        }),
       );
       if (JSON.stringify(folder) !== JSON.stringify(readFolder(request.preview)))
         throw Error('Library changed. Review the export again.');

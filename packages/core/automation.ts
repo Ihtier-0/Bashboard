@@ -109,6 +109,9 @@ export class Automation {
   list() {
     return Array.from(this.rules.values(), (v) => v.rule);
   }
+  restoreImported(rules: Rule[]) {
+    for (const rule of rules) this.keepPaused(rule);
+  }
   close() {
     this.closed = true;
     for (const { dispose } of this.rules.values()) dispose();

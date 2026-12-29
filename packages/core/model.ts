@@ -21,7 +21,11 @@ export type ProfileRequest =
       secrets: Record<string, string>;
     }
   | { action: 'deleteProfile'; id: string; revision: number };
-export const bundleVersions = [1, 2, 3, 4] as const;
+export const bundleVersions = [1, 2, 3, 4, 5] as const;
+export interface TransferOptions {
+  preferences?: boolean;
+  rules?: boolean;
+}
 export type PortCheck = { protocol: 'TCP' | 'UDP'; port: number; graceSeconds: number };
 export interface Script {
   id: string;
@@ -103,6 +107,32 @@ export interface Preferences {
   language: 'en' | 'ru';
 }
 export type Row = { id: string } | { category: string } | { workflow: string };
+export function validPreferences(change: Partial<Preferences>) {
+  return (
+    !!change &&
+    typeof change === 'object' &&
+    !Array.isArray(change) &&
+    Object.keys(change).every((k) =>
+      [
+        ...notificationKeys,
+        'theme',
+        'vscodeTheme',
+        'language',
+        'retention',
+        'closeToTray',
+      ].includes(k),
+    ) &&
+    [change.theme, change.vscodeTheme].every((mode) =>
+      [undefined, 'system', 'light', 'dark'].includes(mode),
+    ) &&
+    notificationKeys.every(
+      (key) => change[key] === undefined || typeof change[key] === 'boolean',
+    ) &&
+    [undefined, 'en', 'ru'].includes(change.language) &&
+    (change.closeToTray === undefined || typeof change.closeToTray === 'boolean') &&
+    (change.retention === undefined || validRetention(change.retention))
+  );
+}
 export type ExportTarget = Row | 'library';
 export type RuleTarget = Exclude<Row, { category: string }>;
 export type Schedule =
@@ -184,10 +214,16 @@ export type Request =
   | ProfileRequest
   | WorkflowRequest
   | { action: 'exportFolder'; target: ExportTarget; preview: FolderFile }
-  | { action: 'folderData'; target: ExportTarget }
+  | { action: 'folderData'; target: ExportTarget; options?: TransferOptions }
   | { action: 'favoriteWorkflow'; id: string; value: boolean }
   | { action: 'readFolder' }
-  | { action: 'importFolder'; folder: FolderFile; category: string }
+  | {
+      action: 'importFolder';
+      folder: FolderFile;
+      category: string;
+      options?: TransferOptions;
+      previousPreferences?: Preferences;
+    }
   | { action: 'addExamples' }
   | {
       action: 'category';

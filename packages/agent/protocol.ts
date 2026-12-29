@@ -1,14 +1,14 @@
 import { stepLimit, type StepInput } from '../core/workflow.ts';
 import type { RunInput } from '../core/model.ts';
-import { validRetention, notificationKeys, type RunAlert } from '../core/model.ts';
+import { validPreferences, type RunAlert, type TransferOptions } from '../core/model.ts';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Socket } from 'node:net';
 import type { AgentRequest, Change, Reply, Script } from '../core/model.ts';
 
 import { validPortCheck, bundleVersions } from '../core/model.ts';
 
-// Older Agents drop port checks on save and omit process tree details.
-export const VERSION = 12;
+// Older Agents cannot reliably preview or restore settings and paused rules.
+export const VERSION = 13;
 export const HOST = '127.0.0.1';
 export const REQUEST_LIMIT = 4 * 1024 * 1024;
 const FRAME_LIMIT = 16 * 1024 * 1024;
@@ -141,6 +141,17 @@ function validSteps(inputs?: StepInput[]) {
       ))
   );
 }
+function transferOptions(value?: TransferOptions) {
+  return (
+    value === undefined ||
+    (!!value &&
+      typeof value === 'object' &&
+      !Array.isArray(value) &&
+      Object.entries(value).every(
+        ([key, v]) => (key === 'preferences' || key === 'rules') && typeof v === 'boolean',
+      ))
+  );
+}
 export function validRequest(r: AgentRequest): boolean {
   if (!r || typeof r !== 'object') return false;
   switch (r.action) {
@@ -175,11 +186,17 @@ export function validRequest(r: AgentRequest): boolean {
     case 'deleteProfile':
       return id(r.id) && Number.isSafeInteger(r.revision);
     case 'folderData':
-      return r.target === 'library' || row(r.target);
+      return (
+        transferOptions(r.options) &&
+        (r.target === 'library' || (!r.options?.preferences && row(r.target)))
+      );
     case 'favoriteWorkflow':
       return id(r.id) && typeof r.value === 'boolean';
     case 'importFolder':
       return (
+        transferOptions(r.options) &&
+        (!r.options?.preferences ||
+          (!!r.previousPreferences && validPreferences(r.previousPreferences))) &&
         field(r.category) &&
         r.category.length <= 512 &&
         !!r.folder &&
@@ -264,20 +281,7 @@ export function validRequest(r: AgentRequest): boolean {
       )
     );
   if (r.action === 'stopAll' || r.action === 'processes') return true;
-  if (r.action === 'preferences')
-    return (
-      !!r.change &&
-      typeof r.change === 'object' &&
-      [r.change.theme, r.change.vscodeTheme].every((mode) =>
-        [undefined, 'system', 'light', 'dark'].includes(mode),
-      ) &&
-      notificationKeys.every(
-        (key) => r.change[key] === undefined || typeof r.change[key] === 'boolean',
-      ) &&
-      [undefined, 'en', 'ru'].includes(r.change.language) &&
-      (r.change.closeToTray === undefined || typeof r.change.closeToTray === 'boolean') &&
-      (r.change.retention === undefined || validRetention(r.change.retention))
-    );
+  if (r.action === 'preferences') return validPreferences(r.change);
   if (r.action === 'favorite') return id(r.id) && typeof r.value === 'boolean';
   if (r.action === 'rename') return id(r.category) && id(r.name);
   if (r.action === 'readDraft' || r.action === 'openDraft') return field(r.path) && !!r.path;

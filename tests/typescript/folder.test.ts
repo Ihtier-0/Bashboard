@@ -187,3 +187,130 @@ test('deleting a positioned workflow keeps later workflows between the same scri
     before.slice(1),
   );
 });
+
+test('library settings and rules are opt-in, remapped and stay paused across restart', async (t) => {
+  const f = fixture(t);
+  const original = f.e.snapshot().preferences;
+  const options = { preferences: true, rules: true };
+  f.e.request({
+    action: 'preferences',
+    change: { language: 'ru', theme: 'light', notifyFailure: false, retention: 37 },
+  });
+  const prefs = f.e.snapshot().preferences;
+  const set = {
+    action: 'automation' as const,
+    schedule: { kind: 'weekly' as const, time: '13:10', days: [2, 4] },
+  };
+  await f.e.request({ ...set, target: { id: f.id } });
+  await f.e.request({ ...set, target: { workflow: f.workflow } });
+  const hidden = (await f.e.request({
+    action: 'automation',
+    target: { id: 'linked' },
+    schedule: { kind: 'webhook' },
+  })) as { token: string; url: string };
+  const folder = f.e.request({ action: 'folderData', target: 'library', options }) as FolderFile;
+  assert.equal(folder.version, 5);
+  assert.equal(folder.rules?.length, 2);
+  assert.deepEqual(folder.preferences, prefs);
+  const text = JSON.stringify(folder);
+  assert.ok(!text.includes(hidden.token) && !text.includes(hidden.url));
+  assert.doesNotMatch(text, /nextAt|recent|revision|lastAt|webhook|never-export-this/);
+  assert.equal(f.bundle('library').version, 1);
+  const part = f.e.request({
+    action: 'folderData',
+    target: { workflow: f.workflow },
+    options: { rules: true },
+  }) as FolderFile;
+  assert.deepEqual(
+    part.rules?.map((r) => r.target),
+    [{ workflow: f.workflow }],
+  );
+  f.e.request({ action: 'preferences', change: original });
+  const restore = { action: 'importFolder' as const, folder, category: '' };
+  assert.throws(
+    () => f.e.request({ ...restore, options, previousPreferences: prefs }),
+    /Settings changed/,
+  );
+  assert.equal(f.e.snapshot().scripts.length, 2);
+  assert.equal(f.e.request(restore), 3);
+  assert.deepEqual(f.e.snapshot().preferences, original);
+  assert.equal(f.e.snapshot().rules?.length, 3);
+  assert.equal(f.e.request({ ...restore, options, previousPreferences: original }), 3);
+  const final = f.e.snapshot();
+  assert.deepEqual(final.preferences, prefs);
+  const copies = final.rules!.filter((r) => r.paused);
+  assert.equal(copies.length, 2);
+  const workflow = final.workflows.find((w) => w.name === 'Both (3)')!;
+  assert.ok(workflow);
+  assert.deepEqual(
+    copies.map((r) => r.target),
+    [{ id: workflow.steps[0].script }, { workflow: workflow.id }],
+  );
+  for (const r of copies) {
+    assert.deepEqual(r.schedule, set.schedule);
+    assert.equal(r.nextAt, undefined);
+  }
+  f.reopen();
+  assert.deepEqual(
+    f.e.snapshot().rules?.filter((r) => r.paused),
+    copies,
+  );
+  assert.deepEqual(f.e.snapshot().preferences, prefs);
+  const old = copies[1];
+  await f.e.request({ ...set, target: old.target, previous: old.revision });
+  assert.ok(
+    f.e
+      .snapshot()
+      .rules!.some((r) => 'workflow' in r.target && r.target.workflow === workflow.id && r.nextAt),
+  );
+});
+
+test('watch rules travel without access to watched paths and cannot import arbitrary targets', (t) => {
+  const f = fixture(t);
+  const file = { ...f.bundle('library'), version: 5 as const, profiles: [] };
+  const target = { id: f.id };
+  const schedule = {
+    kind: 'folder' as const,
+    path: join(tmpdir(), 'never-used-watch-target'),
+    patterns: ['*.js'],
+    recursive: true,
+  };
+  const folder = { ...file, rules: [{ target, schedule }] };
+  const options = { rules: true };
+  assert.ok(validRequest({ action: 'importFolder', folder, options, category: '' }));
+  assert.ok(!validRequest({ action: 'folderData', target, options: { preferences: true } }));
+  assert.ok(
+    !validRequest({ action: 'importFolder', folder, category: '', options: { preferences: true } }),
+  );
+  for (const invalid of [
+    { ...folder, version: 4 },
+    { ...folder, preferences: { retention: 0 } },
+    { ...folder, preferences: { language: 'fr' } },
+    { ...folder, preferences: { extra: 'unsafe' } },
+    { ...folder, scope: 'workflow', preferences: { theme: 'dark' } },
+    { ...folder, rules: [...folder.rules, ...folder.rules] },
+    { ...folder, rules: [{ target, schedule: { kind: 'webhook' } }] },
+    { ...folder, rules: [{ target: { workflow: f.id }, schedule }] },
+    { ...folder, rules: [{ target: { id: 'unknown' }, schedule }] },
+    { ...folder, rules: [{ target, schedule: { ...schedule, path: 'relative' } }] },
+    { ...folder, rules: [{ target, schedule: { kind: 'weekly', time: '25:61', days: [3] } }] },
+    { ...folder, rules: [{ target, schedule: { kind: 'interval', minutes: 0 } }] },
+  ])
+    assert.throws(() => readFolder(invalid));
+  const raw = {
+    ...folder,
+    rules: [{ target, schedule: { ...schedule, token: 'discard' }, url: 'discard', paused: false }],
+  };
+  assert.deepEqual(readFolder(raw).rules, folder.rules);
+  f.e.request({ action: 'importFolder', folder, options, category: '' });
+  f.reopen();
+  const [rule] = f.e.snapshot().rules!;
+  assert.ok(rule.paused);
+  assert.deepEqual(rule.schedule, schedule);
+  assert.throws(
+    () =>
+      f.e.request({ action: 'automation', target: rule.target, previous: rule.revision, schedule }),
+    /accessible local folder/,
+  );
+  assert.ok(f.e.snapshot().rules![0].paused);
+});

@@ -1,4 +1,13 @@
 import { randomUUID } from 'node:crypto';
+import {
+  validPreferences,
+  type Preferences,
+  type Rule,
+  type RuleTarget,
+  type TransferOptions,
+} from './model.ts';
+import { targetKey } from './automation.ts';
+import { readRules, exportRules, type PortableRule } from './portable-rules.ts';
 import type { Script, ExportTarget, Profile, ProfileFields } from './model.ts';
 import { fields, profileLimit, projectPath, type StoredProfile } from './profiles.ts';
 import { definition, remoteOptions, isRemoteShell, portOptions, bundleVersions } from './model.ts';
@@ -14,6 +23,8 @@ type FolderItem =
 export interface FolderFile {
   format: 'bashboard';
   version: (typeof bundleVersions)[number];
+  preferences?: Partial<Preferences>;
+  rules?: PortableRule[];
   profiles?: (ProfileFields & { id: string })[];
   scope: 'folder' | 'library' | 'workflow' | 'script';
   name: string;
@@ -24,6 +35,16 @@ const invalid = 'Choose a valid Bashboard file.';
 const text = (v: unknown): v is string => typeof v === 'string' && !v.includes('\0');
 const nameOK = (v: unknown): v is string =>
   text(v) && !!v.trim() && v.length <= 512 && !/[\x00-\x1f]/.test(v);
+function itemTarget(item: FolderItem): RuleTarget {
+  return item.kind === 'workflow' ? { workflow: item.id } : { id: item.id };
+}
+function ruleTargets(items: FolderItem[]) {
+  return new Set(
+    items
+      .filter((r) => r.kind === 'workflow' || !r.dependency)
+      .map((r) => targetKey(itemTarget(r))),
+  );
+}
 function checkReferences(items: FolderItem[]) {
   const scriptIDs = new Set(items.filter((r) => r.kind === 'script').map((r) => r.id));
   const keys = new Set(items.map((r) => r.kind + ':' + r.id));
@@ -127,10 +148,19 @@ export function readFolder(data: unknown): FolderFile {
     };
   });
   checkReferences(items);
+  if (file.version < 5 && (file.preferences !== undefined || file.rules !== undefined))
+    throw Error(invalid);
+  if (
+    file.preferences !== undefined &&
+    (file.scope !== 'library' || !validPreferences(file.preferences))
+  )
+    throw Error(invalid);
   const result: FolderFile = {
     format: 'bashboard',
     version: file.version,
     ...(file.version >= 2 ? { profiles } : {}),
+    ...(file.preferences !== undefined ? { preferences: { ...file.preferences } } : {}),
+    ...(file.rules !== undefined ? { rules: readRules(file.rules, ruleTargets(items)) } : {}),
     scope: file.scope,
     name: file.name.trim(),
     items,
@@ -145,6 +175,7 @@ export function exportFolder(
   rows: Entry[],
   read: (s: Script) => string,
   available: Profile[] = [],
+  extra: { preferences?: Preferences; rules?: Rule[] } = {},
 ): FolderFile {
   const chosen = rows.filter((s) => target === 'library' || matches(s, target));
   if (!chosen.length) throw Error('Item no longer exists');
@@ -193,14 +224,18 @@ export function exportFolder(
     .map((p) => ({ id: p.id, ...fields(p) }));
   const terminal = items.some((s) => s.kind === 'script' && s.pty);
   const monitored = items.some((s) => s.kind === 'script' && s.portCheck);
+  const config = !!(extra.preferences || extra.rules);
   const extended =
+    config ||
     monitored ||
     terminal ||
     profiles.length ||
     items.some((s) => s.kind === 'script' && (s.project || isRemoteShell(s.shell)));
   return readFolder({
     format: 'bashboard',
-    version: monitored ? 4 : terminal ? 3 : extended ? 2 : 1,
+    version: config ? 5 : monitored ? 4 : terminal ? 3 : extended ? 2 : 1,
+    preferences: extra.preferences,
+    rules: extra.rules && exportRules(extra.rules, ruleTargets(items)),
     ...(extended ? { profiles } : {}),
     name: name.slice(0, 512),
     scope,
@@ -214,6 +249,7 @@ export function prepareImport(
   category: string,
   current: Entry[],
   available: Profile[] = [],
+  options: TransferOptions = {},
 ) {
   const file = readFolder(data);
   const workflows = current.filter((s) => 'steps' in s);
@@ -273,5 +309,23 @@ export function prepareImport(
       ...(item.profile ? { profile: profileIDs.get(item.profile)! } : {}),
     };
   });
-  return { added, sources, profiles };
+  const remap = new Map(file.items.map((row, i) => [targetKey(itemTarget(row)), added[i].id]));
+  const rules: Rule[] = options.rules
+    ? (file.rules ?? []).map((r) => {
+        const id = remap.get(targetKey(r.target))!;
+        return {
+          target: 'workflow' in r.target ? { workflow: id } : { id },
+          schedule: r.schedule,
+          paused: true,
+          revision: randomUUID(),
+        };
+      })
+    : [];
+  return {
+    added,
+    sources,
+    profiles,
+    rules,
+    preferences: options.preferences ? file.preferences : undefined,
+  };
 }
