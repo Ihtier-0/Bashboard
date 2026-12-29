@@ -59,7 +59,11 @@ async function check(entry: string, name: string, expected: number, remove = fal
       }
       assert.equal(await app.request({ action: 'addExamples' }), 'present');
       const restored = await snapshot();
-      assert.equal(restored.scripts.length, 32);
+      assert.equal(restored.scripts.length, 33);
+      assert.equal(
+        restored.scripts.find((s) => s.id === 'demo-port-check')?.portCheck?.port,
+        43127,
+      );
       assert.equal(restored.workflows.length, 10);
       const byId = new Map(restored.scripts.map((s) => [s.id, s]));
       for (const w of restored.workflows)
@@ -76,7 +80,12 @@ async function check(entry: string, name: string, expected: number, remove = fal
       const bundle = (await app.request({ action: 'folderData', target: 'library' })) as {
         items: unknown[];
       };
-      assert.equal(bundle.items.length, 42);
+      assert.equal(bundle.items.length, 43);
+      assert.deepEqual(scripts.find((s) => s.id === 'demo-port-check')?.portCheck, {
+        protocol: 'TCP',
+        port: 43127,
+        graceSeconds: 5,
+      });
       assert.equal(workflows.length, 10);
       const form = scripts.find((s) => s.id === 'demo-inputs')!;
       assert.deepEqual(
@@ -267,14 +276,14 @@ try {
   assert(!readFileSync(release, 'utf8').includes('demo-flow-folder'));
   assert.deepEqual(readFileSync(test), readFileSync(extension));
   await check(release, 'release', 0);
-  await check(extension, 'extension', 32);
-  await check(test, 'test', 32, true);
-  await check(extension, 'test', 31);
+  await check(extension, 'extension', 33);
+  await check(test, 'test', 33, true);
+  await check(extension, 'test', 32);
   writeFileSync(join(dir, 'existing.json'), '[]');
   await check(extension, 'existing', 0);
   createLegacyProfile();
   await check(extension, 'legacy', 6);
-  await check(test, 'legacy', 32);
+  await check(test, 'legacy', 33);
   console.log(
     'Empty release, all interpreters and project demos, ten workflows with interactive input and run forms, legacy profile restore without overwrite OK',
   );

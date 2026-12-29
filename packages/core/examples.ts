@@ -65,6 +65,7 @@ export function addExamples(
         name,
         ...(item.parameters ? { parameters: item.parameters } : {}),
         ...(item.pty ? { pty: true } : {}),
+        ...(item.portCheck ? { portCheck: item.portCheck } : {}),
         shell,
         category,
         args,

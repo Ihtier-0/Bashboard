@@ -70,6 +70,29 @@ draw();`,
     { pty: true },
   );
 
+  add(
+    'port-check',
+    'TCP · Child process',
+    'Monitoring',
+    'node',
+    `const { spawn } = require('node:child_process');
+const child = spawn(process.execPath, ['-e', \`
+  const server = require('node:net').createServer(socket => socket.end());
+  server.once('error', () => {
+    console.error('Port 43127 is unavailable. Try again after freeing the port.');
+    process.exit(1);
+  });
+  server.listen(43127, '127.0.0.1', () => {
+    console.log('Listening on 127.0.0.1:43127. Child PID ' + process.pid);
+    console.log('Open Processes, expand Process tree, then press Enter here to finish.');
+  });
+  setTimeout(() => process.exit(0), 90000).unref();
+\`], { stdio: ['ignore', 'inherit', 'inherit'] });
+process.stdin.once('data', () => child.kill());
+child.on('exit', code => process.exit(code || 0));`,
+    { portCheck: { protocol: 'TCP', port: 43127, graceSeconds: 5 } },
+  );
+
   const shells = 'Shells';
   add(
     'sh',
