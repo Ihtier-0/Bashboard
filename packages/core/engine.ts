@@ -76,8 +76,15 @@ export class Engine extends EventEmitter {
       {
         name: (id) => this.script(id).name,
         active: (id) => this.active.has(id),
-        preflight: (id) => this.checkDefaults(id),
-        launch: (id, step) => this.launch(id, step),
+        preflight: (id, input) => {
+          if (!input) return this.checkDefaults(id);
+          const script = this.script(id);
+          if (!isDeepStrictEqual(publicScript(script), definition(input.previous)))
+            throw Error('Run settings changed. Reopen the form.');
+          bind(script, input.values);
+        },
+        launch: (id, step, input) => this.launch(id, step, input?.values),
+        warning: (message) => this.emit('warning', message),
         stop: (id) => this.stopProcess(id),
         update: () => this.update(),
       },
@@ -521,6 +528,8 @@ export class Engine extends EventEmitter {
     }
     switch (req.action) {
       case 'runWorkflow':
+      case 'workflowHistory':
+      case 'workflowRun':
       case 'saveWorkflow':
       case 'deleteWorkflow':
       case 'stopWorkflow':

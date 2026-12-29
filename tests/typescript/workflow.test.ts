@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Engine } from '../../packages/core/engine.ts';
+import { definition } from '../../packages/core/model.ts';
+import type { WorkflowSummary, WorkflowRun } from '../../packages/core/workflow.ts';
 import {
   newStep,
   validatePlan,
@@ -51,6 +53,7 @@ function setup(t: TestContext) {
     switch(process.argv[2]){
       case 'a': console.error('stderr');console.log('price $5 & 7',process.env.TEST_TOKEN);break;
       case 'b': console.log('branch');break;
+      case 'param': console.log(process.env.BASHBOARD_PARAM_TOKEN,process.env.BASHBOARD_PARAM_LABEL);break;
       case 'join': console.log(JSON.stringify([process.env.BASHBOARD_STEP_1,process.env.BASHBOARD_STEP_2]));break;
       case 'bad': process.exit(8);break;
       case 'large': console.log('x'.repeat(5000));break;
@@ -81,6 +84,88 @@ function setup(t: TestContext) {
     },
   };
 }
+test('workflow history persists its graph, counts attempts and trims only the selected workflow', async (t) => {
+  const f = setup(t);
+  const id = f.start(flow(step('flaky', [], { retries: 1 }), step('b', [1])));
+  await until(() => !f.engine.busy);
+  const plan = f.engine.snapshot().workflows[0].id;
+  const e = f.reopen();
+  const history = () => e.request({ action: 'workflowHistory', id: plan }) as WorkflowSummary[];
+  const first = history()[0];
+  assert.equal(first.id, id);
+  assert.equal(first.succeeded, 2);
+  assert.equal(first.retries, 1);
+  assert.equal(
+    first.outputBytes,
+    e
+      .snapshot()
+      .scripts.reduce(
+        (n, s) => n + s.history.reduce((total, row) => total + row.outputBytes, 0),
+        0,
+      ),
+  );
+  const graph = () => e.request({ action: 'workflowRun', id: plan, runId: id }) as WorkflowRun;
+  assert.equal(graph().steps[0].attemptIds?.length, 2);
+  assert.throws(() => e.request({ action: 'workflowRun', id: 'other', runId: id }), /not found/);
+  e.request({ action: 'preferences', change: { retention: 1 } });
+  const second = f.start({ ...flow(step('bad')), name: 'Another' });
+  await until(() => !e.busy);
+  assert.equal(graph().name, 'CI');
+  e.request({ action: 'saveWorkflow', id: plan, revision: 1, plan: flow(step('slow')) });
+  const third = e.request({ action: 'runWorkflow', id: plan, revision: 2 }) as string;
+  e.request({ action: 'stopWorkflow', id: third });
+  await until(() => !e.busy);
+  assert.deepEqual(
+    history().map((r) => [r.id, r.status]),
+    [[third, 'cancelled']],
+  );
+  assert.throws(graph, /not found/);
+  assert.equal(e.snapshot().workflowRuns.find((r) => r.id === second)?.status, 'failed');
+  assert.ok(!e.snapshot().workflowRuns.some((r) => r.id === id));
+});
+test('workflow values are validated before launching, scoped by node and omitted from stored graphs', async (t) => {
+  const { engine: e } = setup(t);
+  const id = e.save({
+    id: '',
+    name: 'form',
+    category: '',
+    shell: process.execPath,
+    path: 'fixture.cjs',
+    args: ['param'],
+    env: {},
+    cwd: '',
+    parameters: [
+      { key: 'token', target: 'env', type: 'secret', required: true },
+      { key: 'label', target: 'env', type: 'string', required: true },
+    ],
+  });
+  const previous = definition(e.snapshot().scripts.find((s) => s.id === id)!);
+  const key = e.request({
+    action: 'saveWorkflow',
+    plan: flow(step('b'), step(id, [1]), step(id, [2])),
+  }) as string;
+  const req = { action: 'runWorkflow' as const, id: key, revision: 1 };
+  const input = { step: 2, previous, values: { token: 'never-store-this', label: 'first' } };
+  const last = { ...input, step: 3, values: { ...input.values, label: 'second' } };
+  assert.throws(() => e.request({ ...req, inputs: [input] }), /defaults/);
+  assert.throws(() => e.request({ ...req, inputs: [input, input, last] }), /changed/);
+  assert.throws(
+    () => e.request({ ...req, inputs: [input, { ...last, previous: { ...previous, args: [] } }] }),
+    /changed/,
+  );
+  assert.equal(e.snapshot().scripts.find((s) => s.id === 'b')!.history.length, 0);
+  const runId = e.request({ ...req, inputs: [input, last] }) as string;
+  assert.doesNotMatch(JSON.stringify(e.snapshot()), /never-store-this/);
+  await until(() => !e.busy);
+  const run = e.request({ action: 'workflowRun', id: key, runId }) as WorkflowRun;
+  assert.equal(run.status, 'success');
+  assert.doesNotMatch(JSON.stringify(run), /never-store-this/);
+  for (const [i, label] of ['first', 'second'].entries()) {
+    const text = String(e.request({ action: 'runLog', id, runId: run.steps[i + 1].runId! }));
+    assert.match(text, new RegExp(label));
+    assert.doesNotMatch(text, /never-store-this/);
+  }
+});
 test('workflow validation rejects invalid edges, unordered duplicate scripts and unbounded retries', () => {
   for (const plan of [
     flow(),

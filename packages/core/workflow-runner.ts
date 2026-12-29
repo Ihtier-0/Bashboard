@@ -8,6 +8,7 @@ import {
   type Workflow,
   type WorkflowRun,
   type WorkflowRequest,
+  type StepInput,
   type StepRun,
 } from './workflow.ts';
 
@@ -19,19 +20,23 @@ export interface StepExecution {
 interface Host {
   name: (id: string) => string;
   active: (id: string) => boolean;
-  preflight: (id: string) => void;
-  launch: (id: string, step: StepExecution) => string;
+  preflight: (id: string, input?: StepInput) => void;
+  launch: (id: string, step: StepExecution, input?: StepInput) => string;
+  warning: (message: string) => void;
   stop: (id: string) => void;
   update: () => void;
 }
 interface Job {
   view: WorkflowRun;
+  // Launch values stay out of public snapshots, history and dependency metadata.
+  inputs: Map<number, StepInput>;
   failFast: boolean;
   outputs: Map<number, string | null>;
   timers: Map<StepRun, NodeJS.Timeout>;
   ending?: 'failed' | 'cancelled';
 }
 const parallelism = 6;
+const recentLimit = 20;
 const maxOutput = 4096;
 const approvalTimeout = 30 * 60_000;
 
@@ -44,6 +49,7 @@ export class WorkflowRunner {
   constructor(host: Host, storage: Storage) {
     this.host = host;
     this.storage = storage;
+    this.completed = storage.recentWorkflows(recentLimit);
     this.definitions = storage.workflows();
   }
   reloadDefinitions() {
@@ -110,7 +116,11 @@ export class WorkflowRunner {
         return true;
       }
       case 'runWorkflow':
-        return this.start(this.version(req.id, req.revision), req.id, req.revision);
+        return this.start(this.version(req.id, req.revision), req.id, req.revision, req.inputs);
+      case 'workflowHistory':
+        return this.storage.workflowHistory(req.id);
+      case 'workflowRun':
+        return this.storage.workflowRun(req.id, req.runId);
       case 'runSequence':
         return this.start({
           name: 'CLI',
@@ -134,12 +144,22 @@ export class WorkflowRunner {
       }
     }
   }
-  private start(source: Plan, workflowId?: string, revision?: number) {
+  private start(source: Plan, workflowId?: string, revision?: number, values: StepInput[] = []) {
     const plan = this.check(source);
+    const inputs = new Map<number, StepInput>();
+    for (const input of values) {
+      if (
+        inputs.has(input.step) ||
+        !Number.isInteger(input.step) ||
+        plan.steps[input.step - 1]?.script !== input.previous.id
+      )
+        throw Error('Run settings changed. Reopen the form.');
+      inputs.set(input.step, input);
+    }
     // Acquire the entire set before launching anything. No partial starts or interleaved retries.
-    for (const s of plan.steps) {
+    for (const [index, s] of plan.steps.entries()) {
       this.available(s.script);
-      this.host.preflight(s.script);
+      this.host.preflight(s.script, inputs.get(index + 1));
       if (this.host.active(s.script)) throw Error('Already running');
     }
     const view: WorkflowRun = {
@@ -148,6 +168,7 @@ export class WorkflowRunner {
       revision,
       name: plan.name,
       status: 'running',
+      outputBytes: 0,
       startedAt: Date.now(),
       steps: plan.steps.map((s) => ({
         ...s,
@@ -156,7 +177,13 @@ export class WorkflowRunner {
         attempts: 0,
       })),
     };
-    const job: Job = { view, failFast: plan.failFast, outputs: new Map(), timers: new Map() };
+    const job: Job = {
+      view,
+      inputs,
+      failFast: plan.failFast,
+      outputs: new Map(),
+      timers: new Map(),
+    };
     this.jobs.set(view.id, job);
     this.advance(job);
     return view.id;
@@ -186,25 +213,30 @@ export class WorkflowRunner {
     const capture = job.view.steps.some((s) => s.passOutput && s.after.includes(number));
     let output: string | null = '';
     try {
-      step.runId = this.host.launch(step.script, {
-        env,
-        stdout: (text) => {
-          if (!capture || output === null) return;
-          output =
-            text.includes('\0') || Buffer.byteLength(text) + Buffer.byteLength(output) > maxOutput
-              ? null
-              : output + text;
+      step.runId = this.host.launch(
+        step.script,
+        {
+          env,
+          stdout: (text) => {
+            if (!capture || output === null) return;
+            output =
+              text.includes('\0') || Buffer.byteLength(text) + Buffer.byteLength(output) > maxOutput
+                ? null
+                : output + text;
+          },
+          done: (summary) => {
+            job.view.outputBytes = (job.view.outputBytes ?? 0) + summary.outputBytes;
+            step.result = summary;
+            if (summary.status === 'success') {
+              step.status = 'success';
+              if (capture) job.outputs.set(number, output);
+            } else if (job.ending || summary.status === 'cancelled') step.status = 'cancelled';
+            else this.failure(job, step);
+            this.advance(job);
+          },
         },
-        done: (summary) => {
-          step.result = summary;
-          if (summary.status === 'success') {
-            step.status = 'success';
-            if (capture) job.outputs.set(number, output);
-          } else if (job.ending || summary.status === 'cancelled') step.status = 'cancelled';
-          else this.failure(job, step);
-          this.advance(job);
-        },
-      });
+        job.inputs.get(number),
+      );
       ids[step.attempts - 1] = step.runId;
     } catch (error) {
       step.error = error instanceof Error ? error.message : 'Cannot launch script';
@@ -267,8 +299,19 @@ export class WorkflowRunner {
       view.status = job.ending ?? (steps.some((s) => s.status === 'failed') ? 'failed' : 'success');
       view.finishedAt = Date.now();
       job.outputs.clear();
+      job.inputs.clear();
       this.jobs.delete(view.id);
-      this.completed = [view, ...this.completed].slice(0, 20);
+      let limit = recentLimit;
+      try {
+        this.storage.recordWorkflow(view);
+        if (view.workflowId) limit = this.storage.preferences().retention;
+      } catch (error) {
+        this.host.warning(String(error));
+      }
+      let count = 0;
+      this.completed = [view, ...this.completed]
+        .filter((r) => r.workflowId !== view.workflowId || ++count <= limit)
+        .slice(0, recentLimit);
     }
     this.host.update();
   }

@@ -1,4 +1,5 @@
-import type { RunSummary } from './model.ts';
+import type { RunSummary, Script } from './model.ts';
+import type { Values } from './parameters.ts';
 
 export interface WorkflowStep {
   script: string;
@@ -37,10 +38,36 @@ export interface WorkflowRun {
   finishedAt?: number;
   status: 'running' | 'stopping' | 'success' | 'failed' | 'cancelled';
   steps: StepRun[];
+  outputBytes?: number;
 }
+export interface WorkflowSummary extends RunSummary {
+  nodes: number;
+  succeeded: number;
+  retries: number;
+}
+export function summarize(run: WorkflowRun): WorkflowSummary {
+  if (run.finishedAt === undefined || run.status === 'running' || run.status === 'stopping')
+    throw Error('Workflow is still running.');
+  return {
+    id: run.id,
+    startedAt: run.startedAt,
+    finishedAt: run.finishedAt,
+    status: run.status,
+    exitCode: null,
+    outputBytes:
+      run.outputBytes ?? run.steps.reduce((sum, s) => sum + (s.result?.outputBytes ?? 0), 0),
+    nodes: run.steps.length,
+    succeeded: run.steps.filter((s) => s.status === 'success').length,
+    retries: run.steps.reduce((total, s) => total + Math.max(0, s.attempts - 1), 0),
+  };
+}
+export type StepInput = { step: number; previous: Script; values: Values };
 export type WorkflowRequest =
   | { action: 'saveWorkflow'; plan: Plan; id?: string; revision?: number }
-  | { action: 'deleteWorkflow' | 'runWorkflow'; id: string; revision: number }
+  | { action: 'deleteWorkflow'; id: string; revision: number }
+  | { action: 'runWorkflow'; id: string; revision: number; inputs?: StepInput[] }
+  | { action: 'workflowHistory'; id: string }
+  | { action: 'workflowRun'; id: string; runId: string }
   | { action: 'runSequence'; scripts: string[] }
   | { action: 'stopWorkflow'; id: string }
   | { action: 'approveStep'; id: string; step: number };

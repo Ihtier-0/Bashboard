@@ -4,8 +4,8 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Socket } from 'node:net';
 import type { AgentRequest, Change, Reply, Script } from '../core/model.ts';
 
-// v6 carries typed launch definitions and one-shot run values.
-export const VERSION = 6;
+// v7 supports per-node run forms and on-demand workflow history.
+export const VERSION = 7;
 export const HOST = '127.0.0.1';
 export const REQUEST_LIMIT = 4 * 1024 * 1024;
 const FRAME_LIMIT = 16 * 1024 * 1024;
@@ -136,8 +136,28 @@ export function validRequest(r: AgentRequest): boolean {
           (id(r.id) && Number.isSafeInteger(r.revision)))
       );
     case 'deleteWorkflow':
-    case 'runWorkflow':
       return id(r.id) && Number.isSafeInteger(r.revision);
+    case 'runWorkflow':
+      return (
+        id(r.id) &&
+        Number.isSafeInteger(r.revision) &&
+        (r.inputs === undefined ||
+          (Array.isArray(r.inputs) &&
+            r.inputs.length <= stepLimit &&
+            r.inputs.every(
+              (input) =>
+                !!input &&
+                Number.isInteger(input.step) &&
+                input.step > 0 &&
+                input.step <= stepLimit &&
+                validScript(input.previous) &&
+                validValues(input.values),
+            )))
+      );
+    case 'workflowHistory':
+      return id(r.id);
+    case 'workflowRun':
+      return id(r.id) && id(r.runId);
     case 'runSequence':
       return (
         Array.isArray(r.scripts) &&
@@ -211,13 +231,7 @@ export function validRequest(r: AgentRequest): boolean {
     case 'copy':
       return (
         (r.previous === undefined || validScript(r.previous)) &&
-        (r.values === undefined ||
-          (!!r.previous &&
-            !!r.values &&
-            !Array.isArray(r.values) &&
-            typeof r.values === 'object' &&
-            Object.keys(r.values).length <= 32 &&
-            Object.values(r.values).every(field)))
+        (r.values === undefined || (!!r.previous && validValues(r.values)))
       );
     case 'delete':
     case 'clear':
@@ -235,4 +249,13 @@ export function validRequest(r: AgentRequest): boolean {
     default:
       return false;
   }
+}
+function validValues(values: unknown) {
+  return (
+    !!values &&
+    !Array.isArray(values) &&
+    typeof values === 'object' &&
+    Object.keys(values).length <= 32 &&
+    Object.values(values).every(field)
+  );
 }

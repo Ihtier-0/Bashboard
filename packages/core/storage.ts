@@ -1,4 +1,4 @@
-import type { Workflow } from './workflow.ts';
+import { summarize, type Workflow, type WorkflowRun, type WorkflowSummary } from './workflow.ts';
 import { MAX_ARCHIVE } from './log-buffer.ts';
 import { DatabaseSync } from 'node:sqlite';
 import { closeSync, lstatSync, existsSync, mkdirSync, openSync } from 'node:fs';
@@ -26,6 +26,10 @@ export class Storage {
        PRAGMA trusted_schema = OFF;
        PRAGMA busy_timeout = 2500;
        CREATE TABLE IF NOT EXISTS workflows(id TEXT PRIMARY KEY, definition TEXT NOT NULL);
+       CREATE TABLE IF NOT EXISTS workflow_runs(
+         workflow TEXT NOT NULL, id TEXT PRIMARY KEY, finishedAt INTEGER NOT NULL,
+         summary TEXT NOT NULL, graph TEXT NOT NULL);
+       CREATE INDEX IF NOT EXISTS by_workflow ON workflow_runs(workflow,finishedAt DESC);
        CREATE TABLE IF NOT EXISTS scripts(id TEXT PRIMARY KEY, source TEXT NOT NULL);
        CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
        CREATE TABLE IF NOT EXISTS runs(
@@ -129,7 +133,48 @@ export class Storage {
       .run(item.id, JSON.stringify(item));
   }
   deleteWorkflow(id: string) {
-    this.db.prepare('DELETE FROM workflows WHERE id=?').run(id);
+    this.transaction(() => {
+      this.db.prepare('DELETE FROM workflows WHERE id=?').run(id);
+      this.db.prepare('DELETE FROM workflow_runs WHERE workflow=?').run(id);
+    });
+  }
+  recordWorkflow(run: WorkflowRun) {
+    if (!run.workflowId) return;
+    const id = run.workflowId;
+    const summary = summarize(run);
+    this.transaction(() => {
+      this.db
+        .prepare(
+          'INSERT INTO workflow_runs(workflow,id,finishedAt,summary,graph) VALUES(?,?,?,?,?)',
+        )
+        .run(id, run.id, summary.finishedAt, JSON.stringify(summary), JSON.stringify(run));
+      this.db
+        .prepare(
+          'DELETE FROM workflow_runs WHERE rowid IN (SELECT rowid FROM workflow_runs WHERE workflow=? ORDER BY finishedAt DESC,rowid DESC LIMIT -1 OFFSET ?)',
+        )
+        .run(id, this.preferences().retention);
+    });
+  }
+  workflowHistory(id: string): WorkflowSummary[] {
+    return this.db
+      .prepare(
+        'SELECT summary FROM workflow_runs WHERE workflow=? ORDER BY finishedAt DESC,rowid DESC LIMIT ?',
+      )
+      .all(id, historyLimit.max)
+      .map((r) => JSON.parse(String(r.summary)));
+  }
+  workflowRun(id: string, runId: string): WorkflowRun {
+    const row = this.db
+      .prepare('SELECT graph FROM workflow_runs WHERE workflow=? AND id=?')
+      .get(id, runId);
+    if (!row) throw Error('Run not found');
+    return JSON.parse(String(row.graph));
+  }
+  recentWorkflows(limit: number): WorkflowRun[] {
+    return this.db
+      .prepare('SELECT graph FROM workflow_runs ORDER BY finishedAt DESC,rowid DESC LIMIT ?')
+      .all(limit)
+      .map((r) => JSON.parse(String(r.graph)));
   }
   content(id: string) {
     const text = this.db.prepare('SELECT source FROM scripts WHERE id=?').get(id)?.source;
