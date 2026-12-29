@@ -98,10 +98,12 @@ export type Row = { id: string } | { category: string } | { workflow: string };
 export type ExportTarget = Row | 'library';
 export type RuleTarget = Exclude<Row, { category: string }>;
 export type Schedule =
+  | { kind: 'webhook' }
   | { kind: 'interval'; minutes: number }
   | { kind: 'daily'; time: string }
   | { kind: 'file'; path: string };
 export interface Rule {
+  url?: string;
   target: RuleTarget;
   schedule: Schedule;
   revision: string;

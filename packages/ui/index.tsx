@@ -506,7 +506,9 @@ function App() {
                         ? rule.schedule.time
                         : rule.schedule.kind === 'interval'
                           ? rule.schedule.minutes + ' ' + t('min')
-                          : t('File change')}
+                          : rule.schedule.kind === 'webhook'
+                            ? t('Webhook')
+                            : t('File change')}
                     </small>
                   </button>
                 ))}

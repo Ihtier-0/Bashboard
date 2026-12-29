@@ -75,6 +75,68 @@ test('interval timers skip busy targets, do not catch up and stop after disablin
     db.close();
   }
 });
+
+test('local webhooks require the right key, accept only an empty POST and expire with the Agent', async (t) => {
+  const { config } = temp(t);
+  const db = new Storage(config);
+  const target = { id: 'first' };
+  let runs = 0,
+    busy = false;
+  const auto = new Automation(db, {
+    start: (item) => {
+      assert.deepEqual(item, target);
+      runs++;
+    },
+    check: () => {},
+    path: (v) => v,
+    busy: () => busy,
+    update: () => {},
+  });
+  const enable = (previous?: string) =>
+    auto.save({
+      action: 'automation',
+      target,
+      previous,
+      schedule: { kind: 'webhook' },
+    }) as Promise<{ url: string; token: string; revision: string }>;
+  try {
+    const first = await enable();
+    assert.match(first.url, /^http:\/\/127\.0\.0\.1:\d+\/run$/);
+    assert(!JSON.stringify(auto.list()).includes(first.token));
+    assert.deepEqual(db.rules(), []);
+    const authorization = 'Bearer ' + first.token;
+    const post = async (path: string, headers: Record<string, string>, body?: string) =>
+      (await fetch(first.url + path, { method: 'POST', headers, body })).status;
+    assert.equal(await post('', {}), 401);
+    assert.equal(await post('', { authorization: 'Bearer ' + '-'.repeat(43) }), 401);
+    assert.equal(await post('', { authorization, origin: 'https://example.org' }), 400);
+    assert.equal(await post('', { authorization }, 'data'), 400);
+    assert.equal(await post('?id=other', { authorization }), 400);
+    assert.equal((await fetch(first.url, { headers: { authorization } })).status, 400);
+    assert.equal(runs, 0);
+    assert.equal(await post('', { authorization }), 202);
+    assert.equal(await post('', { authorization }), 429);
+    assert.equal(runs, 1);
+    const second = await enable(first.revision);
+    assert.notEqual(second.token, first.token);
+    await assert.rejects(post('', { authorization }));
+    assert.equal(
+      (await fetch(second.url, { method: 'POST', headers: { authorization } })).status,
+      401,
+    );
+    busy = true;
+    const request = () =>
+      fetch(second.url, { method: 'POST', headers: { authorization: 'Bearer ' + second.token } });
+    assert.equal((await request()).status, 409);
+    assert.equal(runs, 1);
+    assert.deepEqual(db.rules(), []);
+    auto.close();
+    await assert.rejects(request());
+  } finally {
+    auto.close();
+    db.close();
+  }
+});
 test('watching one file starts a saved workflow once after a burst and removing the workflow clears its rule', async (t) => {
   const { config, dir } = temp(t);
   const file = join(dir, 'input.txt');

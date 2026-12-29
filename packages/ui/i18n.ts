@@ -2,6 +2,16 @@ import type { Request } from '../core/model.ts';
 export type Execute = (request: Request) => Promise<unknown>;
 export const ru = {
   'Automatic run': 'Автозапуск',
+  Webhook: 'Вебхук',
+  'Save the token now. It will only be shown once.':
+    'Сохраните токен сейчас. Он показывается один раз.',
+  'Send an empty POST with the Authorization header from the Agent host. The address and token expire when the Agent restarts. Never forward the port.':
+    'Отправьте пустой POST с заголовком Authorization с компьютера, где работает Agent. Адрес и токен действуют до перезапуска Agent. Не перенаправляйте порт.',
+  'Enabling this webhook replaces the current rule.':
+    'При включении вебхука текущее правило будет заменено.',
+  'New address and token': 'Новый адрес и токен',
+  'Replace rule': 'Заменить правило',
+  'Could not open a local webhook.': 'Не удалось открыть локальный вебхук.',
   'Automatic runs': 'Автозапуски',
   'Local time on the Agent host': 'Местное время на компьютере с Agent',
   'Repeat every (minutes)': 'Интервал в минутах',

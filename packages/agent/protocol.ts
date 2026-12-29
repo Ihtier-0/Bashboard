@@ -123,7 +123,7 @@ export function validRequest(r: AgentRequest): boolean {
         !('category' in r.target) &&
         (r.previous === undefined || id(r.previous)) &&
         (r.schedule === null ||
-          (!!r.schedule && ['interval', 'daily', 'file'].includes(r.schedule.kind)))
+          (!!r.schedule && ['interval', 'daily', 'file', 'webhook'].includes(r.schedule.kind)))
       );
     case 'saveProfile':
       return (

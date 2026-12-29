@@ -726,6 +726,20 @@ async function run() {
   );
   await click('.settings .primary');
   console.log('Enable and disable automatic runs OK');
+  await click('.tree .script .more');
+  await click('.auto-item');
+  await click('.trigger-webhook');
+  await click('.save-rule');
+  await waitFor("document.querySelector('.hook-secret')?.value.startsWith('Bearer ')");
+  await click('.hook-done');
+  await click('.tree .script .more');
+  await click('.auto-item');
+  await waitFor(
+    "document.querySelector('.trigger-status') && !document.querySelector('.hook-secret')",
+  );
+  await click('.disable-rule');
+  await waitFor("!document.querySelector('.script-icon[data-auto]')");
+  console.log('Webhook setup and single-view token OK');
   await click('.settings-button');
   await click('.theme-option.vscode');
   await waitFor("document.body.dataset.follow==='vscode'");

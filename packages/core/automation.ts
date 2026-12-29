@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { listenForRun } from './webhook.ts';
 import { watchFile, unwatchFile, statSync, type Stats } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import type { Storage } from './storage.ts';
@@ -25,6 +26,7 @@ export function nextRun(schedule: Schedule, now: number): number | undefined {
       }
       return +next;
     }
+    case 'webhook':
     case 'file':
       return;
     default:
@@ -44,10 +46,12 @@ export class Automation {
   private storage: Storage;
   private host: Host;
   private rules = new Map<string, LiveRule>();
+  private closed = false;
   constructor(storage: Storage, host: Host) {
     this.storage = storage;
     this.host = host;
     for (const rule of storage.rules()) {
+      if (rule.schedule.kind === 'webhook') continue;
       if (rule.nextAt !== undefined && rule.nextAt <= Date.now()) {
         rule.nextAt = nextRun(rule.schedule, Date.now());
         storage.saveRule(rule);
@@ -62,6 +66,7 @@ export class Automation {
     return Array.from(this.rules.values(), (v) => v.rule);
   }
   close() {
+    this.closed = true;
     for (const { dispose } of this.rules.values()) dispose();
     this.rules.clear();
   }
@@ -73,10 +78,32 @@ export class Automation {
     old.dispose();
     this.rules.delete(key);
   }
-  save({ target, schedule, previous }: RuleRequest) {
+  private check(target: RuleTarget, previous?: string) {
     const old = this.rules.get(targetKey(target));
-    if (old?.rule.revision !== previous)
+    if (this.closed || old?.rule.revision !== previous)
       throw Error('Automation changed. Reopen it and try again.');
+    return old;
+  }
+  private async webhook(target: RuleTarget, previous?: string) {
+    const rule: Rule = { target, schedule: { kind: 'webhook' }, revision: randomUUID() };
+    const listener = await listenForRun(() => this.fire(rule));
+    try {
+      // Recheck after listening. A simultaneous client may have edited the rule.
+      const old = this.check(target, previous);
+      if (!old && this.rules.size >= 64) throw Error('Up to 64 automatic runs can be configured.');
+      this.host.check(target);
+      this.forget(target);
+      rule.url = listener.url;
+      this.rules.set(targetKey(target), { rule, dispose: listener.dispose });
+    } catch (error) {
+      listener.dispose();
+      throw error;
+    }
+    this.host.update();
+    return { token: listener.token, url: listener.url, revision: rule.revision };
+  }
+  save({ target, schedule, previous }: RuleRequest) {
+    const old = this.check(target, previous);
     if (schedule === null) {
       this.forget(target);
       this.host.update();
@@ -84,6 +111,7 @@ export class Automation {
     }
     if (!old && this.rules.size >= 64) throw Error('Up to 64 automatic runs can be configured.');
     this.host.check(target);
+    if (schedule.kind === 'webhook') return this.webhook(target, previous);
     let normalized: Schedule;
     if (schedule.kind === 'file') {
       if (
@@ -113,31 +141,36 @@ export class Automation {
     this.host.update();
     return true;
   }
+  private fire(rule: Rule) {
+    if (this.rules.get(targetKey(rule.target))?.rule !== rule) return 410;
+    const now = Date.now();
+    rule.lastAt = now;
+    rule.nextAt = nextRun(rule.schedule, now);
+    try {
+      this.host.check(rule.target);
+      if (this.host.busy(rule.target)) rule.result = 'skipped';
+      else {
+        this.host.start(rule.target);
+        rule.result = 'started';
+      }
+    } catch {
+      rule.result = 'blocked';
+    }
+    try {
+      if (rule.schedule.kind !== 'webhook') this.storage.saveRule(rule);
+    } catch {
+      rule.result = 'blocked';
+    }
+    this.host.update();
+    return rule.result === 'started' ? 202 : rule.result === 'skipped' ? 409 : 422;
+  }
   private attach(rule: Rule) {
     const key = targetKey(rule.target);
     const schedule = rule.schedule;
     let timer: NodeJS.Timeout | undefined;
     const fire = () => {
       if (this.rules.get(key)?.rule !== rule) return;
-      const now = Date.now();
-      rule.lastAt = now;
-      rule.nextAt = nextRun(schedule, now);
-      try {
-        this.host.check(rule.target);
-        if (this.host.busy(rule.target)) rule.result = 'skipped';
-        else {
-          this.host.start(rule.target);
-          rule.result = 'started';
-        }
-      } catch {
-        rule.result = 'blocked';
-      }
-      try {
-        this.storage.saveRule(rule);
-      } catch {
-        rule.result = 'blocked';
-      }
-      this.host.update();
+      this.fire(rule);
       if (rule.nextAt !== undefined) arm();
     };
     const arm = () => {
