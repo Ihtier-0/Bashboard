@@ -745,6 +745,9 @@ test('port checks persist in bundles, ignore other listeners and follow a nested
     await b.request({ action: 'importFolder', folder: file, category: 'With check' }),
     1,
   );
+  // The importer receives a reply on a different socket. Wait for the
+  // observer's local snapshot to receive the new row before inspecting it.
+  await until(async () => (await snapshot(a)).scripts.length === 2);
   assert.deepEqual((await snapshot(a)).scripts.find((s) => s.id !== 'a')?.portCheck, portCheck);
   const legacy = readFolder({
     ...file,
@@ -755,6 +758,7 @@ test('port checks persist in bundles, ignore other listeners and follow a nested
     await b.request({ action: 'importFolder', folder: legacy, category: 'Terminal' }),
     1,
   );
+  await until(async () => (await snapshot(a)).scripts.length === 3);
   assert.ok((await snapshot(a)).scripts.some((s) => s.pty && !s.portCheck));
   assert.throws(() => readFolder({ ...file, version: 3 }));
   assert.throws(() => readFolder({ ...file, items: [{ ...item, shell: 'wsl' }] }));

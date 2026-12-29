@@ -54,6 +54,9 @@ function member(file, entry) {
 function checkExe(file) {
   const command = [
     "$ErrorActionPreference='Stop'",
+    // A PowerShell 7 parent can pass incompatible module paths to Windows PowerShell.
+    "Import-Module -Name (Join-Path $PSHOME 'Modules\\Microsoft.PowerShell.Security')",
+    "Import-Module -Name (Join-Path $PSHOME 'Modules\\Microsoft.PowerShell.Utility')",
     '$p=$env:BASHBOARD_CHECK_EXE',
     '$v=(Get-Item -LiteralPath $p).VersionInfo',
     '$s=Get-AuthenticodeSignature -LiteralPath $p',
