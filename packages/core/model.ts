@@ -181,6 +181,7 @@ export type Request =
   | { action: 'readDraft'; path: string }
   | { action: 'openDraft'; path: string }
   | { action: 'pickDirectory' }
+  | { action: 'pickWorkspace' }
   | { action: 'discard' }
   | { action: 'stop'; id: string; startedAt?: number }
   | { action: 'delete' | 'clear' | 'open'; id: string }
@@ -207,6 +208,7 @@ export type AgentRequest = Exclude<
       | 'reconnect'
       | 'discard'
       | 'pickDirectory'
+      | 'pickWorkspace'
       | 'discover';
   }
 >;

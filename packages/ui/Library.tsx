@@ -502,6 +502,10 @@ export function Library({
         <span className="spacer" />
         {active || pending.length ? (
           <button onClick={() => execute({ action: 'stopAll' })}>{t('Stop all')}</button>
+        ) : document.body.dataset.remote ? (
+          <span title={snap.configPath}>
+            {document.body.dataset.remote} · {snap.platform}
+          </span>
         ) : (
           snap.platform
         )}

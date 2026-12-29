@@ -646,6 +646,7 @@ function App() {
           )}
           {!flow && (
             <div className="config muted" title={snap.configPath}>
+              {document.body.dataset.remote && document.body.dataset.remote + ' · '}
               {snap.configPath}
               {!snap.waitingDetection ? ' · ' + t('Manual stdin') : ''}
             </div>

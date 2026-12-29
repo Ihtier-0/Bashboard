@@ -488,6 +488,7 @@ export class AgentClient extends EventEmitter {
       request.action === 'openLogPath' ||
       request.action === 'pickFile' ||
       request.action === 'pickDirectory' ||
+      request.action === 'pickWorkspace' ||
       request.action === 'discover' ||
       request.action === 'discard'
     )

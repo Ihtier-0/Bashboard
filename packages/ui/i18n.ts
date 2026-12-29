@@ -2,6 +2,10 @@ import type { Request } from '../core/model.ts';
 export type Execute = (request: Request) => Promise<unknown>;
 export const ru = {
   'Automatic run': 'Автозапуск',
+  'Use workspace folder': 'Использовать папку рабочей области',
+  'Open a workspace folder first.': 'Сначала откройте папку в VS Code.',
+  'Choose a file or folder on the extension host.':
+    'Выберите файл или папку там, где запущено расширение.',
   Webhook: 'Вебхук',
   'Save the token now. It will only be shown once.':
     'Сохраните токен сейчас. Он показывается один раз.',

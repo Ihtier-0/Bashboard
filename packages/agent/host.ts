@@ -10,6 +10,7 @@ import type { Request, Reply, Snapshot, DeletePrompt } from '../core/model.ts';
 import type { AgentClient } from './client.ts';
 
 export interface NativeActions {
+  pickWorkspace?: () => Promise<string | undefined>;
   saveFolder?: (name: string) => Promise<string | undefined>;
   pickFolderFile?: () => Promise<string | undefined>;
   saveLog?: () => Promise<string | undefined>;
@@ -103,6 +104,8 @@ export async function handle(
       const folder = await native.pickFile(true);
       return { ok: true, value: folder ? await discover(folder) : undefined };
     }
+    if (request.action === 'pickWorkspace')
+      return { ok: true, value: await native.pickWorkspace?.() };
     if (request.action === 'pickFile' || request.action === 'pickDirectory')
       return { ok: true, value: await native.pickFile(request.action === 'pickDirectory') };
     if (

@@ -310,6 +310,18 @@ export function ScriptForm({
               )}
             </div>
           </label>
+          {document.body.classList.contains('vscode') && (
+            <button
+              type="button"
+              className="bare"
+              onClick={async () => {
+                const project = await execute({ action: 'pickWorkspace' });
+                if (typeof project === 'string') patch({ project });
+              }}
+            >
+              {t('Use workspace folder')}
+            </button>
+          )}
           <label>
             {t('Environment profile')}
             <div className="field-row">

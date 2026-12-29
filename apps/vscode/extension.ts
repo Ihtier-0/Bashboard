@@ -8,38 +8,60 @@ import { deletionDialog, handle, type NativeActions } from '../../packages/agent
 import type { Change, Request, RunAlert } from '../../packages/core/model.ts';
 import type { Destination } from '../../packages/ui/navigation.ts';
 
+import { hostPath, remoteLabel } from './paths.ts';
+
+function workspaceUri() {
+  return vscode.workspace.workspaceFolders?.find(
+    ({ uri }) => uri.scheme === 'file' || (vscode.env.remoteName && uri.scheme === 'vscode-remote'),
+  )?.uri;
+}
+function asHostPath(uri?: vscode.Uri) {
+  const root = workspaceUri();
+  return hostPath(uri, root?.scheme === 'vscode-remote' ? root.authority : undefined);
+}
+function inEditor(path: string) {
+  const root = workspaceUri();
+  const file = vscode.Uri.file(path);
+  return root?.scheme === 'vscode-remote'
+    ? file.with({ scheme: root.scheme, authority: root.authority })
+    : file;
+}
 const native: NativeActions = {
+  async pickWorkspace() {
+    const roots = vscode.workspace.workspaceFolders;
+    if (!roots?.length) throw Error('Open a workspace folder first.');
+    const folder = roots.length === 1 ? roots[0] : await vscode.window.showWorkspaceFolderPick();
+    return asHostPath(folder?.uri);
+  },
   async saveFolder(name) {
-    const base = vscode.workspace.workspaceFolders?.[0]?.uri ?? vscode.Uri.file(homedir());
+    const base = workspaceUri() ?? vscode.Uri.file(homedir());
     const uri = await vscode.window.showSaveDialog({
       defaultUri: vscode.Uri.joinPath(base, name),
       filters: { Bashboard: ['json'] },
     });
-    if (uri && uri.scheme !== 'file' && uri.scheme !== 'vscode-remote')
-      throw Error('Invalid local path');
-    return uri?.fsPath;
+    return asHostPath(uri);
   },
   async pickFolderFile() {
     const uri = (
       await vscode.window.showOpenDialog({
+        defaultUri: workspaceUri(),
         canSelectMany: false,
         canSelectFiles: true,
         canSelectFolders: false,
         filters: { Bashboard: ['json'] },
       })
     )?.[0];
-    if (uri && uri.scheme !== 'file' && uri.scheme !== 'vscode-remote')
-      throw Error('Invalid local path');
-    return uri?.fsPath;
+    return asHostPath(uri);
   },
   async saveLog() {
-    const uri = await vscode.window.showSaveDialog({ filters: { Log: ['log', 'txt'] } });
-    if (uri && uri.scheme !== 'file' && uri.scheme !== 'vscode-remote')
-      throw new Error('Invalid local path');
-    return uri?.fsPath;
+    const uri = await vscode.window.showSaveDialog({
+      defaultUri: workspaceUri(),
+      filters: { Log: ['log', 'txt'] },
+    });
+    return asHostPath(uri);
   },
   async reveal(path, line) {
-    const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(path));
+    const doc = await vscode.workspace.openTextDocument(inEditor(path));
     const pos = new vscode.Position(Math.min(line, doc.lineCount) - 1, 0);
     await vscode.window.showTextDocument(doc, { selection: new vscode.Range(pos, pos) });
   },
@@ -48,20 +70,22 @@ const native: NativeActions = {
     return (await vscode.window.showWarningMessage(message, { modal: true }, yes)) === yes;
   },
   async pickFile(directory = false) {
-    return (
-      await vscode.window.showOpenDialog({
-        defaultUri: directory ? vscode.workspace.workspaceFolders?.[0]?.uri : undefined,
-        canSelectMany: false,
-        canSelectFiles: !directory,
-        canSelectFolders: directory,
-      })
-    )?.[0]?.fsPath;
+    return asHostPath(
+      (
+        await vscode.window.showOpenDialog({
+          defaultUri: workspaceUri(),
+          canSelectMany: false,
+          canSelectFiles: !directory,
+          canSelectFolders: directory,
+        })
+      )?.[0],
+    );
   },
   copy(text) {
     return vscode.env.clipboard.writeText(text);
   },
   open(path) {
-    return vscode.window.showTextDocument(vscode.Uri.file(path));
+    return vscode.window.showTextDocument(inEditor(path));
   },
 };
 export function activate(context: vscode.ExtensionContext) {
@@ -150,7 +174,7 @@ export function activate(context: vscode.ExtensionContext) {
     const css = webview.asWebviewUri(vscode.Uri.joinPath(base, 'ui.css'));
     const editorJs = webview.asWebviewUri(vscode.Uri.joinPath(base, 'editor.js'));
     const editorCss = webview.asWebviewUri(vscode.Uri.joinPath(base, 'editor.css'));
-    webview.html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src ${webview.cspSource} 'unsafe-inline'; font-src ${webview.cspSource} data:; worker-src blob:;"><link rel="stylesheet" href="${editorCss}"><link rel="stylesheet" href="${css}"></head><body class="vscode" data-view="${sidebar ? 'sidebar' : 'dashboard'}"><div id="root"></div><script data-editor="${editorJs}" nonce="${nonce}" src="${js}"></script></body></html>`;
+    webview.html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src ${webview.cspSource} 'unsafe-inline'; font-src ${webview.cspSource} data:; worker-src blob:;"><link rel="stylesheet" href="${editorCss}"><link rel="stylesheet" href="${css}"></head><body class="vscode" data-remote="${remoteLabel(vscode.env.remoteName)}" data-view="${sidebar ? 'sidebar' : 'dashboard'}"><div id="root"></div><script data-editor="${editorJs}" nonce="${nonce}" src="${js}"></script></body></html>`;
     const deletion = deletionDialog((prompt) => webview.postMessage({ deletion: prompt }));
     const actions = { ...native, confirmDelete: deletion.confirmDelete };
     views.add(webview);

@@ -731,6 +731,7 @@ export class Engine extends EventEmitter {
       case 'openLogPath':
       case 'pickFile':
       case 'pickDirectory':
+      case 'pickWorkspace':
       case 'discard':
         throw new Error('Unsupported request');
     }
