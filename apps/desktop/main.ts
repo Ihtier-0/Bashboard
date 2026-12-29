@@ -17,6 +17,7 @@ import { join } from 'node:path';
 import { AgentClient } from '../../packages/agent/client.ts';
 import { deletionDialog, handle, type NativeActions } from '../../packages/agent/host.ts';
 import type { Request, Change, RunAlert } from '../../packages/core/model.ts';
+import type { TrayDestination } from '../../packages/ui/navigation.ts';
 
 const productName = testEdition ? 'Bashboard Test' : 'Bashboard';
 app.setName(productName);
@@ -103,6 +104,10 @@ function reveal() {
   win?.show();
   win?.focus();
 }
+function openTrayView(target: TrayDestination) {
+  reveal();
+  win?.webContents.send('bashboard:tray', target);
+}
 function clearTray() {
   tray?.destroy();
   tray = undefined;
@@ -135,16 +140,39 @@ function syncTray(change: Change) {
     }
   }
   const ru = snap.preferences.language === 'ru';
-  const active = snap.scripts.filter((s) => s.runId).length;
-  const key = String(ru) + ':' + active;
+  const active = snap.scripts.flatMap(({ id, runId, name, status }) =>
+    runId ? [{ id, runId, name, status }] : [],
+  );
+  const visible = active.slice(0, 10);
+  const key = JSON.stringify([ru, active.length, visible]);
   if (menuKey === key) return;
   menuKey = key;
-  const label = (ru ? 'Запущено' : 'Running') + ' · ' + active;
+  const label = (ru ? 'Запущено' : 'Running') + ' · ' + active.length;
   tray.setToolTip(productName + ' — ' + label);
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: (ru ? 'Открыть ' : 'Open ') + productName, click: reveal },
-      { label, enabled: false },
+      {
+        label: (ru ? 'Активные процессы' : 'Active processes') + ' · ' + active.length,
+        click: () => openTrayView({ view: 'processes' }),
+      },
+      ...visible.map(({ id, runId, name, status }) => ({
+        label:
+          (status === 'waiting' ? (ru ? 'Ожидает ввод · ' : 'Waiting · ') : '') +
+          Array.from(name.replace(/[\x00-\x1f]/g, ' '))
+            .slice(0, 55)
+            .join('')
+            .replaceAll('&', '&&'),
+        click: () => openTrayView({ view: 'output', id, runId }),
+      })),
+      ...(active.length > visible.length
+        ? [
+            {
+              label: (ru ? 'Показать все' : 'Show all') + '…',
+              click: () => openTrayView({ view: 'processes' }),
+            },
+          ]
+        : []),
       { type: 'separator' },
       { label: ru ? 'Выйти' : 'Quit', click: () => app.quit() },
     ]),

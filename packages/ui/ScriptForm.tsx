@@ -1,4 +1,5 @@
-import { ParameterEditor } from './Parameters.tsx';
+import { ParameterEditor, NumberArrows } from './Parameters.tsx';
+import { Glyph } from './Dialogs.tsx';
 import { Profiles } from './Profiles.tsx';
 import { TemplateSelect } from './Templates.tsx';
 import type { Snapshot } from '../core/model.ts';
@@ -6,7 +7,14 @@ import { definitions, environmentOnly } from '../core/parameters.ts';
 import type { Appearance } from './theme.ts';
 import React, { useEffect, useRef, useState } from 'react';
 import { Editor } from './Editor.tsx';
-import { joinArgs, splitArgs, type Script, isRemoteShell } from '../core/model.ts';
+import {
+  joinArgs,
+  splitArgs,
+  type Script,
+  isRemoteShell,
+  supportsPortCheck,
+  portOptions,
+} from '../core/model.ts';
 import { describe, type Execute, type T } from './i18n.ts';
 interface Props {
   initial: Script;
@@ -57,7 +65,13 @@ export function ScriptForm({
   const ref = useRef<HTMLDialogElement>(null);
   const localShell = useRef(initial.shell === 'bash' ? 'bash' : 'sh');
   if (draft.shell === 'bash' || draft.shell === 'sh') localShell.current = draft.shell;
-  const patch = (change: Partial<Script>) => setDraft((d) => ({ ...d, ...change }));
+  const patch = (change: Partial<Script>) =>
+    setDraft((d) => ({
+      ...d,
+      ...change,
+      ...(change.shell && !supportsPortCheck(change.shell) ? { portCheck: undefined } : {}),
+    }));
+  const check = draft.portCheck;
   useEffect(() => {
     ref.current?.showModal();
     if (initial.id)
@@ -148,6 +162,7 @@ export function ScriptForm({
       )
         throw new Error(t('Enter an object with string values.'));
       const script = { ...draft, path, args: splitArgs(args), env: variables };
+      portOptions(script);
       const parameters = definitions(
         draft.parameters?.map((f) => ({
           ...f,
@@ -378,6 +393,93 @@ export function ScriptForm({
           </div>
         </label>
         <ParameterEditor script={draft} change={(parameters) => patch({ parameters })} t={t} />
+        {supportsPortCheck(draft.shell) && (
+          <details className="scope-editor port-editor" open={!!initial.portCheck}>
+            <summary>
+              {t('Port check')}
+              {check ? ' · ' + check.protocol + ' ' + (check.port || '…') : ''}
+            </summary>
+            <label className="port-toggle">
+              <input
+                type="checkbox"
+                name="checkPort"
+                checked={!!check}
+                onChange={(e) =>
+                  patch({
+                    portCheck: e.target.checked
+                      ? { protocol: 'TCP', port: 3000, graceSeconds: 15 }
+                      : undefined,
+                  })
+                }
+              />
+              {t('Check a port in Processes')}
+            </label>
+            {check && (
+              <>
+                <div className="port-fields">
+                  <div>
+                    <label htmlFor="protocol">{t('Protocol')}</label>
+                    <div className="setting-field">
+                      <select
+                        id="protocol"
+                        name="protocol"
+                        value={check.protocol}
+                        onChange={(e) =>
+                          patch({
+                            portCheck: {
+                              ...check,
+                              protocol: e.target.value === 'UDP' ? 'UDP' : 'TCP',
+                            },
+                          })
+                        }
+                      >
+                        <option>TCP</option>
+                        <option>UDP</option>
+                      </select>
+                      <span className="field-arrows language-arrow" aria-hidden="true">
+                        <Glyph name="down" size={16} />
+                      </span>
+                    </div>
+                  </div>
+                  {(
+                    [
+                      ['port', 'checkPortNumber', t('Port'), 1, 65535],
+                      ['graceSeconds', 'graceSeconds', t('Startup grace (s)'), 0, 600],
+                    ] as const
+                  ).map(([field, name, label, min, max]) => {
+                    const value = Number.isFinite(check[field]) ? String(check[field]) : '';
+                    const change = (v: string) =>
+                      patch({ portCheck: { ...check, [field]: v === '' ? NaN : Number(v) } });
+                    return (
+                      <div key={field}>
+                        <label htmlFor={name}>{label}</label>
+                        <div className="setting-field">
+                          <input
+                            id={name}
+                            name={name}
+                            type="number"
+                            min={min}
+                            max={max}
+                            step={1}
+                            required
+                            value={value}
+                            onChange={(e) => change(e.target.value)}
+                          />
+                          <NumberArrows {...{ t, label, min, max, value, change }} />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                <small>
+                  {t(
+                    'Checks whether this process or a child owns the port on the Agent host. Sends no network requests. A missing port does not stop the run.',
+                  )}
+                </small>
+              </>
+            )}
+          </details>
+        )}
         <details className="scope-editor" open={!!initial.project || !!initial.profile}>
           <summary>{t('Project and environment')}</summary>
           <label>

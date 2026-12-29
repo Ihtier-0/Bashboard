@@ -749,7 +749,23 @@ async function run() {
   await waitFor(
     "document.querySelector('input[name=shell]').value==='node' && document.querySelector('.script-form .view-lines')?.textContent.includes('JSON')",
   );
-  await click('.scope-editor summary');
+  await click('.port-editor summary');
+  await click('input[name=checkPort]');
+  await contents.executeJavaScript("typeField('input[name=checkPortNumber]','65536')");
+  await waitFor("!document.querySelector('[name=checkPortNumber]').validity.valid");
+  await contents.executeJavaScript(
+    "typeField('input[name=checkPortNumber]','43001');pickOption('[name=protocol]','UDP')",
+  );
+  await waitFor("document.querySelector('.port-editor summary').textContent.includes('UDP 43001')");
+  await click('.port-editor .field-arrows button');
+  await waitFor("document.querySelector('[name=checkPortNumber]').value==='43002'");
+  await click('.port-editor .field-arrows button:last-child');
+  await contents.executeJavaScript(
+    "document.querySelector('.port-editor').scrollIntoView({block:'center'})",
+  );
+  await delay(120);
+  await capture('port-editor');
+  await click('.scope-editor:not(.port-editor) summary');
   await contents.executeJavaScript(
     "typeField('input[name=project]'," +
       JSON.stringify(dirname(process.env.BASHBOARD_CONFIG)) +
@@ -783,6 +799,9 @@ async function run() {
     "document.querySelectorAll('.script').length===1 && document.querySelector('.tree').textContent.includes('Template test')",
   );
   await capture('project');
+  await waitFor(
+    "window.bashboard.request({action:'snapshot'}).then(({value})=>value.scripts.find(s=>s.name==='Template test')?.portCheck?.port===43001)",
+  );
   await click('.tree .script .more');
   await click('.auto-item');
   await click('.trigger-interval');
@@ -986,6 +1005,13 @@ async function run() {
   if (process.platform === 'win32') {
     await win.loadFile(join(__dirname, '../../dist/desktop/index.html'));
     await waitFor("!!document.querySelector('.settings-button')");
+    const { Menu } = require('electron');
+    let actions;
+    const originalMenu = Menu.buildFromTemplate;
+    Menu.buildFromTemplate = function (items) {
+      if (items.some((item) => item.label === 'Test service')) actions = items;
+      return originalMenu.call(this, items);
+    };
     await click('.settings-button');
     const show = win.show;
     win.show = () => {};
@@ -994,6 +1020,72 @@ async function run() {
     win.close();
     await delay(120);
     if (win.isDestroyed()) throw Error('Closing with a tray should keep the desktop alive');
+    const probe = require('node:net').createServer();
+    await new Promise((resolve) => probe.listen(0, '127.0.0.1', resolve));
+    const port = probe.address().port;
+    await new Promise((resolve) => probe.close(resolve));
+    const code =
+      "require('node:net').createServer().listen(" +
+      port +
+      ",'127.0.0.1',()=>console.log('Listening'));setTimeout(()=>process.exit(),30000)";
+    const service = await rpc({
+      action: 'save',
+      script: {
+        id: '',
+        name: 'Test service',
+        category: '',
+        cwd: '',
+        path: '',
+        args: [],
+        env: {},
+        shell: 'node',
+        portCheck: { protocol: 'TCP', port, graceSeconds: 5 },
+      },
+      content: {
+        original: null,
+        value:
+          "require('node:child_process').spawn(process.execPath,['-e'," +
+          JSON.stringify(code) +
+          "],{stdio:'inherit'})",
+      },
+    });
+    await rpc({ action: 'run', id: service });
+    await waitFor(
+      "window.bashboard.request({action:'snapshot'}).then(({value})=>value.scripts.some(s=>s.name==='Test service'&&s.log.includes('Listening')))",
+    );
+    const monitor = actions[1];
+    const output = actions.find((a) => a.label === 'Test service');
+    monitor.click();
+    await delay(100);
+    await waitFor(
+      "!!document.querySelector('.settings[open]')&&!document.querySelector('.processes')",
+    );
+    await click('.settings .primary');
+    monitor.click();
+    await waitFor("!!document.querySelector('.process-tree summary')");
+    await click('.process-tree summary');
+    await waitFor(
+      "!!document.querySelector('.port-status[data-state=ready],.port-status[data-state=unknown]')",
+    );
+    if (
+      await contents.executeJavaScript("!!document.querySelector('.port-status[data-state=ready]')")
+    ) {
+      await waitFor("document.querySelectorAll('.process-tree tbody tr').length>=2");
+    }
+    await capture('port-monitor');
+    await click('.processes .bare');
+    output.click();
+    await waitFor("document.querySelector('h1')?.textContent==='Test service'");
+    await rpc({ action: 'stop', id: service });
+    await waitFor(
+      "window.bashboard.request({action:'snapshot'}).then(({value})=>!value.scripts.find(s=>s.name==='Test service').runId)",
+    );
+    output.click();
+    await waitFor("!!document.querySelector('.processes')");
+    await click('.processes .bare');
+    Menu.buildFromTemplate = originalMenu;
+    console.log('Port editor, child listener, tray navigation and stale selection OK');
+    await click('.settings-button');
     await click('[name=closeToTray]');
     await waitFor("!document.querySelector('[name=closeToTray]').checked");
     win.show = show;

@@ -1,6 +1,7 @@
 import type { RuleTarget } from '../core/model.ts';
 import type { ExportTarget } from '../core/model.ts';
-// Navigation stays in the VS Code host. Only the dashboard executes a routed action.
+// The tray only opens existing views, never executes a script.
+export type TrayDestination = { view: 'processes' } | { view: 'output'; id: string; runId: string };
 export type LibraryDialog =
   | { view: 'transfer'; target?: ExportTarget }
   | { view: 'automation'; target: RuleTarget }
@@ -14,6 +15,7 @@ export type FlowSelection = {
   template?: string;
 };
 export type Destination =
+  | TrayDestination
   | LibraryDialog
   | { view: 'workflow'; flow: FlowSelection; start?: boolean }
   | { view: 'dashboard' | 'discover' }

@@ -20,7 +20,7 @@ import { Settings } from './Dialogs.tsx';
 import { Profiles } from './Profiles.tsx';
 import './profiles.css';
 import { Library } from './Library.tsx';
-import type { Destination, LibraryDialog, FlowSelection } from './navigation.ts';
+import type { Destination, LibraryDialog, FlowSelection, TrayDestination } from './navigation.ts';
 import './sidebar.css';
 import { ScriptForm } from './ScriptForm.tsx';
 import { useAppearance } from './theme.ts';
@@ -40,6 +40,7 @@ declare global {
   interface Window {
     bashboard?: {
       onDelete: (fn: (prompt: DeletePrompt) => void) => () => void;
+      onTray: (fn: (target: TrayDestination) => void) => () => void;
       decide: (token: string, choice: boolean) => void;
       request: (r: Request) => Promise<Reply>;
       subscribe: (fn: (s: Change) => void) => () => void;
@@ -120,6 +121,7 @@ function App() {
   const [selectedRule, setSelectedRule] = useState<RuleTarget>();
   const [initialSource, setInitialSource] = useState('');
   const [destination, setDestination] = useState<Destination>();
+  useEffect(() => window.bashboard?.onTray(setDestination), []);
   useEffect(() => {
     if (window.bashboard) return window.bashboard.onDelete(setDeletion);
     const receive = (e: MessageEvent) => {
@@ -365,6 +367,8 @@ function App() {
     }
     if ('id' in target) {
       const script = scripts.find((s) => s.id === target.id);
+      if ('runId' in target && script?.runId !== target.runId)
+        return setDialog({ view: 'processes' });
       if (!script) return setError(t('Script not found'));
       if (target.view === 'edit') return edit(script);
       if (target.view === 'output' || target.view === 'run') {

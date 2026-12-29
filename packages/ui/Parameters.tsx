@@ -25,6 +25,44 @@ const names = {
   secret: 'Secret',
 } as const;
 
+export function NumberArrows({
+  t,
+  value,
+  min,
+  max,
+  label,
+  change,
+}: {
+  t: T;
+  value: string;
+  min?: number;
+  max?: number;
+  label: string;
+  change: (value: string) => void;
+}) {
+  return (
+    <div className="field-arrows">
+      {[1, -1].map((delta) => (
+        <button
+          key={delta}
+          type="button"
+          aria-label={t(delta === 1 ? 'Increase value' : 'Decrease value') + ' · ' + label}
+          disabled={
+            !!value &&
+            (delta > 0 ? Number(value) >= (max ?? Infinity) : Number(value) <= (min ?? -Infinity))
+          }
+          onClick={() => {
+            const candidate = value === '' ? (min ?? 0) : Number(value) + delta;
+            const next = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, candidate));
+            if (Number.isFinite(next)) change(String(Number(next.toPrecision(14))));
+          }}
+        >
+          <Glyph name={delta === 1 ? 'up' : 'down'} size={14} />
+        </button>
+      ))}
+    </div>
+  );
+}
 export function ParameterEditor({
   script,
   change,
@@ -447,34 +485,14 @@ export function RunForm({
                       onChange={(e) => set(f.key, e.target.value)}
                     />
                     {f.type === 'number' && (
-                      <div className="field-arrows">
-                        {[1, -1].map((delta) => (
-                          <button
-                            key={delta}
-                            type="button"
-                            aria-label={
-                              t(delta === 1 ? 'Increase value' : 'Decrease value') + ' · ' + label
-                            }
-                            disabled={
-                              !!value &&
-                              (delta > 0
-                                ? Number(value) >= (f.max ?? Infinity)
-                                : Number(value) <= (f.min ?? -Infinity))
-                            }
-                            onClick={() => {
-                              const candidate = value === '' ? (f.min ?? 0) : Number(value) + delta;
-                              const next = Math.min(
-                                f.max ?? Infinity,
-                                Math.max(f.min ?? -Infinity, candidate),
-                              );
-                              if (Number.isFinite(next))
-                                set(f.key, String(Number(next.toPrecision(14))));
-                            }}
-                          >
-                            <Glyph name={delta === 1 ? 'up' : 'down'} size={14} />
-                          </button>
-                        ))}
-                      </div>
+                      <NumberArrows
+                        t={t}
+                        value={value}
+                        min={f.min}
+                        max={f.max}
+                        label={label}
+                        change={(v) => set(f.key, v)}
+                      />
                     )}
                     {f.type === 'path' && (
                       <>

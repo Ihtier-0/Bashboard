@@ -13,8 +13,169 @@
   border-color: transparent;
 }
 .dialog.popover.processes {
-  width: min(590px, calc(100vw - 20px));
+  width: min(620px, calc(100vw - 20px));
   gap: 12px;
+  min-width: 0;
+}
+.processes > * {
+  flex-shrink: 0;
+  min-width: 0;
+}
+.processes .process-search {
+  width: 100%;
+}
+.processes > p {
+  font-size: 12px;
+  line-height: 1.55;
+  margin: 0;
+}
+.port-editor .port-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 10px;
+}
+.port-editor label.port-toggle {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  cursor: pointer;
+}
+.port-editor .port-toggle input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.port-fields :is(input, select) {
+  min-width: 0;
+  width: 100%;
+  height: 38px;
+}
+.port-fields > div {
+  align-self: end;
+  min-width: 0;
+  margin-bottom: 8px;
+}
+.port-fields input::-webkit-inner-spin-button,
+.port-fields input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+.port-editor small {
+  line-height: 1.55;
+  color: var(--muted);
+}
+.port-status,
+.port-chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}
+.port-status {
+  --signal: var(--muted);
+  border: 1px solid color-mix(in srgb, var(--signal) 45%, var(--border));
+  background: color-mix(in srgb, var(--signal) 8%, transparent);
+  padding: 8px 10px;
+  margin-bottom: 12px;
+  border-radius: 8px;
+}
+.port-status::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--signal);
+}
+.port-status strong {
+  color: var(--signal);
+}
+.port-status span:last-child {
+  margin-left: auto;
+  color: var(--muted);
+}
+.port-status[data-state='ready'] {
+  --signal: var(--accent);
+}
+.port-status[data-state='missing'] {
+  --signal: var(--danger);
+}
+.port-status[data-state='starting'] {
+  --signal: var(--blue);
+}
+.port-chips {
+  margin-top: 8px;
+}
+.port-chips span {
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  padding: 3px 6px;
+}
+.process-tree[open] + .port-chips {
+  display: none;
+}
+.process-tree .members {
+  overflow: auto;
+  max-height: 34vh;
+  margin-top: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.process-tree table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.process-tree :is(td, th) {
+  padding: 7px 8px;
+  white-space: nowrap;
+  text-align: left;
+}
+.process-tree td:last-child {
+  white-space: normal;
+  min-width: 94px;
+}
+.process-tree th {
+  font-weight: 550;
+}
+.process-tree thead th {
+  background: var(--panel);
+  color: var(--muted);
+  position: sticky;
+  top: 0;
+}
+.process-tree tbody tr + tr {
+  border-top: 1px solid var(--border);
+}
+.process-tree .branch {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border: solid var(--muted);
+  border-width: 0 0 1px 1px;
+  margin: 0 6px 2px 0;
+  border-radius: 0 0 0 3px;
+}
+.processes .controls {
+  flex-wrap: wrap;
+}
+.processes dl div {
+  min-width: 0;
+}
+.processes .controls button {
+  font-size: 13px;
+}
+@media (max-width: 440px) {
+  .dialog.popover.processes {
+    padding: 12px;
+  }
+  .processes .controls button {
+    padding: 6px 9px;
+  }
 }
 .processes section {
   border: 1px solid var(--border);
