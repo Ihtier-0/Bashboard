@@ -76,6 +76,14 @@ for (const name of Object.keys(targets)) {
   }
 }
 const logo = await readFile('icons/bashboard.svg', 'utf8');
+const logWorker = await build({
+  entryPoints: ['packages/ui/log-worker.ts'],
+  write: false,
+  bundle: true,
+  minify: true,
+  platform: 'browser',
+  format: 'iife',
+});
 await copyFile('icons/tray.png', desktop + '/tray.png');
 const worker = await build({
   entryPoints: ['monaco-editor/esm/vs/editor/editor.worker.js'],
@@ -150,7 +158,12 @@ await Promise.all([
     minify: true,
     format: 'iife',
     outfile: `${desktop}/ui.js`,
-    define: { ...define, __LOGO__: JSON.stringify(logo), 'process.env.NODE_ENV': '"production"' },
+    define: {
+      ...define,
+      __LOGO__: JSON.stringify(logo),
+      LOG_WORKER_CODE: JSON.stringify(logWorker.outputFiles[0].text),
+      'process.env.NODE_ENV': '"production"',
+    },
   }),
 ]);
 await Promise.all(

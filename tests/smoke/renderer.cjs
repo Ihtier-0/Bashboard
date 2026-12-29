@@ -250,6 +250,15 @@ async function run() {
   await waitFor(
     "document.querySelector('.log-rows')?.textContent.includes('received:from-extension')",
   );
+  await contents.executeJavaScript(
+    "document.querySelector('.log-viewer').dispatchEvent(new KeyboardEvent('keydown',{key:'f',ctrlKey:true,bubbles:true}));document.execCommand('insertText',false,'FROM-EXTENSION')",
+  );
+  await waitFor(
+    "document.querySelector('.log-rows mark.active-hit')?.textContent==='from-extension'",
+  );
+  await click('.log-case');
+  await waitFor("document.querySelector('.log-count')?.textContent==='No matches'");
+  await click('.log-clear');
   await click('.log-save');
   await waitFor("document.querySelector('.log-viewer')?.textContent.includes('Log saved')");
   if (!require('node:fs').readFileSync(exportPath, 'utf8').includes('received:from-extension'))
@@ -1002,6 +1011,72 @@ async function run() {
   )
     throw Error('Template copy failed');
   console.log('Workflow templates, undo and independent copy with shared scripts OK');
+  await contents.executeJavaScript(
+    "document.body.classList.replace('vscode-dark','vscode-light');setColor('editor-background','#ffe4ef');setColor('errorForeground','#a92034')",
+  );
+  await waitFor(
+    "document.body.dataset.theme==='light' && background('body')==='rgb(255, 228, 239)'",
+  );
+  const searchId = await rpc({
+    action: 'save',
+    script: { ...item, id: '', name: 'Build events', parameters: [] },
+    content: {
+      original: null,
+      value: [
+        "console.log('INFO job-101 · Reading src/main.ts:12:8 and ./test.ts:9');",
+        "for(let i=0;i<330;i++)console.log('INFO File '+i);",
+        "console.log('WARN job-102 · Check configuration');",
+        "for(let i=0;i<330;i++)console.log('INFO File '+i);",
+        "console.log(JSON.stringify({level:'ERROR',message:'job-103 · Configuration failed'}));",
+        "console.log('INFO Ready');process.stdin.once('data',()=>{console.log('INFO job-104 · Done');process.exit(0)});setTimeout(()=>process.exit(1),20000);",
+      ].join('\n'),
+    },
+  });
+  const searchRun = await rpc({ action: 'run', id: searchId });
+  await waitFor(
+    "window.bashboard.request({action:'snapshot'}).then(({value})=>value.scripts.some(s=>s.name==='Build events'&&s.log.includes('INFO Ready')))",
+  );
+  await contents.executeJavaScript(
+    "[...document.querySelectorAll('.script-label')].find(el=>el.textContent.includes('Build events')).click()",
+  );
+  await waitFor("document.querySelector('h1')?.textContent==='Build events'");
+  await click('.log-tools');
+  await click('.log-regex');
+  await contents.executeJavaScript("typeField('.log-pattern','[')");
+  await waitFor("!!document.querySelector('.log-problem')");
+  await contents.executeJavaScript("typeField('.log-pattern','job-\\\\d+')");
+  await waitFor(
+    "document.querySelector('.log-count')?.textContent==='1 / 3'&&document.querySelector('.active-hit')?.textContent==='job-101'",
+  );
+  await waitFor("document.querySelectorAll('.log-rows .log-path').length===2");
+  await click('.next-hit');
+  await waitFor("document.querySelector('.active-hit')?.textContent==='job-102'");
+  await click('.log-only');
+  await waitFor("document.querySelectorAll('.log-rows>div').length===3");
+  await click('.prev-hit');
+  await waitFor("document.querySelector('.active-hit')?.textContent==='job-103'");
+  await capture('log-matches');
+  await rpc({ action: 'input', id: searchId, runId: searchRun, value: 'finish' });
+  await waitFor(
+    "!!document.querySelector('.log-hold:enabled') && !document.querySelector('.log-rows').textContent.includes('job-104')",
+  );
+  await click('.log-hold');
+  await waitFor("document.querySelector('.log-count')?.textContent==='1 / 4'");
+  await click('.log-save');
+  const exported = require('node:fs').readFileSync(exportPath, 'utf8');
+  if (
+    exported.split('\n').length !== 4 ||
+    !exported.includes('job-104') ||
+    exported.includes('INFO File')
+  )
+    throw Error('Exported unrelated lines');
+  await contents.executeJavaScript("pickOption('.log-level','JSON')");
+  await waitFor(
+    "document.querySelector('.log-count')?.textContent==='1 / 1' && !!document.querySelector('.log-rows [data-level=ERROR]')",
+  );
+  await click('.log-clear');
+  await click('.log-viewer .bare');
+  console.log('Cross-page log search, invalid regex, frozen view, filtered export and refresh OK');
   if (process.platform === 'win32') {
     await win.loadFile(join(__dirname, '../../dist/desktop/index.html'));
     await waitFor("!!document.querySelector('.settings-button')");

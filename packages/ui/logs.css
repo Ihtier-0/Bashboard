@@ -6,6 +6,155 @@
 .log-viewer h2 {
   overflow-wrap: anywhere;
 }
+.log-viewer .log-query,
+.log-viewer .log-navigation,
+.log-query-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.log-viewer .log-query {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.log-query-field {
+  flex: 1 1 270px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  padding: 4px;
+  gap: 3px;
+  min-width: 0;
+}
+.log-query-field:focus-within {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 1px var(--blue);
+}
+.log-query-field:has([aria-invalid='true']) {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 1px var(--danger);
+}
+.log-query-field .log-pattern {
+  flex: 1;
+  min-width: 0;
+  outline: 0;
+  background: transparent;
+  border: 0;
+  padding: 4px 7px;
+}
+.log-query button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  min-width: 30px;
+  height: 30px;
+  background: transparent;
+  color: var(--muted);
+}
+.log-query-field button {
+  border: 1px solid transparent;
+}
+.log-query button:enabled:hover {
+  border-color: var(--blue);
+  color: var(--text);
+}
+.log-query .log-only {
+  padding: 0 10px;
+  height: 34px;
+}
+.log-query button[aria-pressed='true'] {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.log-query .log-regex {
+  font: 600 15px monospace;
+}
+.log-viewer .log-navigation {
+  margin-left: auto;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.log-count,
+.log-pager {
+  font-variant-numeric: tabular-nums;
+}
+.log-count {
+  font-size: 12px;
+  color: var(--muted);
+  padding-inline: 3px;
+}
+.log-options.log-pager > span:first-child {
+  margin-right: auto;
+}
+.log-pinned {
+  font-size: 12px;
+}
+.log-problem {
+  color: var(--danger);
+}
+.log-empty {
+  text-align: center;
+  padding: 35px 0;
+}
+.log-rows mark {
+  color: var(--text);
+  background: color-mix(in srgb, #eca923 40%, var(--bg));
+  border-radius: 2px;
+}
+.log-rows mark.active-hit {
+  color: var(--bg);
+  background: var(--accent);
+  outline: 1px solid var(--accent);
+}
+.log-rows mark:empty {
+  border-left: 2px solid var(--accent);
+}
+.log-viewer .log-options label {
+  gap: 7px;
+}
+.log-viewer .log-options input {
+  margin: 0;
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent);
+}
+.log-viewer .log-options button {
+  padding: 6px 11px;
+}
+.log-viewer .log-level {
+  min-width: 94px;
+}
+.log-compare {
+  min-width: 0;
+}
+@media (max-width: 620px) {
+  .dialog.popover.log-viewer {
+    padding: 12px;
+    height: 96vh;
+    gap: 8px;
+  }
+  .log-viewer .log-options {
+    gap: 6px;
+  }
+  .log-viewer .log-query-field {
+    flex-basis: 100%;
+  }
+  .log-viewer .log-navigation {
+    width: 100%;
+    margin-left: 0;
+  }
+  .log-navigation .log-count {
+    margin-right: auto;
+  }
+  .log-viewer .log-compare {
+    margin-left: 0;
+    flex: 1;
+  }
+  .log-viewer .log-rows {
+    min-height: 120px;
+  }
+}
 .log-viewer .log-options,
 .combine > div {
   display: flex;
@@ -13,7 +162,7 @@
   gap: 8px;
   flex-wrap: wrap;
 }
-.log-viewer label {
+.dialog.log-viewer label {
   flex-direction: row;
   align-items: center;
 }
@@ -38,6 +187,7 @@
   overflow: hidden;
 }
 .log-rows {
+  color: var(--text);
   padding: 10px;
   overflow: auto;
   font:
@@ -65,14 +215,30 @@ body[data-theme='light'] .log-rows [data-level='WARN'] {
 .log-rows .log-path {
   border: 0;
   background: transparent;
-  color: var(--blue);
+  color: var(--accent);
   text-decoration: underline;
   padding: 0;
   max-width: 100%;
+  font: inherit;
+  display: inline;
+  white-space: inherit;
+  word-break: break-word;
   overflow-wrap: anywhere;
 }
 .log-label {
   color: var(--muted);
+}
+body[data-follow='vscode'] .log-query-field {
+  background: var(--vscode-input-background, var(--bg));
+}
+body[data-follow='vscode'] .log-query-field button:not([aria-pressed='true']) {
+  color: var(--vscode-input-foreground, var(--text));
+}
+.log-viewer .log-options button {
+  color: var(--text);
+}
+body[data-follow='vscode'] .log-viewer .log-options button {
+  color: var(--vscode-button-secondaryForeground, var(--text));
 }
 .log-search .log-tools {
   margin-right: auto;

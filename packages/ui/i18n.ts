@@ -346,6 +346,25 @@ export const ru = {
   'Repeated scripts must run in sequence.':
     'Повторный запуск скрипта должен зависеть от его предыдущего запуска.',
   'Log tools': 'Работа с логами',
+  'Search all lines…': 'Поиск по всем строкам…',
+  'Clear search': 'Очистить поиск',
+  'Match case': 'Учитывать регистр',
+  'Matching lines': 'Только совпадения',
+  'Export matches': 'Экспорт совпадений',
+  'No matches': 'Нет совпадений',
+  'No lines to display.': 'Нет строк для отображения.',
+  'Search snapshot': 'Вывод на момент поиска',
+  'New output': 'Есть новые строки',
+  'Refresh results': 'Обновить результаты',
+  'Search uses a snapshot. Refresh to include new output.':
+    'Поиск идёт по выводу на момент ввода запроса. Обновите результаты, чтобы включить новые строки.',
+  'Pause the view only. Scripts keep running.':
+    'Приостанавливается только обновление вывода. Скрипты продолжат работу.',
+  'Invalid regular expression.': 'Проверьте регулярное выражение.',
+  'Search timed out. Try a simpler pattern.':
+    'Поиск занял слишком много времени. Упростите выражение.',
+  'Search is unavailable.': 'Поиск недоступен.',
+  'Too many matches. Narrow your search.': 'Слишком много совпадений. Уточните запрос.',
   'Log level': 'Уровень лога',
   'Combine output': 'Объединить вывод',
   'Log saved': 'Лог сохранён',
