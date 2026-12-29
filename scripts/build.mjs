@@ -37,6 +37,7 @@ for (const name of Object.keys(targets)) {
   }
 }
 const logo = await readFile('icons/bashboard.svg', 'utf8');
+await copyFile('icons/tray.png', desktop + '/tray.png');
 const worker = await build({
   entryPoints: ['monaco-editor/esm/vs/editor/editor.worker.js'],
   bundle: true,

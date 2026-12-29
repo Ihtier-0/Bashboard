@@ -71,7 +71,12 @@ export function validRetention(value: unknown): value is number {
   );
 }
 
-export const notificationKeys = ['notifyFailure', 'notifySuccess', 'notifyWaiting'] as const;
+export const notificationKeys = [
+  'notifyFailure',
+  'notifySuccess',
+  'notifyWaiting',
+  'notifySlowdown',
+] as const;
 export type AlertKind = (typeof notificationKeys)[number];
 export interface RunAlert {
   kind: AlertKind;
@@ -81,6 +86,8 @@ export interface Preferences {
   notifyFailure?: boolean;
   notifySuccess?: boolean;
   notifyWaiting?: boolean;
+  notifySlowdown?: boolean;
+  closeToTray?: boolean;
   retention: number;
   theme: 'system' | 'light' | 'dark';
   // Older Agents send only the shared theme. System follows the current host.

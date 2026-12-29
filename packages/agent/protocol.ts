@@ -234,6 +234,7 @@ export function validRequest(r: AgentRequest): boolean {
         (key) => r.change[key] === undefined || typeof r.change[key] === 'boolean',
       ) &&
       [undefined, 'en', 'ru'].includes(r.change.language) &&
+      (r.change.closeToTray === undefined || typeof r.change.closeToTray === 'boolean') &&
       (r.change.retention === undefined || validRetention(r.change.retention))
     );
   if (r.action === 'favorite') return id(r.id) && typeof r.value === 'boolean';

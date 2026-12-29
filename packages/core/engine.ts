@@ -14,7 +14,7 @@ import { readFileSync, readlinkSync, existsSync, writeFileSync, realpathSync } f
 import { dirname, resolve } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { configPath, loadScripts, saveScripts } from './config.ts';
-import { definition, MAX_LOG } from './model.ts';
+import { definition, MAX_LOG, durationTrend } from './model.ts';
 import type {
   Script,
   ProcessInfo,
@@ -110,19 +110,21 @@ export class Engine extends EventEmitter {
   get busy() {
     return this.active.size > 0 || this.workflows.busy;
   }
-  private notify(id: string, kind: AlertKind) {
+  private notify(id: string, kind: AlertKind, extra = '') {
     if (!this.preferences[kind]) return;
     const descriptions = {
       notifyFailure: ['Script failed', 'Ошибка при выполнении'],
       notifySuccess: ['Script finished', 'Скрипт выполнен'],
       notifyWaiting: ['Waiting for input', 'Ожидание ввода'],
+      notifySlowdown: ['Script finished slower than usual', 'Скрипт выполнился медленнее обычного'],
     };
     const name = this.script(id)
       .name.replace(/[\x00-\x1f]/g, ' ')
       .slice(0, 128);
     this.emit('alert', {
       kind,
-      message: name + ' · ' + descriptions[kind][this.preferences.language === 'ru' ? 1 : 0],
+      message:
+        name + ' · ' + descriptions[kind][this.preferences.language === 'ru' ? 1 : 0] + extra,
     });
   }
   private update() {
@@ -382,7 +384,12 @@ export class Engine extends EventEmitter {
         this.emit('warning', String(e));
       }
       if (run.status === 'failed') this.notify(id, 'notifyFailure');
-      if (run.status === 'success') this.notify(id, 'notifySuccess');
+      if (run.status === 'success') {
+        const trend = durationTrend(this.histories[id]);
+        if (this.preferences.notifySlowdown && trend?.regression)
+          this.notify(id, 'notifySlowdown', ' (+' + Math.round(trend.change * 100) + '%)');
+        else this.notify(id, 'notifySuccess');
+      }
       if (step) {
         step.done(summary);
         return;

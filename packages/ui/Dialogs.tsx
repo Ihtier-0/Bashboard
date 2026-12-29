@@ -263,6 +263,7 @@ export function Settings({
             ['notifyFailure', 'Failures'],
             ['notifySuccess', 'Completed runs'],
             ['notifyWaiting', 'Waiting for input (Linux)'],
+            ['notifySlowdown', 'Slower runs'],
           ] as const
         ).map(([field, label]) => (
           <label key={field}>
@@ -278,6 +279,19 @@ export function Settings({
           </label>
         ))}
       </fieldset>
+      {!isVSCode && (
+        <label className="select-line">
+          <input
+            type="checkbox"
+            name="closeToTray"
+            checked={!!prefs.closeToTray}
+            onChange={(e) =>
+              execute({ action: 'preferences', change: { closeToTray: e.target.checked } })
+            }
+          />
+          {t('Keep in system tray when closing')}
+        </label>
+      )}
       <button type="button" className="open-profiles" onClick={openProfiles}>
         {t('Environment profiles')}
         <span>›</span>

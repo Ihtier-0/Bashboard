@@ -107,6 +107,8 @@ export class Storage {
     if (change.language) this.set('language', change.language);
     if (change.theme) this.set('theme', change.theme);
     if (change.vscodeTheme) this.set('vscodeTheme', change.vscodeTheme);
+    if (typeof change.closeToTray === 'boolean')
+      this.set('closeToTray', change.closeToTray ? '1' : '0');
     for (const key of notificationKeys)
       if (typeof change[key] === 'boolean') this.set(key, change[key] ? '1' : '0');
     const theme = this.get('theme');
@@ -115,6 +117,8 @@ export class Storage {
       notifySuccess: this.get('notifySuccess') !== '0',
       notifyFailure: this.get('notifyFailure') !== '0',
       notifyWaiting: this.get('notifyWaiting') !== '0',
+      notifySlowdown: this.get('notifySlowdown') !== '0',
+      closeToTray: this.get('closeToTray') === '1',
       retention: validRetention(limit) ? limit : historyLimit.default,
       language: this.get('language') === 'ru' ? 'ru' : 'en',
       theme: theme === 'dark' || theme === 'light' ? theme : 'system',

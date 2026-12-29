@@ -95,6 +95,7 @@ export function activate(context: vscode.ExtensionContext) {
       client.on('alert', ({ kind, message }: RunAlert) => {
         if (!vscode.workspace.isTrusted) return;
         if (kind === 'notifyFailure') void vscode.window.showErrorMessage(message);
+        else if (kind === 'notifySlowdown') void vscode.window.showWarningMessage(message);
         else void vscode.window.showInformationMessage(message);
       });
       client.on('warning', (msg) => vscode.window.showWarningMessage(String(msg)));

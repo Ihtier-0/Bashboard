@@ -1,6 +1,8 @@
 import type { Request } from '../core/model.ts';
 export type Execute = (request: Request) => Promise<unknown>;
 export const ru = {
+  'Slower runs': 'Замедление запуска',
+  'Keep in system tray when closing': 'При закрытии сворачивать в системный трей',
   'Increase value': 'Увеличить значение',
   'Decrease value': 'Уменьшить значение',
   'Run parameters': 'Параметры запуска',

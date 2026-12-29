@@ -1,3 +1,6 @@
+import { Engine } from '../../packages/core/engine.ts';
+import { writeFileSync } from 'node:fs';
+import { once } from 'node:events';
 import { parseLine, mergeOutput, plain, location } from '../../packages/ui/logs.ts';
 import { LogBuffer } from '../../packages/core/log-buffer.ts';
 import test from 'node:test';
@@ -125,4 +128,32 @@ test('log tools handle levels, JSON, safe file locations, resets and combined li
   const entries = mergeOutput([a], b, false, 5);
   assert.deepEqual(entries, [{ ...a, text: '23' }, b]);
   assert.deepEqual(mergeOutput(entries, { id: 'b', text: '' }, true, 5), [{ ...a, text: '23' }]);
+});
+
+test('a slower success produces just one script-scoped alert with an independent opt-out', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'bashboard-slow-'));
+  const path = join(dir, 'scripts.json');
+  writeFileSync(
+    path,
+    JSON.stringify([{ id: 's', name: 'Slow', path: 'sample.cjs', shell: process.execPath }]),
+  );
+  writeFileSync(join(dir, 'sample.cjs'), "setTimeout(()=>console.log('finished'),180)");
+  const db = new Storage(path);
+  for (let i = 1; i <= 5; i++) db.record('s', run(i));
+  db.close();
+  const e = new Engine(path);
+  t.after(() => {
+    e.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const received: string[] = [];
+  e.on('alert', (a) => received.push(a.kind));
+  assert.equal(e.snapshot().preferences.notifySlowdown, true);
+  for (const enabled of [true, false]) {
+    e.request({ action: 'preferences', change: { notifySlowdown: enabled } });
+    const alert = once(e, 'alert', { signal: AbortSignal.timeout(8000) });
+    e.run('s');
+    await alert;
+  }
+  assert.deepEqual(received, ['notifySlowdown', 'notifySuccess']);
 });

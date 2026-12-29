@@ -251,7 +251,7 @@ async function run() {
   await waitFor("document.activeElement?.getAttribute('aria-label')==='Search log'");
   await click('.settings-button');
   await capture('settings');
-  await waitFor("document.querySelectorAll('.alerts input:checked').length === 3");
+  await waitFor("document.querySelectorAll('.alerts input:checked').length === 4");
   await click('[name=notifyFailure]');
   await waitFor("!document.querySelector('[name=notifyFailure]').checked");
   await waitFor(`(() => {
@@ -342,7 +342,7 @@ async function run() {
   await contents.executeJavaScript(
     "document.querySelector('dialog[open] .monaco-editor textarea.inputarea').focus()",
   );
-  await contents.insertText('echo hello');
+  await contents.executeJavaScript("document.execCommand('insertText',false,'echo hello')");
   await waitFor(
     "document.querySelector('dialog[open] .view-lines')?.textContent.includes('hello')",
   );
@@ -714,6 +714,23 @@ async function run() {
   await waitFor("document.body.dataset.follow==='vscode'");
   await click('.settings .primary');
   console.log('Templates, environment profile creation, masked secret field and project scope OK');
+  if (process.platform === 'win32') {
+    await win.loadFile(join(__dirname, '../../dist/desktop/index.html'));
+    await waitFor("!!document.querySelector('.settings-button')");
+    await click('.settings-button');
+    const show = win.show;
+    win.show = () => {};
+    await click('[name=closeToTray]');
+    await waitFor("document.querySelector('[name=closeToTray]').checked");
+    win.close();
+    await delay(120);
+    if (win.isDestroyed()) throw Error('Closing with a tray should keep the desktop alive');
+    await click('[name=closeToTray]');
+    await waitFor("!document.querySelector('[name=closeToTray]').checked");
+    win.show = show;
+    await click('.settings .primary');
+    console.log('Close to tray and restore preferences OK');
+  }
 }
 
 async function checkWebviews(snapshot) {

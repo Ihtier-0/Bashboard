@@ -1,5 +1,16 @@
 import { cliConfig, testEdition } from '../../packages/core/config.ts';
-import { app, Notification, BrowserWindow, ipcMain, dialog, clipboard, shell } from 'electron';
+import {
+  app,
+  Notification,
+  BrowserWindow,
+  ipcMain,
+  dialog,
+  clipboard,
+  shell,
+  Tray,
+  Menu,
+  nativeImage,
+} from 'electron';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { join } from 'node:path';
@@ -84,6 +95,61 @@ const native: NativeActions = {
 };
 let win: BrowserWindow | null = null;
 let client: AgentClient;
+let tray: Tray | undefined,
+  quitting = false,
+  menuKey = '';
+function reveal() {
+  if (win?.isMinimized()) win.restore();
+  win?.show();
+  win?.focus();
+}
+function clearTray() {
+  tray?.destroy();
+  tray = undefined;
+  menuKey = '';
+}
+function syncTray(change: Change) {
+  const snap =
+    change.kind === 'snapshot'
+      ? change.snapshot
+      : change.kind === 'state'
+        ? change.state
+        : undefined;
+  if (!snap || quitting) return;
+  if (!snap.preferences.closeToTray) {
+    if (tray && win && !win.isVisible()) reveal();
+    clearTray();
+    return;
+  }
+  if (!tray) {
+    try {
+      const icon = nativeImage.createFromPath(join(__dirname, 'tray.png'));
+      if (icon.isEmpty()) throw Error('Missing tray icon');
+      tray = new Tray(icon.resize({ width: process.platform === 'darwin' ? 18 : 24 }));
+      tray.on('click', reveal);
+    } catch {
+      void client
+        .request({ action: 'preferences', change: { closeToTray: false } })
+        .catch(() => {});
+      return;
+    }
+  }
+  const ru = snap.preferences.language === 'ru';
+  const active = snap.scripts.filter((s) => s.runId).length;
+  const key = String(ru) + ':' + active;
+  if (menuKey === key) return;
+  menuKey = key;
+  const label = (ru ? 'Запущено' : 'Running') + ' · ' + active;
+  tray.setToolTip(productName + ' — ' + label);
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: (ru ? 'Открыть ' : 'Open ') + productName, click: reveal },
+      { label, enabled: false },
+      { type: 'separator' },
+      { label: ru ? 'Выйти' : 'Quit', click: () => app.quit() },
+    ]),
+  );
+}
 
 app.whenReady().then(() => {
   ipcMain.on('bashboard:decision', (event, token: string, choice: boolean) => {
@@ -108,13 +174,13 @@ app.whenReady().then(() => {
       app.quit();
       return;
     }
-    client.on('change', (change: Change) => win?.webContents.send('bashboard:change', change));
+    client.on('change', (change: Change) => {
+      syncTray(change);
+      win?.webContents.send('bashboard:change', change);
+    });
     client.on('alert', ({ message }: RunAlert) => {
       const notification = new Notification({ title: productName, body: message });
-      notification.on('click', () => {
-        win?.show();
-        win?.focus();
-      });
+      notification.on('click', reveal);
       notification.show();
     });
     client.on('warning', (error) => dialog.showErrorBox('Bashboard', String(error)));
@@ -136,7 +202,14 @@ app.whenReady().then(() => {
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', (e) => e.preventDefault());
     win.loadFile(join(__dirname, 'index.html'));
+    win.on('close', (e) => {
+      if (!quitting && tray) {
+        e.preventDefault();
+        win?.hide();
+      }
+    });
     win.on('closed', () => {
+      clearTray();
       deletion.cancel();
       win = null;
       client.close();
@@ -145,9 +218,14 @@ app.whenReady().then(() => {
   open();
   app.on('activate', () => {
     if (!win) open();
+    else reveal();
   });
 });
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
-app.on('before-quit', () => client?.close());
+app.on('before-quit', () => {
+  quitting = true;
+  clearTray();
+  client?.close();
+});
