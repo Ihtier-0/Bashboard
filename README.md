@@ -8,7 +8,7 @@ Run local scripts from a desktop app or VS Code. Either client works independent
 
 - Desktop, CLI and VS Code use Agent protocol 13. A new client can follow a running workflow and send input to a 0.16.0 or 0.17.0 Agent. After all clients close and the idle Agent exits, the next client starts its bundled version.
 - Windows x64 has a setup program and portable EXE. Linux x64 has AppImage and deb builds. The CLI ZIP for Windows and tar.gz for Linux include native terminal and secret store modules. Run `node bashboard.cjs --version` with Node.js 24 to check the extracted version offline.
-- Install `bashboard-1.0.0.vsix` from a local file on the same host as your scripts. Both extensions require VS Code 1.90 or later. The VSIX includes native modules for Windows x64 and Linux x64. macOS remains unverified.
+- In VS Code 1.90 or later, install the VSIX for the machine that runs your scripts. Choose `bashboard-win32-x64-1.0.0.vsix` for Windows x64 or `bashboard-linux-x64-1.0.0.vsix` for Linux x64, including a remote Linux host or WSL. For macOS, match the architecture of the extension host. Test builds start with `bashboard-test-`.
 
 ### Upgrade and rollback
 

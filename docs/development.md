@@ -38,7 +38,9 @@ Desktop and CLI packages go to `release/`, test desktop builds to `release/test/
 
 On headless Linux prefix GUI checks with `xvfb-run -a`. Set `BASHBOARD_TEST_WSL=1` on Windows with a configured WSL distribution. Use `BASHBOARD_STRICT_MONITOR=1` to require full process visibility.
 
-Keep `agent.cjs`, `bashboard.cjs`, `pty/` and `keyring/` together outside ASAR. Allow npm lifecycle scripts for native Linux builds. To include extra targets, set `BASHBOARD_KEYRING_DIR` to a node_modules directory containing the pinned native packages and `BASHBOARD_PTY_DIR` to a directory containing e.g. `linux-x64/pty.node` built from the pinned node-pty version.
+Keep `agent.cjs`, `bashboard.cjs`, `pty/` and `keyring/` together outside ASAR. Allow npm lifecycle scripts for native Linux builds. Both editions package only the build host's native PTY and keyring by default. Electron includes English and Russian locales. esbuild bundles React and xterm into the UI, so keep them in devDependencies to avoid shipping duplicate copies.
+
+For a different extension host use `npm run package:vscode -- --target linux-x64` with the matching native modules. Set `BASHBOARD_KEYRING_DIR` to a node_modules directory containing the pinned native packages and `BASHBOARD_PTY_DIR` to a directory containing e.g. `linux-x64/pty.node` built from the pinned node-pty version. To combine all available pairs in one VSIX, use `npm run package:vscode -- --universal` and `npm run smoke:vscode -- --universal`. The same flags work with the test edition.
 
 For native checks, build first or set `BASHBOARD_TEST_AGENT` to an absolute bundled Agent path.
 
@@ -77,11 +79,11 @@ This workflow never creates a tag or publishes to the VS Code Marketplace. Test 
 
 ## Verify a local Windows and Linux x64 release
 
-Stage the NSIS installer, two portable executables, two AppImages, DEB, both VSIX files and both CLI archives in a fresh directory. Keep the matching build directories for byte comparisons.
+Stage the NSIS installer, two portable executables, two AppImages, DEB, four VSIX files (release and test for Windows x64 and Linux x64) and both CLI archives in a fresh directory. Keep the matching build directories for byte comparisons.
 
 ```sh
 npm run release:verify -- STAGING_DIRECTORY --write
 npm run release:verify -- STAGING_DIRECTORY
 ```
 
-The first command creates a new SHA-256 manifest. The second checks the exact file set and digests. For the seven release packages omit the three test builds and add `--public` to both commands. On Windows add `--require-signed` to enforce Authenticode for that set. Verification runs locally.
+The first command creates a new SHA-256 manifest. The second checks the exact file set and digests. For the eight release packages omit the four test builds and add `--public` to both commands. On Windows add `--require-signed` to enforce Authenticode for that set. Verification runs locally.

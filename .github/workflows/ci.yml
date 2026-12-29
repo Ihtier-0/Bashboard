@@ -78,11 +78,7 @@ jobs:
         if: runner.os == 'Linux'
       - run: npm run smoke:vscode:test
         if: runner.os != 'Linux'
-      - name: Package the VSIX for this runner's native PTY and keyring
-        run: |
-          target=$(node -p 'process.platform + "-" + process.arch')
-          npm run package:vscode -- --target "$target"
-          echo "BASHBOARD_VSIX_TARGET=$target" >> "$GITHUB_ENV"
+      - run: npm run package:vscode
       - run: xvfb-run -a npm run smoke:vscode
         if: runner.os == 'Linux'
       - run: npm run smoke:vscode

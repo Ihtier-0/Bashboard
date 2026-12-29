@@ -19,19 +19,20 @@ const { version } = read('package.json');
 const extension = read('apps/vscode/package.json');
 assert.equal(extension.version, version);
 const manifest = 'Bashboard-' + version + '-SHA256.txt';
+const targets = ['win32-x64', 'linux-x64'];
 const normal = [
   'Bashboard ' + version + '.exe',
   'Bashboard Setup ' + version + '.exe',
   'Bashboard-' + version + '.AppImage',
   'bashboard-next_' + version + '_amd64.deb',
-  'bashboard-' + version + '.vsix',
+  ...targets.map((target) => 'bashboard-' + target + '-' + version + '.vsix'),
   'Bashboard-CLI-' + version + '-win32-x64.zip',
   'Bashboard-CLI-' + version + '-linux-x64.tar.gz',
 ];
 const demos = [
   'Bashboard Test ' + version + '.exe',
   'Bashboard Test-' + version + '.AppImage',
-  'bashboard-test-' + version + '.vsix',
+  ...targets.map((target) => 'bashboard-test-' + target + '-' + version + '.vsix'),
 ];
 const files = (flags.includes('--public') ? normal : [...normal, ...demos]).sort();
 const strict = flags.includes('--require-signed');
@@ -91,6 +92,11 @@ for (const name of files) {
   if (name.endsWith('.exe') && windows) checkExe(path);
   if (name.endsWith('.vsix')) {
     const test = name.startsWith('bashboard-test-');
+    const target = targets.find((t) => name.includes('-' + t + '-'));
+    assert(target);
+    const win = target.startsWith('win32-');
+    const identity = member(path, 'extension.vsixmanifest').toString('utf8');
+    assert(identity.includes('TargetPlatform="' + target + '"'), 'Wrong VSIX target for ' + name);
     const pkg = JSON.parse(member(path, 'extension/package.json').toString('utf8'));
     assert.equal(pkg.version, version);
     assert.equal(pkg.publisher, extension.publisher);
@@ -103,12 +109,11 @@ for (const name of files) {
       );
     }
     for (const entry of [
-      'pty/prebuilds/linux-x64/pty.node',
-      'pty/prebuilds/win32-x64/conpty.node',
-      'keyring/keyring.win32-x64-msvc.node',
-      'keyring/keyring.linux-x64-gnu.node',
+      'THIRD-PARTY-NOTICES.txt',
+      'pty/prebuilds/' + target + '/' + (win ? 'conpty.node' : 'pty.node'),
+      'keyring/keyring.' + target + (win ? '-msvc.node' : '-gnu.node'),
     ]) {
-      assert(member(path, 'extension/dist/' + entry).length > 0, 'Missing native payload ' + entry);
+      assert(member(path, 'extension/dist/' + entry).length > 0, 'Missing ' + entry);
     }
   }
   if (name.includes('-CLI-')) {

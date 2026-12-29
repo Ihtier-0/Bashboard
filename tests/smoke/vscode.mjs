@@ -17,7 +17,9 @@ const cli = resolveCliPathFromVSCodeExecutablePath(vscodeExecutablePath);
 const test = process.argv.includes('--test-edition');
 const folder = test ? 'dist/test/vscode' : 'apps/vscode';
 const { version, name } = JSON.parse(readFileSync(folder + '/package.json', 'utf8'));
-const target = process.env.BASHBOARD_VSIX_TARGET;
+const target = process.argv.includes('--universal')
+  ? undefined
+  : process.platform + '-' + process.arch;
 const vsix = resolve(folder, [name, target, version].filter(Boolean).join('-') + '.vsix');
 assert(existsSync(vsix), 'Run npm run package:vscode before this test');
 const dir = mkdtempSync(join(tmpdir(), 'bashboard-vsix-'));

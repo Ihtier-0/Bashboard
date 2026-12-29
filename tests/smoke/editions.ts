@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -279,6 +279,24 @@ async function check(entry: string, name: string, expected: number, remove = fal
   }
 }
 try {
+  const target = process.platform + '-' + process.arch;
+  const suffix =
+    process.platform === 'win32' ? '-msvc' : process.platform === 'linux' ? '-gnu' : '';
+  for (const dir of [
+    'dist/desktop',
+    'dist/test/desktop',
+    'apps/vscode/dist',
+    'dist/test/vscode/dist',
+  ]) {
+    const prebuilds = join(dir, 'pty/prebuilds');
+    assert.deepEqual(readdirSync(prebuilds), [target]);
+    assert(!existsSync(join(prebuilds, target, 'conpty/OpenConsole.exe')));
+    assert.deepEqual(
+      readdirSync(join(dir, 'keyring')).filter((name) => name.endsWith('.node')),
+      ['keyring.' + target + suffix + '.node'],
+    );
+    assert(existsSync(join(dir, 'THIRD-PARTY-NOTICES.txt')));
+  }
   const release = 'dist/desktop/agent.cjs',
     test = 'dist/test/desktop/agent.cjs',
     extension = 'dist/test/vscode/dist/agent.cjs';

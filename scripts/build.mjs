@@ -1,7 +1,7 @@
 import { build } from 'esbuild';
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
-import { chmod, mkdir, copyFile, writeFile, readFile, cp } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { copyFile, writeFile, readFile } from 'node:fs/promises';
+import { bundleNative, host, nativePayloads } from './native.mjs';
 const test = process.argv.includes('--test-edition');
 const desktop = test ? 'dist/test/desktop' : 'dist/desktop',
   vscode = test ? 'dist/test/vscode' : 'apps/vscode',
@@ -23,77 +23,37 @@ const define = {
 };
 const demos = test ? await (await import('./examples.mjs')).examples() : null;
 
-// Keep node-pty's relative native module and ConPTY worker paths intact.
-// Linux npm builds compile locally. Cross-builders can supply <platform>-<arch>/pty.node.
-const pty = 'node_modules/node-pty';
-const localTarget = process.platform + '-' + process.arch;
-for (const base of [desktop, extension]) {
-  const dir = join(base, 'pty');
-  await mkdir(dir, { recursive: true });
-  await writeFile(
-    join(dir, 'package.json'),
-    JSON.stringify({ type: 'commonjs', main: 'lib/index.js' }),
-  );
-  await copyFile(join(pty, 'LICENSE'), join(dir, 'LICENSE'));
-  await cp(join(pty, 'lib'), join(dir, 'lib'), {
-    recursive: true,
-    filter: (f) => !f.endsWith('.map') && !f.endsWith('.test.js'),
-  });
-  const prebuilds = join(dir, 'prebuilds');
-  await cp(join(pty, 'prebuilds'), prebuilds, {
-    recursive: true,
-    // Windows locks loaded native DLLs. Rebuilds can share identical files.
-    filter: async (from, to) => {
-      if (from.endsWith('.pdb')) return false;
-      if (!existsSync(to) || !from.match(/\.(node|dll|exe)$/i)) return true;
-      return !(await readFile(from)).equals(await readFile(to));
-    },
-  });
-  // node-pty 1.1.0 ships its macOS spawn helpers without the executable bit.
-  if (process.platform !== 'win32') {
-    for (const arch of ['x64', 'arm64']) {
-      await chmod(join(prebuilds, 'darwin-' + arch, 'spawn-helper'), 0o755);
-    }
-  }
-  for (const name of ['linux-x64', 'linux-arm64']) {
-    const binary = [
-      name === localTarget ? join(pty, 'build/Release/pty.node') : '',
-      process.env.BASHBOARD_PTY_DIR ? join(process.env.BASHBOARD_PTY_DIR, name, 'pty.node') : '',
-    ].find((f) => f && existsSync(f));
-    if (!binary) continue;
-    await mkdir(join(prebuilds, name), { recursive: true });
-    await copyFile(binary, join(prebuilds, name, 'pty.node'));
-  }
-  if (!existsSync(join(prebuilds, localTarget, 'pty.node')))
-    throw Error('Missing native PTY for ' + localTarget);
-}
+const vsix = process.argv.includes('--vsix');
+const universal = process.argv.includes('--universal');
+const flag = process.argv.indexOf('--target');
+if (universal && (!vsix || flag >= 0)) throw Error('Use --universal only for an untargeted VSIX');
+const target = flag < 0 ? host : process.argv[flag + 1];
+const keyringVersion = manifest.devDependencies['@napi-rs/keyring'];
+const modules = await nativePayloads(target, keyringVersion, universal);
+// Cross-packaging an extension must leave the local CLI usable.
+const local =
+  vsix && target !== host ? await nativePayloads(host, keyringVersion) : modules.slice(0, 1);
+await bundleNative(desktop, local);
+await bundleNative(extension, modules);
 
-await Promise.all([mkdir(desktop, { recursive: true }), mkdir(extension, { recursive: true })]);
-// Keep native modules next to the standalone Agent, outside Electron's ASAR.
-// A release builder may provide additional architectures for a universal VSIX.
-const version = manifest.devDependencies['@napi-rs/keyring'];
-const targets = JSON.parse(
-  await readFile('node_modules/@napi-rs/keyring/package.json', 'utf8'),
-).optionalDependencies;
-for (const name of Object.keys(targets)) {
-  const tag = name.slice('@napi-rs/keyring-'.length);
-  const from = ['node_modules', process.env.BASHBOARD_KEYRING_DIR]
-    .filter(Boolean)
-    .map((d) => join(d, name))
-    .find((p) => existsSync(join(p, 'package.json')));
-  if (!from) continue;
-  if (JSON.parse(await readFile(join(from, 'package.json'), 'utf8')).version !== version)
-    throw Error('Keyring version mismatch');
-  for (const base of [desktop, extension]) {
-    const dir = join(base, 'keyring');
-    await mkdir(dir, { recursive: true });
-    const file = 'keyring.' + tag + '.node';
-    await copyFile(join(from, file), join(dir, file));
-    const notice = join(from, 'LICENSE.third-party.md');
-    if (existsSync(notice)) await copyFile(notice, join(dir, tag + '-LICENSE.md'));
-  }
-}
-const logo = await readFile('icons/bashboard.svg', 'utf8');
+// These libraries are embedded by esbuild. Ship their notices without the
+// duplicate npm distributions, development builds and source maps.
+const notices = await Promise.all(
+  [
+    'react/LICENSE',
+    'react-dom/LICENSE',
+    'scheduler/LICENSE',
+    'monaco-editor/LICENSE',
+    'monaco-editor/ThirdPartyNotices.txt',
+    '@xterm/xterm/LICENSE',
+    '@xterm/addon-fit/LICENSE',
+    '@xterm/addon-search/LICENSE',
+  ].map(async (name) => name + '\n' + (await readFile('node_modules/' + name, 'utf8'))),
+);
+for (const base of [desktop, extension])
+  await writeFile(base + '/THIRD-PARTY-NOTICES.txt', notices.join('\n\n'));
+// Keep the embedded SVG identical in CRLF and LF checkouts.
+const logo = (await readFile('icons/bashboard.svg', 'utf8')).replaceAll('\r\n', '\n');
 const logWorker = await build({
   entryPoints: ['packages/ui/log-worker.ts'],
   write: false,
@@ -211,4 +171,12 @@ if (test) {
     vscode + '/README.md',
     '# Bashboard Test\n\nRun **Bashboard Test: Open Dashboard**. This separate library includes shell, runtime and project examples plus eleven workflows including PTY keyboard input, line input and the Folder runs example. Use Settings → Add examples to populate an existing test profile. Install the matching runtimes. Workflow samples use Node.js.\n',
   );
+}
+if (vsix) {
+  const { createVSIX } = await import('@vscode/vsce');
+  await createVSIX({
+    cwd: resolve(vscode),
+    dependencies: false,
+    target: universal ? undefined : target,
+  });
 }

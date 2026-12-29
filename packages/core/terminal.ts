@@ -89,6 +89,7 @@ export class TerminalSession extends EventEmitter {
       cwd: cmd.cwd,
       env: { ...env, TERM: 'xterm-256color', COLORTERM: 'truecolor' },
       handleFlowControl: false,
+      useConptyDll: false,
     });
     this.pid = this.term.pid;
     if (this.bootstrap) {
