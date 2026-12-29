@@ -2,7 +2,7 @@
   "name": "bashboard",
   "displayName": "Bashboard",
   "description": "Run, monitor and manage your scripts",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "publisher": "Ihtier-0",
   "license": "MIT",
   "engines": {

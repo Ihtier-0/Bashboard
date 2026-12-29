@@ -89,7 +89,11 @@ Alerts for failures, successful completion, slower runs and waiting for input (L
 
 ## Working with logs
 
-Open **Log tools** in Output or in a History entry. Filter INFO, WARN, ERROR or JSON, format individual JSON lines or export the filtered plain text to a .log or .txt file. Review exports before sharing them. Select a local file reference to reveal it on desktop or jump to its line in VS Code. Relative paths use the script working directory. Ctrl+F in the terminal supports regex highlighting.
+Open **Log tools** from Output or History for a script or workflow step. Filter by INFO, WARN, ERROR or JSON. Click a file reference to reveal it on desktop or jump to its line in VS Code. Relative paths use the script working directory. Paths with spaces need quotes, for example `"C:\build output\main.ts:12"`.
+
+Press **Ctrl+F** and type a search term. **Aa** matches case and `.*` enables regular expressions. Search covers all pages of the selected output and uses the displayed JSON formatting. **Enter** or **F3** moves to the next match. Hold **Shift** to move back. Turn on **Matching lines** to see and export just those records. Exports keep the original line layout without terminal colors. Review the .log or .txt file before sharing it.
+
+Searching live output takes a snapshot. Click **Refresh results** to include new lines or **Esc** to clear the search. **Pause** holds the view until you click **Resume**. Scripts keep running. If a search exceeds 150,000 matches or takes over 1.8 seconds, narrow the query.
 
 **Combine output** starts with recent text grouped by script and appends updates in Agent delivery order. **Compare logs** freezes the displayed output and compares it with an earlier run in Monaco. Select two completed runs via History for a stable comparison.
 
@@ -126,6 +130,9 @@ node bashboard.cjs list
 node bashboard.cjs run "Build"
 node bashboard.cjs status
 node bashboard.cjs logs "Build" --follow
+node bashboard.cjs logs "Build" "Test" --level WARN --tail 10 --follow
+node bashboard.cjs logs "Build" --history --tail 5
+node bashboard.cjs logs "Build" --run RUN_ID --contains timeout
 node bashboard.cjs restart "Build"
 node bashboard.cjs stop "Build"
 node bashboard.cjs stats "Build" --json
@@ -140,6 +147,10 @@ node bashboard.cjs workflow --name "Release" --describe
 node bashboard.cjs workflow --history "Release"
 node bashboard.cjs workflow --history "Release" --run RUN_ID
 ```
+
+Use `logs SCRIPT --history` for saved run IDs and summaries, newest first. Here `--tail N` limits the number of runs. Use `logs SCRIPT --run RUN_ID` to read one saved log.
+
+For log output, `--tail N` takes the last N lines per script after filtering. Combine `--level` with `--contains` for a case-insensitive text match. Multiple scripts get labels. Add `--follow` to stream until the selected active runs finish, or `--tail 0 --follow` for new output only. Use `--json` without `--follow` for one object or an array of script results.
 
 Use `--describe` to see fields without starting a run. With `run`, `restart` or `workflow`, pass `--params-stdin` and pipe a UTF-8 JSON object up to 1 MiB. Use `{"name":"Ada"}` for one script and `{"2":{"name":"Ada"}}` for step 2 of a saved workflow or inline sequence. Omitted values use defaults. Pipe secrets from a protected source to keep them out of shell history and command arguments. Use `--history` to read retained workflow runs from SQLite.
 

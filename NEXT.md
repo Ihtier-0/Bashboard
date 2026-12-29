@@ -20,7 +20,7 @@ npm run package:desktop
 - The Electron check starts a script from the real renderer, sends stdin from a second client using the extension bundle and checks the output in History. It also exercises inline console input, sidebar navigation, scrolling, search, language, theme, the Monaco editor, favorites and drag and drop.
 - The VS Code check installs the generated VSIX into a disposable profile, opens the dashboard and waits for an authenticated connection to the test Agent. Set `VSCODE_EXECUTABLE_PATH` to an existing VS Code executable or let the test download a stable build. On headless Linux prefix the two smoke commands with `xvfb-run -a`.
 - Run desktop from source with `npm run desktop`. Use a temporary `BASHBOARD_CONFIG` when testing. The fixtures in `tests/scripts.json` require the adjacent `tests/scripts/` folder. Copy both to a scratch directory before changing the library.
-- Install a local extension build with `code --install-extension apps/vscode/bashboard-0.13.0.vsix`. Its Agent uses the host runtime with a Node.js fallback. The runtime must support `node:sqlite`. Install Node.js 24 on PATH if the editor's runtime is too old.
+- Install a local extension build with `code --install-extension apps/vscode/bashboard-0.14.0.vsix`. Its Agent uses the host runtime with a Node.js fallback. The runtime must support `node:sqlite`. Install Node.js 24 on PATH if the editor's runtime is too old.
 - Windows packages are NSIS and portable executables. Linux targets AppImage and deb. macOS targets DMG. Desktop packages go into `release/`. The build script disables automatic publishing. The CI matrix builds and tests both clients on each OS.
 - Use `npm run format` before committing source changes.
 
@@ -30,7 +30,7 @@ npm run package:desktop
 | --- | --- |
 | `npm run desktop:test` | Run Electron from the test bundle |
 | `npm run package:desktop:test` | Build Windows portable, Linux AppImage or macOS DMG under `release/test/` |
-| `npm run package:vscode:test` | Package `dist/test/vscode/bashboard-test-0.13.0.vsix` |
+| `npm run package:vscode:test` | Package `dist/test/vscode/bashboard-test-0.14.0.vsix` |
 | `npm run smoke:editions` | Rebuild both editions, check release isolation and ensure deleted samples stay deleted |
 | `npm run smoke:vscode:test` | Test the packaged test extension with a disposable VS Code profile |
 
@@ -71,6 +71,8 @@ The shared Agent samples root CPU time and peak resident memory every 500 ms whe
 - Health reports lifecycle. Optional local port checks match protocol, port and ownership in the current tree. An incomplete sample without a match is unknown. A missing socket after the startup grace period is informational. Do not send probes or restart processes based on this check. Set `BASHBOARD_STRICT_MONITOR=1` for full visibility assertions.
 - Desktop tray navigation opens the monitor or current output. Protect open dialogs and check the run ID before following a menu item. An authenticated desktop or extension host receives notifications by default, with no background notification service.
 - A live output stream keeps a rolling tail. Each run rotates redacted text in memory and stores up to three segments as one SQLite log on completion. Logs are fetched by run ID for comparison.
+- Log tools search all pages of a snapshot. Keep user regex evaluation in the disposable worker and preserve the Blob worker policy in both hosts. The worker limits results to 150,000 hits. Export uses the underlying plain records. Keep per-script fragments separate when merging streams.
+- CLI `logs SCRIPT --history` lists summaries. Combine multiple scripts with `--level`, `--contains`, `--tail` and `--follow`. Follow only the original run IDs and flush unfinished lines on completion. No Agent protocol change is required.
 - Workflow definitions are revisioned in SQLite. The Agent keeps active jobs and 20 recent runs in memory. Persisted summaries and individual graphs load on demand from workflow_runs. Only job state holds submitted parameter values. Each step is validated before launch. Definitions are snapshotted at launch and participating script IDs are reserved until every process exits. Each attempt follows the normal script history and redaction path. A node records the run ID for each attempt. The graph reads live output only when the script and run IDs match. Completed nodes use the corresponding run log.
 - Edges use one-based indices of earlier steps. A repeated script must depend on its prior occurrence. At most six steps run concurrently per job. Stop all also cancels approvals and retry timers. During shutdown the Agent waits for running children.
 - In the mixed library, SQLite workflow definitions carry optional positions, category and favorite flags. The shared ordered view merges these positions with scripts.json. Reordering rewrites positions and deleting a positioned workflow shifts later positions.
