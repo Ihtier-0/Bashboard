@@ -73,7 +73,13 @@ export function addExamples(
         cwd: item.projectCwd ? relative(base, folder) : '',
       };
     });
-    for (const w of workflows) storage.saveWorkflow({ ...validatePlan(w), id: w.id, revision: 1 });
+    for (const w of workflows)
+      storage.saveWorkflow({
+        ...validatePlan(w),
+        id: w.id,
+        revision: 1,
+        ...(w.category ? { category: w.category } : {}),
+      });
     if (additions.length) persist([...current, ...additions]);
   });
   return true;

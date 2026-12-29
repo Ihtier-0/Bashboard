@@ -329,5 +329,41 @@ lines.question('', answer => {
     step('terminal', [1]),
     step('finish', [2]),
   ]);
+  const category = 'Folder runs';
+  add(
+    'target',
+    'Choose a target',
+    category,
+    'node',
+    "console.log('Preview for ' + process.argv[2]);",
+    {
+      parameters: [
+        {
+          key: 'target',
+          label: 'Target',
+          type: 'select',
+          target: 'arg',
+          required: true,
+          choices: ['Local', 'Staging'],
+          defaultValue: 'Local',
+        },
+      ],
+    },
+  );
+  add(
+    'context',
+    'Runtime details',
+    category,
+    'node',
+    "console.log('Node',process.version,process.platform,process.arch);",
+  );
+  workflows.push({
+    id: 'demo-flow-folder',
+    revision: 1,
+    category,
+    name: '10 · Review a preview',
+    failFast: true,
+    steps: [step('target'), step('join', [1], { passOutput: true, confirm: true })],
+  });
   return { scripts, workflows };
 }
