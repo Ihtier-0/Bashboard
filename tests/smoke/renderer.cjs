@@ -671,7 +671,21 @@ async function run() {
   await contents.executeJavaScript(`
    const typeField=(s,text)=>{const input=document.querySelector(s);input.focus();input.select();document.execCommand('insertText',false,text)};
    const pickOption=(s,v)=>{const input=document.querySelector(s);input.value=v;input.dispatchEvent(new Event('change',{bubbles:true}))};
-   typeField('input[name=name]','Template test');pickOption('.template-select','3');`);
+   typeField('input[name=name]','Template test');typeField('input[name=shell]','sh');`);
+  await waitFor("!!document.querySelector('select[name=transport]')");
+  await contents.executeJavaScript("pickOption('select[name=transport]','ssh-sh')");
+  await waitFor(
+    "document.querySelector('input[name=destination]') && !document.querySelector('.forward-env input').checked",
+  );
+  await contents.executeJavaScript("typeField('input[name=destination]','my-host')");
+  await click('.forward-env input');
+  await contents.executeJavaScript("pickOption('select[name=transport]','docker-sh')");
+  await waitFor(
+    "!document.querySelector('input[name=destination]').value && !document.querySelector('.forward-env input').checked",
+  );
+  await contents.executeJavaScript(
+    "pickOption('select[name=transport]','local');pickOption('.template-select','3')",
+  );
   await waitFor(
     "document.querySelector('input[name=shell]').value==='node' && document.querySelector('.script-form .view-lines')?.textContent.includes('JSON')",
   );

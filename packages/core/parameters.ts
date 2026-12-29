@@ -15,6 +15,7 @@ export interface Parameter {
   max?: number;
 }
 export interface CommandPreview {
+  inputFile?: string;
   executable: string;
   args: string[];
   cwd: string;

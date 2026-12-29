@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Script, ExportTarget, Profile, ProfileFields } from './model.ts';
 import { fields, profileLimit, projectPath, type StoredProfile } from './profiles.ts';
-import { definition } from './model.ts';
+import { definition, remoteOptions, isRemoteShell } from './model.ts';
 import { savedEnvironment } from './environment.ts';
 import { definitions, sensitive } from './parameters.ts';
 import { checkContent } from './source.ts';
@@ -92,7 +92,7 @@ export function readFolder(data: unknown): FolderFile {
     const { name, path, shell, cwd, args } = row;
     if (
       (row.profile !== undefined && !ids.has(row.profile)) ||
-      (row.project !== undefined && file.version === 1)
+      ((row.project !== undefined || isRemoteShell(shell)) && file.version === 1)
     )
       throw Error(invalid);
     const project = projectPath(row.project);
@@ -107,6 +107,8 @@ export function readFolder(data: unknown): FolderFile {
     return {
       ...common,
       kind: 'script',
+      // Consent to send configured variables belongs to this machine.
+      ...remoteOptions({ shell, destination: row.destination }),
       ...(project ? { project } : {}),
       ...(row.profile ? { profile: row.profile } : {}),
       name,
@@ -185,7 +187,9 @@ export function exportFolder(
   const profiles = available
     .filter((p) => target === 'library' || refs.has(p.id))
     .map((p) => ({ id: p.id, ...fields(p) }));
-  const extended = profiles.length || items.some((s) => s.kind === 'script' && s.project);
+  const extended =
+    profiles.length ||
+    items.some((s) => s.kind === 'script' && (s.project || isRemoteShell(s.shell)));
   return readFolder({
     format: 'bashboard',
     version: extended ? 2 : 1,

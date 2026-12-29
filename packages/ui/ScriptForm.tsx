@@ -6,7 +6,7 @@ import { definitions, environmentOnly } from '../core/parameters.ts';
 import type { Appearance } from './theme.ts';
 import React, { useEffect, useRef, useState } from 'react';
 import { Editor } from './Editor.tsx';
-import { joinArgs, splitArgs, type Script } from '../core/model.ts';
+import { joinArgs, splitArgs, type Script, isRemoteShell } from '../core/model.ts';
 import { describe, type Execute, type T } from './i18n.ts';
 interface Props {
   initial: Script;
@@ -24,6 +24,8 @@ const shells = [
   'sh',
   'zsh',
   'wsl',
+  'ssh-sh',
+  'docker-sh',
   'pwsh',
   'powershell',
   'cmd',
@@ -53,6 +55,8 @@ export function ScriptForm({
   const [busy, setBusy] = useState(!!initial.id),
     [issue, setIssue] = useState('');
   const ref = useRef<HTMLDialogElement>(null);
+  const localShell = useRef(initial.shell === 'bash' ? 'bash' : 'sh');
+  if (draft.shell === 'bash' || draft.shell === 'sh') localShell.current = draft.shell;
   const patch = (change: Partial<Script>) => setDraft((d) => ({ ...d, ...change }));
   useEffect(() => {
     ref.current?.showModal();
@@ -245,7 +249,9 @@ export function ScriptForm({
               list="shells"
               required
               value={draft.shell}
-              onChange={(e) => patch({ shell: e.target.value })}
+              onChange={(e) =>
+                patch({ shell: e.target.value, destination: undefined, sendEnv: undefined })
+              }
             />
             <datalist id="shells">
               {shells.map((s) => (
@@ -263,8 +269,60 @@ export function ScriptForm({
             />
           </label>
         </div>
+        {(['sh', 'bash'].includes(draft.shell) || isRemoteShell(draft.shell)) && (
+          <div className="pair">
+            <label>
+              {t('Run on')}
+              <select
+                name="transport"
+                value={isRemoteShell(draft.shell) ? draft.shell : 'local'}
+                onChange={(e) =>
+                  patch({
+                    shell: e.target.value === 'local' ? localShell.current : e.target.value,
+                    destination: undefined,
+                    sendEnv: undefined,
+                  })
+                }
+              >
+                <option value="local">{t('Agent host')}</option>
+                <option value="ssh-sh">SSH · sh</option>
+                <option value="docker-sh">Docker · sh</option>
+              </select>
+            </label>
+            {isRemoteShell(draft.shell) && (
+              <label>
+                {draft.shell === 'ssh-sh' ? t('SSH host alias') : t('Running container')}
+                <input
+                  name="destination"
+                  required
+                  maxLength={255}
+                  value={draft.destination ?? ''}
+                  placeholder={draft.shell === 'ssh-sh' ? 'user@host' : 'my-container'}
+                  onChange={(e) => patch({ destination: e.target.value, sendEnv: undefined })}
+                />
+              </label>
+            )}
+          </div>
+        )}
+        {isRemoteShell(draft.shell) && (
+          <>
+            <small className="muted">
+              {t(
+                'The local client sends this script to sh over stdin. Interactive input is unavailable. Stop disconnects the client and may leave remote processes running.',
+              )}
+            </small>
+            <label className="forward-env">
+              <input
+                type="checkbox"
+                checked={!!draft.sendEnv}
+                onChange={(e) => patch({ sendEnv: e.target.checked || undefined })}
+              />
+              {t('Send configured variables, including secrets and workflow outputs')}
+            </label>
+          </>
+        )}
         <label>
-          {t('Working directory')}
+          {isRemoteShell(draft.shell) ? t('Local working directory') : t('Working directory')}
           <div className="field-row">
             <input
               value={draft.cwd}

@@ -115,7 +115,7 @@ export function ScriptPane({
           </>
         }
         live={
-          live?.runId
+          live?.runId && !live.destination
             ? {
                 runId: live.runId,
                 send: (value) =>
@@ -136,7 +136,11 @@ export function ScriptPane({
               {node && <span className="wf-index">#{node} · </span>}
               {current.name}
             </h1>
-            <p className="muted path">{current.path || t('Stored in SQLite')}</p>
+            <p className="muted path">
+              {current.destination && (current.shell === 'ssh-sh' ? 'SSH · ' : 'Docker · ')}
+              {current.destination && current.destination + ' · '}
+              {current.path || t('Stored in SQLite')}
+            </p>
             {(current.project || current.profile) && (
               <p className="muted path context-path" title={current.project}>
                 {[

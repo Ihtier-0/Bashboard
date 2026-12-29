@@ -5,7 +5,7 @@ import { WorkflowRunner, type StepExecution } from './workflow-runner.ts';
 import { LogBuffer } from './log-buffer.ts';
 import { inspectProcesses } from './processes.ts';
 import { ResourceMonitor, type Resources } from './resources.ts';
-import { invocation, copyCommand } from './command.ts';
+import { invocation, copyCommand, shellInput } from './command.ts';
 import { publicScript, savedEnvironment, redact } from './environment.ts';
 import { Profiles, projectPath, systemStore, type Store, type StoredProfile } from './profiles.ts';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
@@ -333,7 +333,7 @@ export class Engine extends EventEmitter {
   private launch(id: string, step?: StepExecution, values?: Values) {
     if (this.active.has(id)) throw new Error('Already running');
     const input = bind(this.script(id), values);
-    const { executable, args, cwd, batch, wsl } = this.invocation(id, input.args);
+    const { executable, args, cwd, batch, wsl, inputFile } = this.invocation(id, input.args);
     const { env, secrets } = this.profiles.resolve(this.script(id));
     Object.assign(env, input.env);
     secrets.push(...input.secrets);
@@ -348,9 +348,12 @@ export class Engine extends EventEmitter {
         .filter(Boolean)
         .join(':');
     }
+    const stream = inputFile
+      ? shellInput(readText(inputFile), env, this.script(id).sendEnv)
+      : undefined;
     const child = spawn(executable, args, {
       cwd,
-      env: { ...process.env, ...env, ...batch },
+      env: inputFile ? process.env : { ...process.env, ...env, ...batch },
       windowsVerbatimArguments: !!batch,
       stdio: 'pipe',
       windowsHide: true,
@@ -396,6 +399,7 @@ export class Engine extends EventEmitter {
       }),
     );
     child.stdin.on('error', () => {});
+    if (stream !== undefined) child.stdin.end(stream);
     child.on('error', (e) => {
       a.error = true;
       this.append(id, a, `\n[error: ${e.message}]\n`);
@@ -746,10 +750,11 @@ export class Engine extends EventEmitter {
     switch (req.action) {
       case 'preview': {
         // Only the static command comes back. Typed values stay in the form until submission.
-        const { executable, args, cwd, batch } = this.invocation(id);
+        const { executable, args, cwd, batch, inputFile } = this.invocation(id);
         return {
           executable,
           cwd,
+          ...(inputFile ? { inputFile } : {}),
           args: batch
             ? args.map((arg) =>
                 arg.replace(/%(BASHBOARD_BATCH_\d+)%/g, (_match, key) => batch[key]),

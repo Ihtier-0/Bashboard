@@ -272,6 +272,8 @@ function App() {
         name: copy.name + ' ' + t('Copy suffix'),
         path: '',
         profile: undefined,
+        sendEnv: undefined,
+        destination: undefined,
         favorite: false,
         env: Object.fromEntries(Object.entries(copy.env).filter(([, v]) => v !== '[hidden]')),
       });

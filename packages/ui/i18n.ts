@@ -2,6 +2,20 @@ import type { Request } from '../core/model.ts';
 export type Execute = (request: Request) => Promise<unknown>;
 export const ru = {
   'Automatic run': 'Автозапуск',
+  'Run on': 'Где запускать',
+  'Agent host': 'Компьютер с Agent',
+  'Local working directory': 'Локальный рабочий каталог',
+  'SSH host alias': 'Имя хоста SSH',
+  'Running container': 'Запущенный контейнер',
+  'The local client sends this script to sh over stdin. Interactive input is unavailable. Stop disconnects the client and may leave remote processes running.':
+    'Клиент передаёт скрипт в sh через stdin. Интерактивный ввод недоступен. При остановке клиент отключится, удалённые процессы могут продолжить работу.',
+  'Send configured variables, including secrets and workflow outputs':
+    'Передавать заданные переменные, включая секреты и результаты шагов',
+  'Enter an SSH host alias or a container name.': 'Введите имя хоста SSH или контейнера.',
+  'Allow environment forwarding or remove configured variables before running.':
+    'Разрешите передачу переменных или уберите их перед запуском.',
+  'Check the remote environment variable names.':
+    'Проверьте имена переменных удалённого окружения.',
   'Use workspace folder': 'Использовать папку рабочей области',
   'Open a workspace folder first.': 'Сначала откройте папку в VS Code.',
   'Choose a file or folder on the extension host.':

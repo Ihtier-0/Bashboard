@@ -28,6 +28,8 @@ export interface Script {
   args: string[];
   cwd: string;
   shell: string;
+  destination?: string;
+  sendEnv?: boolean;
   category: string;
   project?: string;
   profile?: string;
@@ -276,6 +278,22 @@ export function applyChange(previous: Snapshot | null, change: Change): Snapshot
   };
 }
 
+export const isRemoteShell = (shell: string) => shell === 'ssh-sh' || shell === 'docker-sh';
+export function remoteOptions({
+  shell,
+  destination,
+  sendEnv,
+}: Pick<Script, 'shell' | 'destination' | 'sendEnv'>): Pick<Script, 'destination' | 'sendEnv'> {
+  if (!isRemoteShell(shell)) return {};
+  const pattern =
+    shell === 'ssh-sh'
+      ? /^(?:[a-zA-Z0-9_][a-zA-Z0-9_.-]*@)?[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/
+      : /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/;
+  if (typeof destination !== 'string' || destination.length > 255 || !pattern.test(destination))
+    throw Error('Enter an SSH host alias or a container name.');
+  return { destination, ...(sendEnv === true ? { sendEnv: true } : {}) };
+}
+
 // Only script definition fields belong in scripts.json or an edit request.
 export function definition({
   id,
@@ -284,6 +302,8 @@ export function definition({
   args,
   cwd,
   shell,
+  destination,
+  sendEnv,
   category,
   project,
   profile,
@@ -298,6 +318,7 @@ export function definition({
     args,
     cwd,
     shell,
+    ...remoteOptions({ shell, destination, sendEnv }),
     category,
     ...(project ? { project } : {}),
     ...(profile ? { profile } : {}),

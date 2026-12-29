@@ -488,7 +488,18 @@ export function RunForm({
             <strong>{t('Command preview')}</strong>
             {preview && (
               <>
-                <code dir="ltr">{joinArgs([preview.executable, ...preview.args, ...args])}</code>
+                <code dir="ltr">
+                  {joinArgs([
+                    preview.executable,
+                    ...(script.shell === 'ssh-sh'
+                      ? [
+                          ...preview.args.slice(0, -1),
+                          [preview.args.at(-1), joinArgs(args)].filter(Boolean).join(' '),
+                        ]
+                      : [...preview.args, ...args]),
+                  ])}
+                  {preview.inputFile && ' < ' + joinArgs([preview.inputFile])}
+                </code>
                 <small>
                   {t('Working directory')} · {preview.cwd}
                 </small>

@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { dirname, resolve, win32 } from 'node:path';
 import type { Script } from './model.ts';
-import { joinArgs } from './model.ts';
+import { joinArgs, isRemoteShell, remoteOptions } from './model.ts';
 
 export interface Invocation {
   executable: string;
@@ -9,6 +9,22 @@ export interface Invocation {
   cwd: string;
   batch?: Record<string, string>;
   wsl?: boolean;
+  inputFile?: string;
+}
+
+// Only fields explicitly configured for this run can cross the boundary.
+// The parent environment and all secrets stay out of command arguments.
+export function shellInput(source: string, env: Record<string, string>, consent?: boolean) {
+  if (!consent && Object.keys(env).length)
+    throw Error('Allow environment forwarding or remove configured variables before running.');
+  const prefix = Object.entries(env)
+    .map(([key, value]) => {
+      if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(key) || value.includes('\0'))
+        throw Error('Check the remote environment variable names.');
+      return 'export ' + key + '=' + joinArgs([value]) + '\n';
+    })
+    .join('');
+  return prefix + source.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n') + '\n';
 }
 
 export function wslPath(value: string) {
@@ -80,6 +96,36 @@ export function invocation(
     : s.path
       ? paths.dirname(file)
       : (s.project ?? base);
+  if (isRemoteShell(shell)) {
+    const target = remoteOptions(s).destination!;
+    const script = ['sh', '-s', '--', ...s.args];
+    return shell === 'ssh-sh'
+      ? {
+          executable: 'ssh',
+          args: [
+            '-T',
+            '-o',
+            'BatchMode=yes',
+            '-o',
+            'StrictHostKeyChecking=yes',
+            '-o',
+            'ClearAllForwardings=yes',
+            '-o',
+            'ForwardAgent=no',
+            '--',
+            target,
+            joinArgs(script),
+          ],
+          cwd,
+          inputFile: file,
+        }
+      : {
+          executable: 'docker',
+          args: ['exec', '-i', '--', target, ...script],
+          cwd,
+          inputFile: file,
+        };
+  }
   if (key === 'wsl' || (windows && key === 'bash' && isWslLauncher())) {
     if (!windows) return { executable: 'bash', args: [file, ...s.args], cwd };
     const src = wslPath(file),
@@ -125,8 +171,16 @@ function windowsArg(v: string) {
   return '"' + v.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1') + '"';
 }
 export function copyCommand(command: Invocation, windows = process.platform === 'win32') {
-  const { executable, args, cwd, batch } = command;
-  if (!windows) return '(cd ' + joinArgs([cwd]) + ' && ' + joinArgs([executable, ...args]) + ')';
+  const { executable, args, cwd, batch, inputFile } = command;
+  if (!windows)
+    return (
+      '(cd ' +
+      joinArgs([cwd]) +
+      ' && ' +
+      joinArgs([executable, ...args]) +
+      (inputFile ? ' < ' + joinArgs([inputFile]) : '') +
+      ')'
+    );
   // ProcessStartInfo preserves empty arguments even in Windows PowerShell 5.
   const line = batch ? args.join(' ') : args.map(windowsArg).join(' ');
   const vars = Object.entries(batch ?? {}).map(
@@ -141,7 +195,21 @@ export function copyCommand(command: Invocation, windows = process.platform === 
       '$p.FileName=' + ps(executable),
       '$p.Arguments=' + ps(line),
       ...vars,
+      ...(inputFile
+        ? [
+            '$p.RedirectStandardInput=$true',
+            '$text=[IO.File]::ReadAllText(' +
+              ps(inputFile) +
+              ').Replace("\u0060r\u0060n","\u0060n")',
+            '$bytes=[Text.Encoding]::UTF8.GetBytes($text)',
+          ]
+        : []),
       '$child=[System.Diagnostics.Process]::Start($p)',
+      ...(inputFile
+        ? [
+            'try { $child.StandardInput.BaseStream.Write($bytes,0,$bytes.Length) } finally { $child.StandardInput.Close() }',
+          ]
+        : []),
       '$child.WaitForExit()',
       '$global:LASTEXITCODE=$child.ExitCode',
     ].join('; ') +

@@ -99,6 +99,8 @@ function validScript(s: Script): boolean {
     !!s &&
     (s.parameters === undefined || Array.isArray(s.parameters)) &&
     (s.profile === undefined || id(s.profile)) &&
+    (s.destination === undefined || field(s.destination)) &&
+    (s.sendEnv === undefined || typeof s.sendEnv === 'boolean') &&
     (s.project === undefined ||
       (field(s.project) && !!s.project.trim() && s.project.length <= 4096)) &&
     (s.favorite === undefined || typeof s.favorite === 'boolean') &&

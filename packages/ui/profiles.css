@@ -148,3 +148,13 @@
     flex-basis: 100%;
   }
 }
+
+.script-form label.forward-env {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.script-form label.forward-env input {
+  width: auto;
+  flex: none;
+}
