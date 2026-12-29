@@ -54,6 +54,9 @@ const script = {
   env: {},
 };
 async function keychain() {
+  // The test edition starts with sample profiles. Only the smoke profile should disappear.
+  const originalProfiles = (await snapshot()).profiles;
+  assert(originalProfiles);
   const secret = randomUUID();
   const digest = createHash('sha256').update(secret).digest('hex');
   const profile = (await app.request({
@@ -92,7 +95,7 @@ async function keychain() {
     if (id) await app.request({ action: 'delete', id });
     await app.request({ action: 'deleteProfile', id: profile, revision: 1 });
   }
-  assert.equal((await snapshot()).profiles?.length ?? 0, 0);
+  assert.deepEqual((await snapshot()).profiles, originalProfiles);
 }
 async function terminal() {
   const argument = "two words 'quoted' $HOME";
