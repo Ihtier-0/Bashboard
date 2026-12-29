@@ -2,6 +2,11 @@ import { startAgent } from './server.ts';
 import { locate } from './endpoint.ts';
 import { dirname } from 'node:path';
 
+declare const __BASHBOARD_VERSION__: string;
+if (process.argv.length === 3 && process.argv[2] === '--version') {
+  console.log(__BASHBOARD_VERSION__);
+  process.exit(0);
+}
 const [, , config, file, idle] = process.argv;
 if (!config || !file || !Number.isSafeInteger(Number(idle)) || Number(idle) <= 0)
   throw new Error('Invalid Bashboard Agent launch parameters');

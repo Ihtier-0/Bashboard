@@ -6,7 +6,21 @@ const test = process.argv.includes('--test-edition');
 const desktop = test ? 'dist/test/desktop' : 'dist/desktop',
   vscode = test ? 'dist/test/vscode' : 'apps/vscode',
   extension = vscode + '/dist';
-const define = { __TEST_EDITION__: JSON.stringify(test) };
+const manifest = JSON.parse(await readFile('package.json', 'utf8'));
+const extensionManifest = JSON.parse(await readFile('apps/vscode/package.json', 'utf8'));
+const lock = JSON.parse(await readFile('package-lock.json', 'utf8'));
+if (
+  !manifest.version ||
+  [lock.version, lock.packages[''].version, extensionManifest.version].some(
+    (v) => v !== manifest.version,
+  )
+) {
+  throw Error('Version mismatch between desktop, extension and lockfile');
+}
+const define = {
+  __TEST_EDITION__: JSON.stringify(test),
+  __BASHBOARD_VERSION__: JSON.stringify(manifest.version),
+};
 const demos = test ? await (await import('./examples.mjs')).examples() : null;
 
 // Keep node-pty's relative native module and ConPTY worker paths intact.
@@ -51,9 +65,7 @@ for (const base of [desktop, extension]) {
 await Promise.all([mkdir(desktop, { recursive: true }), mkdir(extension, { recursive: true })]);
 // Keep native modules next to the standalone Agent, outside Electron's ASAR.
 // A release builder may provide additional architectures for a universal VSIX.
-const version = JSON.parse(await readFile('package.json', 'utf8')).devDependencies[
-  '@napi-rs/keyring'
-];
+const version = manifest.devDependencies['@napi-rs/keyring'];
 const targets = JSON.parse(
   await readFile('node_modules/@napi-rs/keyring/package.json', 'utf8'),
 ).optionalDependencies;
@@ -177,7 +189,7 @@ await writeFile(
 );
 await copyFile('LICENSE', vscode + '/LICENSE');
 if (test) {
-  const pkg = JSON.parse(await readFile('apps/vscode/package.json', 'utf8'));
+  const pkg = extensionManifest;
   pkg.name = 'bashboard-test';
   pkg.displayName = 'Bashboard Test';
   pkg.description = 'Test build with a separate library of sample scripts';

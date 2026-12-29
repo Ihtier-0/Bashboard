@@ -16,9 +16,11 @@ import type { Values } from '../../packages/core/parameters.ts';
 import { plain, levels, type LevelFilter } from '../../packages/ui/logs.ts';
 import { showLogs, type LogOptions } from './logs.ts';
 
+declare const __BASHBOARD_VERSION__: string;
 const help = `Bashboard · local script runner
 
   bashboard [--config FILE] [--json] list
+  bashboard --version
   bashboard status [SCRIPT]
   bashboard run SCRIPT [--wait] [--params-stdin | --describe]
   bashboard stop SCRIPT
@@ -219,6 +221,10 @@ function summary(s: ScriptView) {
   };
 }
 async function main(args: string[]) {
+  if (args.length === 1 && args[0] === '--version') {
+    console.log(__BASHBOARD_VERSION__);
+    return;
+  }
   if (!args.length || args[0] === '--help' || args[0] === '-h') {
     console.log(help);
     return;

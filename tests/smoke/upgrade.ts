@@ -17,7 +17,8 @@ assert(
   oldPath && existsSync(oldPath) && existsSync(newPath),
   'Supply previous agent.cjs, protocol and optional current agent.cjs',
 );
-assert(Number.isInteger(version) && version >= 6 && version < VERSION);
+assert(Number.isInteger(version) && version >= 6 && version <= VERSION);
+const compatible = version === VERSION;
 const dir = mkdtempSync(join(tmpdir(), 'bashboard-upgrade-'));
 const config = join(dir, 'upgrade.json'),
   backup = join(dir, 'backup.json'),
@@ -32,8 +33,12 @@ async function until(predicate: () => boolean | Promise<boolean>) {
 }
 const gone = (path: string) => !existsSync(locate(path, runtimeDir).file);
 async function check() {
-  const old = await peer(dir, version);
-  const owner = new old.AgentClient({ ...options, entry: resolve(oldPath), idleMs: 30000 });
+  const OldClient = compatible ? AgentClient : (await peer(dir, version)).AgentClient;
+  const owner = new OldClient({
+    ...options,
+    entry: resolve(oldPath),
+    idleMs: compatible ? 500 : 10000,
+  });
   const ui = new AgentClient(options);
   const restored = new AgentClient({ ...options, config: backup });
   const source =
@@ -69,18 +74,28 @@ async function check() {
     await owner.request({ action: 'runWorkflow', id: flow, revision: 1 });
     const oldPid = owner.pid;
     assert(oldPid);
-    await assert.rejects(ui.connect(), /active scripts/);
-    await until(
-      () => !!ui.update?.review?.tasks.some((t) => t.log.includes('old workflow is ready')),
-    );
-    await owner.request({ action: 'input', id, value: 'finish' });
+    if (compatible) {
+      await ui.connect();
+      assert.equal(ui.pid, oldPid);
+      await until(async () =>
+        ((await ui.request({ action: 'snapshot' })) as Snapshot).scripts[0].log.includes(
+          'old workflow is ready',
+        ),
+      );
+    } else {
+      await assert.rejects(ui.connect(), /active scripts/);
+      await until(
+        () => !!ui.update?.review?.tasks.some((t) => t.log.includes('old workflow is ready')),
+      );
+    }
+    await (compatible ? ui : owner).request({ action: 'input', id, value: 'finish' });
     await until(
       async () =>
         ((await owner.request({ action: 'snapshot' })) as Snapshot).workflowRuns[0]?.status ===
         'success',
     );
     owner.close();
-    await until(() => !!ui.pid && ui.pid !== oldPid);
+    if (!compatible) await until(() => !!ui.pid && ui.pid !== oldPid);
     async function verify(client: AgentClient) {
       const snapshot = (await client.request({ action: 'snapshot' })) as Snapshot;
       assert.equal(snapshot.preferences.retention, 37);
@@ -96,9 +111,12 @@ async function check() {
     for (const suffix of ['', '.sqlite']) copyFileSync(config + suffix, backup + suffix);
     await verify(restored);
     console.log(
-      'Active workflow, live review, automatic upgrade, configuration and SQLite restore OK',
+      compatible
+        ? 'Shared live workflow, cross-version input and SQLite restore with the new Agent OK'
+        : 'Active workflow, live review, automatic upgrade, configuration and SQLite restore OK',
     );
   } finally {
+    if (owner.pid) await owner.request({ action: 'stopAll' }).catch(() => {});
     for (const c of [owner, ui, restored]) c.close();
     await until(() => gone(config) && gone(backup));
   }

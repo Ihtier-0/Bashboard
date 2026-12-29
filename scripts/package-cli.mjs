@@ -44,6 +44,12 @@ try {
     encoding: 'utf8',
   });
   assert.match(help, /bashboard.*list/i);
+  for (const name of ['agent.cjs', 'bashboard.cjs']) {
+    assert.equal(
+      execFileSync(process.execPath, [name, '--version'], { cwd, encoding: 'utf8' }).trim(),
+      version,
+    );
+  }
   const hash = createHash('sha256').update(readFileSync(out)).digest('hex');
   writeFileSync(out + '.sha256', hash + '  ' + archive + '\n');
   console.log(archive, 'verified', hash);

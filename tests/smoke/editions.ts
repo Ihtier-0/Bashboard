@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -285,6 +286,21 @@ try {
   assert(!readFileSync(release, 'utf8').includes('Retry and recover'));
   assert(!readFileSync(release, 'utf8').includes('demo-flow-folder'));
   assert.deepEqual(readFileSync(test), readFileSync(extension));
+  const version = JSON.parse(readFileSync('package.json', 'utf8')).version;
+  for (const entry of [
+    release,
+    test,
+    extension,
+    'apps/vscode/dist/agent.cjs',
+    'dist/desktop/bashboard.cjs',
+    'dist/test/desktop/bashboard.cjs',
+  ]) {
+    assert.equal(
+      execFileSync(process.execPath, [entry, '--version'], { encoding: 'utf8' }).trim(),
+      version,
+      entry,
+    );
+  }
   await check(release, 'release', 0);
   await check(extension, 'extension', 33);
   await check(test, 'test', 33, true);
