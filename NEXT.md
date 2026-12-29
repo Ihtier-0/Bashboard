@@ -20,7 +20,7 @@ npm run package:desktop
 - The Electron check starts a script from the real renderer, sends stdin from a second client using the extension bundle and checks the output in History. It also exercises inline console input, sidebar navigation, scrolling, search, language, theme, the Monaco editor, favorites and drag and drop.
 - The VS Code check installs the generated VSIX into a disposable profile, opens the dashboard and waits for an authenticated connection to the test Agent. Set `VSCODE_EXECUTABLE_PATH` to an existing VS Code executable or let the test download a stable build. On headless Linux prefix the two smoke commands with `xvfb-run -a`.
 - Run desktop from source with `npm run desktop`. Use a temporary `BASHBOARD_CONFIG` when testing. The fixtures in `tests/scripts.json` require the adjacent `tests/scripts/` folder. Copy both to a scratch directory before changing the library.
-- Install a local extension build with `code --install-extension apps/vscode/bashboard-0.9.0.vsix`. Its Agent uses the host runtime with a Node.js fallback. The runtime must support `node:sqlite`. Install Node.js 24 on PATH if the editor's runtime is too old.
+- Install a local extension build with `code --install-extension apps/vscode/bashboard-0.10.0.vsix`. Its Agent uses the host runtime with a Node.js fallback. The runtime must support `node:sqlite`. Install Node.js 24 on PATH if the editor's runtime is too old.
 - Windows packages are NSIS and portable executables. Linux targets AppImage and deb. macOS targets DMG. Desktop packages go into `release/`. The build script disables automatic publishing. The CI matrix builds and tests both clients on each OS.
 - Use `npm run format` before committing source changes.
 
@@ -30,7 +30,7 @@ npm run package:desktop
 | --- | --- |
 | `npm run desktop:test` | Run Electron from the test bundle |
 | `npm run package:desktop:test` | Build Windows portable, Linux AppImage or macOS DMG under `release/test/` |
-| `npm run package:vscode:test` | Package `dist/test/vscode/bashboard-test-0.9.0.vsix` |
+| `npm run package:vscode:test` | Package `dist/test/vscode/bashboard-test-0.10.0.vsix` |
 | `npm run smoke:editions` | Rebuild both editions, check release isolation and ensure deleted samples stay deleted |
 | `npm run smoke:vscode:test` | Test the packaged test extension with a disposable VS Code profile |
 
@@ -42,19 +42,26 @@ The shared Agent samples root CPU time and peak resident memory every 500 ms whe
 
 - Script metadata includes optional typed parameter definitions. The form requests the static invocation once, renders an argument preview locally and sends the current definition with the launch request so another client cannot silently change the bindings.
 - The Agent validates configuration, edits, and each set of values. Parameter values are per invocation. Fixed arguments precede typed positional values. Project tools and batch files only accept parameter values via the environment. Secret parameters have no defaults and use the same stream redaction as referenced environment variables.
-- The test pack contains 29 editable examples and eight workflows. A sample workflow exposes the one-based attempt number through `BASHBOARD_ATTEMPT`. Use `npm run smoke:editions` to check sample isolation, project files and branch outcomes.
+- The test pack contains 30 editable examples and nine workflows. A sample workflow exposes the one-based attempt number through `BASHBOARD_ATTEMPT`. Use `npm run smoke:editions` to check sample isolation, project files and branch outcomes.
 
 ## Profiles, automation and execution hosts
 
-- Protocol v8 carries project paths, environment profiles, slowdown notifications and automatic rules. Profiles and persistent rules live in SQLite. Profile secrets have random references scoped to the canonical configuration in the system keychain. Only the Agent resolves them. Linux uses Secret Service. Bundle v2 transfers projects, destinations and profile definitions, omitting credentials, transfer consent and rules. Simple bundles retain v1.
+- Protocol v9 carries project paths, environment profiles, slowdown notifications and automatic rules. Profiles and persistent rules live in SQLite. Profile secrets have random references scoped to the canonical configuration in the system keychain. Only the Agent resolves them. Linux uses Secret Service. Bundle v2 transfers projects, destinations and profile definitions, omitting credentials, transfer consent and rules. Simple bundles retain v1.
 - The build copies installed native packages for `@napi-rs/keyring` next to the Agent, outside ASAR. For a multi-platform VSIX or CLI set `BASHBOARD_KEYRING_DIR` to an extra node_modules directory containing the pinned packages for each target. Supported Linux packages use glibc. A missing binary blocks keychain operations. Test credential writes with an isolated disposable configuration.
 - Timers and file polling belong to the library owner. Active rules suppress idle exit. Webhooks are session-only loopback listeners. Each accepts an empty authenticated POST for one target. No arguments, task identifiers or code are accepted from the caller. Never log the bearer value. See `automation.test.ts` for revocation and connection checks.
 - VS Code workspace selection and file operations use the extension host. For SSH and Docker, stdin carries the source and optionally an explicitly approved environment. The client gets the normal host environment. Process termination and measurements cover the client. Verify destination behavior separately. See `remote.test.ts`.
 - Check packaged startup on each target, including an unlocked OS keychain, tray restore and a trusted Remote workspace. Use a disposable SSH host with an existing known-hosts entry and a running test container for end-to-end remote checks.
 
+## Terminal sessions
+
+- The Agent owns each node-pty instance. Protocol v9 requires a matching run ID for raw input and resize, with a maximum of 65,536 UTF-16 code units per input frame. Only live PTY panes enable xterm input. Session logs contain merged output, including any echo. The rolling buffer tracks its offset so large streams do not reset xterm on every update. PTY scripts use bundle v3.
+- Use Node.js 24 and run `npm ci` with lifecycle scripts enabled for a native Linux build. The pinned node-pty package ships Windows and macOS binaries. To cross-package Linux targets, set `BASHBOARD_PTY_DIR` to a directory with `linux-x64/pty.node` or `linux-arm64/pty.node` built for that architecture from the same package. Keep the worker scripts alongside the native files outside ASAR. Ensure the macOS spawn-helper is executable on the target.
+- SSH and Docker run with a terminal and a fixed setup command. The target disables echo and requests the exact amount of encoded input, restores terminal settings, then executes the script. Only the script and explicitly approved environment are transferred. SSH host key verification and batch login stay enabled. The Agent times out setup after one minute.
+- Run `tests/typescript/terminal.test.ts` on Linux for shell transfer and interactive workflow checks with local transport fixtures. The two-client PTY test also checks OS process exit after idle shutdown on Windows. The desktop smoke test exercises xterm input in both renderers. Run workflow 09 to check arrow keys and resize manually.
+
 ## CLI and operations
 
-- Run `npm run cli -- --help` after building. Keep `bashboard.cjs`, `agent.cjs` and the `keyring/` directory together. Use `dist/desktop` for release and `dist/test/desktop` for test.
+- Run `npm run cli -- --help` after building. Keep `bashboard.cjs`, `agent.cjs`, `pty/` and `keyring/` together. Use `dist/desktop` for release and `dist/test/desktop` for test.
 - The process monitor requests descendant PIDs and ports while open. Resource sampling remains independent of the monitor. Health is a liveness check. An authenticated desktop or extension host receives notifications by default, with no background notification service.
 - A live output stream keeps a rolling tail. Each run rotates redacted text in memory and stores up to three segments as one SQLite log on completion. Logs are fetched by run ID for comparison.
 - Workflow definitions are revisioned in SQLite. The Agent keeps active jobs and 20 recent runs in memory. Persisted summaries and individual graphs load on demand from workflow_runs. Only job state holds submitted parameter values. Each step is validated before launch. Definitions are snapshotted at launch and participating script IDs are reserved until every process exits. Each attempt follows the normal script history and redaction path. A node records the run ID for each attempt. The graph reads live output only when the script and run IDs match. Completed nodes use the corresponding run log.
@@ -68,9 +75,9 @@ The shared Agent samples root CPU time and peak resident memory every 500 ms whe
 - `packages/agent` owns the lifecycle and transport. Only the server constructs an Engine. Dialogs, clipboard and opening a file stay in the native hosts. The desktop build places `agent.cjs` outside ASAR, and the VSIX carries its own copy in `dist/`.
 - Discovery uses the canonical configuration path, case-folded on Windows. A private endpoint file stores the loopback port and a random key. It lives under `%LOCALAPPDATA%/Bashboard/agents`, `~/Library/Application Support/Bashboard/agents`, or `~/.local/state/bashboard/agents`. Use a local filesystem with hard-link support. POSIX directory and file permissions are restricted to the owner. Windows uses the user profile's inherited ACLs.
 - On first start, candidates bind to `127.0.0.1` and atomically publish a complete endpoint using a hard link. Only the winner opens the configuration. After a crash, a candidate must rebind the recorded port and verify ownership before opening the Engine. An occupied port or a failed identity check prevents takeover. Never delete an endpoint while its owner is active.
-- The protocol v8 handshake checks both parties with fresh nonces and HMAC-SHA256. The key stays in the hosts and Agent. Requests use correlation IDs, a 4 MiB limit and a 10-second reply deadline. Updates carry status, history summaries and coalesced output deltas. Historical logs load when selected.
+- The protocol v9 handshake checks both parties with fresh nonces and HMAC-SHA256. The key stays in the hosts and Agent. Requests use correlation IDs, a 4 MiB limit and a 10-second reply deadline. Updates carry status, history summaries and coalesced output deltas. Historical logs load when selected.
 - From 0.6.1 a higher protocol version can negotiate an upgrade. Separate proofs bind the current and target versions. The Agent checks `engine.busy` and stops accepting work in the same event-loop turn. An active workflow, including an approval or retry timer, blocks the upgrade. The client never kills a PID or removes an endpoint.
-- Desktop and VS Code can review active runs from authenticated peers speaking v4–v7. Only a scoped list and recent output reach the renderer. The host binds a single-use confirmation to the displayed run identities and sends guarded stop requests. It never uses `stopAll` for an upgrade. For releases through 0.6.0 the review connection closes on idle so the old timer can run. Clients watch the endpoint and retry after release. See `tests/typescript/agent.test.ts` and the Electron reconnect check.
+- Desktop and VS Code can review active runs from authenticated peers speaking v4–v8. Only a scoped list and recent output reach the renderer. The host binds a single-use confirmation to the displayed run identities and sends guarded stop requests. It never uses `stopAll` for an upgrade. For releases through 0.6.0 the review connection closes on idle so the old timer can run. Clients watch the endpoint and retry after release. See `tests/typescript/agent.test.ts` and the Electron reconnect check.
 - Clients reconnect and resync after losing a connection. Interrupted mutations are never replayed automatically. After an Agent crash, check for orphan processes before rerunning a script. There is no recovery of live subprocess handles.
 
 ## Migration from the Python app
@@ -90,7 +97,7 @@ Run, stop, copy, delete, ANSI output, independent concurrent scripts, duplicate 
 ## Current limits
 
 - A private runtime file provides a path to the interpreter and external editor for inline scripts. Save editor changes before the Agent exits. A copied command for such a script uses this temporary path.
-- Input uses pipes. Linux provides a best-effort waiting indicator. Full PTY support is optional future work.
+- The Linux waiting indicator applies only to pipes. PTY combines stdout and stderr. A remote disconnect may leave the target running.
 - Discovery is static and bounded to 500 results and 15,000 directory entries. It skips symbolic links, generated directories, dynamic tasks and task-specific environments. Imported VS Code tasks use explicit arguments.
 - Use profile secrets or environment references. Redaction covers exact referenced values in new process output. History limits are configurable. Keep statistics scoped to a single script.
 - Test signed installers and notarization separately before distributing a release.

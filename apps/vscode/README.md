@@ -15,7 +15,9 @@ Open **Bashboard** in the activity bar or run **Bashboard: Open Dashboard**. Sel
 
 Use **Project and environment → Use workspace folder** in the script editor to assign a script to a folder. **Settings → Environment profiles** manages reusable variables. Mark confidential values as **Secret** to store them in the extension host’s keychain. Linux requires Secret Service. Ordinary variables are included in exports. Re-enter secrets after importing. Use **+ → Add script** to start with a template or **⋯ → Use as template** to reuse existing code.
 
-In VS Code Remote, install the extension on the workspace host. Check the execution location in the library footer. For scripts on other hosts, choose **Run on** with Bash or sh. The SSH and Docker clients send source to POSIX sh over stdin. Interactive input is unavailable. Forwarding configured variables requires explicit permission. Stop disconnects the local client and remote jobs may continue.
+In VS Code Remote, install the extension on the workspace host. Check the execution location in the library footer. For scripts on other hosts, choose **Run on** with Bash or sh. Use an SSH host with an already verified key and batch authentication or a running container. The target needs POSIX sh, stty, head -c and base64 -d. Forwarding configured variables requires explicit permission. Stop disconnects the local client and remote jobs may continue.
+
+Enable **Edit → Interactive terminal (PTY)** to use arrow keys, Tab and Ctrl+C directly in **Output**, including on workflow nodes. The focused panel sets the shared terminal size. Ctrl+Shift+F opens search. Selecting SSH or Docker enables PTY. Enable it manually on older entries. An interactive program can echo input into history. Leave PTY off for line input, separate process streams and Linux waiting detection. Remote **Copy command** uses pipes.
 
 **⋯ → Automatic run** offers daily, interval, file change and webhook triggers. Manage them under **Settings → Automatic runs**. Active rules keep the Agent alive after you close VS Code. Use non-interactive scripts with defaults. Webhooks accept empty authenticated POSTs from the same host until the Agent exits. Save the token when shown and keep the port private. Rules stay local.
 
@@ -25,7 +27,7 @@ Select **+ → New workflow** to create a graph. Use **Next node** or **Parallel
 
 Use **Edit → Run parameters** to add text, numeric, checkbox, choice, path or secret fields. Click **Run** to review the command. Secrets are sent once through the environment and exact matches are masked in output.
 
-This release contains no samples. The separate **Bashboard Test** extension includes 29 example scripts and eight editable workflows and connects to the test desktop library.
+This release contains no samples. The separate **Bashboard Test** extension includes 30 example scripts and nine editable workflows and connects to the test desktop library. Run workflow 09, select the second node, choose a color with the arrows and press Enter.
 
 To share processes with desktop, set `bashboard.configPath` to the same absolute local path and reload VS Code. Otherwise the extension uses `BASHBOARD_CONFIG` or the platform default. The first client supplies the process environment. A remote extension host has its own files and processes.
 

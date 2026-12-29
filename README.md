@@ -7,7 +7,7 @@ Run local scripts from a desktop app or VS Code. Either client works independent
 ## Choose a build
 
 - **Bashboard** starts with an empty library on a fresh install and keeps existing libraries intact.
-- **Bashboard Test** has a separate library in the `Bashboard Test` folder. A new profile includes 29 scripts and eight editable workflows. The scripts cover the six original Bash demos, local interpreters, project tasks and run parameters. Use **Settings → Add examples** in an existing test profile to add missing samples while keeping your edits. Project files go into a new Bashboard-samples directory beside the configuration. Install the matching interpreter or tool to run a sample. Windows PowerShell, CMD and BAT target Windows. Workflow examples require Node.js on PATH. Examples 05 and 06 fail intentionally. In 07 type a name into the second node’s output and press Enter. In 08 fill in the launch form and inspect the next node’s output. The desktop and VS Code test builds share this library. Use **Bashboard Test: Open Dashboard** in the editor. Deleted samples stay deleted until you add examples again.
+- **Bashboard Test** has a separate library in the `Bashboard Test` folder. A new profile includes 30 scripts and nine editable workflows. The scripts cover the six original Bash demos, local interpreters, project tasks and run parameters. Use **Settings → Add examples** in an existing test profile to add missing samples while keeping your edits. Project files go into a new Bashboard-samples directory beside the configuration. Install the matching interpreter or tool to run a sample. Windows PowerShell, CMD and BAT target Windows. Workflow examples require Node.js on PATH. Examples 05 and 06 fail intentionally. In 07 type a name into the second node’s output and press Enter. In 08 fill in the launch form and inspect the next node’s output. The desktop and VS Code test builds share this library. Use **Bashboard Test: Open Dashboard** in the editor. Deleted samples stay deleted until you add examples again.
 
 ## First run
 
@@ -45,7 +45,15 @@ Choose **⋯ → Automatic run** on a script or workflow. Open **Settings → Au
 
 - Install the extension in a trusted VS Code Remote workspace. The Agent, configuration, file pickers and keychain use the extension host. Its library is separate from the desktop library on another machine.
 - For a Bash or sh script, **Run on** can send the local source to POSIX `sh` over SSH or to a running Docker container. Use an SSH alias or `user@host` with an already trusted host key and noninteractive authentication, or a container name. Install the corresponding client on the Agent host. The working directory applies to that client. Use `cd` in the script to change remote directories.
-- Sending configured variables, including profile secrets and workflow outputs, requires explicit permission on the script. Import and templates reset it. Interactive input is unavailable because the source uses stdin. Process metrics and Stop apply to the local client. Verify remote processes separately after disconnecting.
+- Sending configured variables, including profile secrets and workflow outputs, requires explicit permission on the script. Import and templates reset it. With PTY off the script consumes stdin. Process metrics and Stop apply to the local client. Verify remote processes separately after disconnecting.
+
+## Interactive terminal (PTY)
+
+Select **Edit → Interactive terminal (PTY)** and save. Start the script and click **Output**, or select its running workflow node. Arrow keys, Tab, Ctrl+C and pasted text go straight to the program. Use Ctrl+Shift+F for log search. The Agent keeps the session alive while you switch clients. Focusing or resizing the terminal updates the program’s screen size.
+
+- Try **Test → Interactive terminal · PTY** or workflow **09** in Bashboard Test. Select the second node, use the arrows to choose a color and press Enter. Resize the pane to see the dimensions change.
+- PTY combines output and errors, including terminal control sequences. A program may echo typed text into history. Keep secret input hidden at the prompt. For machine-readable workflow results or the Linux waiting indicator, leave PTY off. Existing scripts keep their mode. Export files containing PTY settings require 0.10.0 or later.
+- Selecting SSH or Docker in **Run on** enables PTY. Existing remote scripts need the checkbox enabled manually. The target needs POSIX `sh`, `stty`, `head -c` and `base64 -d`. The client sends the source with echo off, then restores the terminal for input. **Copy command** for a remote script copies the non-interactive version. Use **Run** for an interactive session.
 
 ## Run parameters
 
@@ -102,7 +110,7 @@ Click a node to open the script pane below the graph. **Output** follows the sel
 
 ## Command line
 
-Use Node.js 24. Keep `bashboard.cjs`, `agent.cjs` and `keyring/` together in the extracted CLI folder or in desktop resources. From a built checkout, use `npm run cli -- list`. Commands share the same Agent and library as the graphical clients.
+Use Node.js 24. Keep `bashboard.cjs`, `agent.cjs`, `pty/` and `keyring/` together in the extracted CLI folder or in desktop resources. From a built checkout, use `npm run cli -- list`. Commands share the same Agent and library as the graphical clients.
 
 ```sh
 node bashboard.cjs list
@@ -136,7 +144,7 @@ Set `BASHBOARD_CONFIG` or pass `-c PATH` or `--config PATH` to desktop to use a 
 
 - Bashboard reads legacy categories and argument strings. The first library change backs up an existing configuration to `.bak` unless one already exists. Arguments are saved as arrays. Use the original copy to return to the Python client, available in Git at `bde3a06`.
 - On database initialization the Agent imports existing sibling `scripts.json.runs.json` and `settings.json` files once. Both remain on disk.
-- Desktop and VS Code automatically replace an incompatible older Agent when it is idle. With protocols v4–v7 you can inspect active scripts, workflow steps and their latest output. Wait for them to finish, or choose **Stop and update** and confirm the list. This stops the displayed runs and cancels their workflows, including pending approvals and retries. If the task list changes, review it again. With earlier protocols, finish work in the previous version and click **Reconnect**. If the Agent is newer, update your client.
+- Desktop and VS Code automatically replace an incompatible older Agent when it is idle. With protocols v4–v8 you can inspect active scripts, workflow steps and their latest output. Wait for them to finish, or choose **Stop and update** and confirm the list. This stops the displayed runs and cancels their workflows, including pending approvals and retries. If the task list changes, review it again. With earlier protocols, finish work in the previous version and click **Reconnect**. If the Agent is newer, update your client.
 - Agents shipped through 0.6.0 lack the immediate restart command. When upgrading across incompatible protocols from those releases, close old clients for that library and leave the new dashboard open. It reconnects automatically after the old Agent exits following five idle minutes. Versions 0.6.0 and 0.6.1 both use protocol v6 and can share an Agent.
 - Relative file paths resolve from the configuration folder. Relative working directories resolve from the project or the configuration folder. The default working directory is the file's parent for linked files and the project or configuration folder for inline scripts. Running, copying a command or externally editing an inline script creates a temporary file. Save changes while the Agent is running. Normal shutdown removes the temporary file.
 - Copy command targets PowerShell on Windows and POSIX shells on Linux and macOS. It omits per-script environment values. Select `wsl` for Bash on Windows. The System32 `bash.exe` launcher uses WSL automatically. CMD rejects arguments containing double quotes or newlines.
