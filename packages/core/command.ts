@@ -75,7 +75,11 @@ export function invocation(
   const paths = windows ? win32 : { dirname, resolve };
   const shell = s.shell || 'bash',
     key = shell.toLowerCase().replace(/\.exe$/, '');
-  const cwd = s.cwd ? paths.resolve(base, s.cwd) : s.path ? paths.dirname(file) : base;
+  const cwd = s.cwd
+    ? paths.resolve(s.project ?? base, s.cwd)
+    : s.path
+      ? paths.dirname(file)
+      : (s.project ?? base);
   if (key === 'wsl' || (windows && key === 'bash' && isWslLauncher())) {
     if (!windows) return { executable: 'bash', args: [file, ...s.args], cwd };
     const src = wslPath(file),

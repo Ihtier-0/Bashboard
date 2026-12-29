@@ -221,12 +221,11 @@ export class AgentClient extends EventEmitter {
     if (this.sameOwner(endpoint)) throw new UpdateError('waiting', this.update?.language);
     // Through 0.6.0 a protocol mismatch returned a generic error before the
     // challenge. Only probe those versions. Identity or proof errors are final.
-    for (let version = Math.min(6, VERSION - 1); version > 0; version--)
-      await this.open(endpoint, version);
+    for (let version = VERSION - 1; version > 0; version--) await this.open(endpoint, version);
     throw Error('Agent version or authentication rejected');
   }
   private canReview(version: number) {
-    return this.options.reviewUpdates && version >= 4 && version <= 6;
+    return this.options.reviewUpdates && version >= 4 && version < VERSION;
   }
   private open(endpoint: Endpoint, version: number, cooperative = false) {
     return new Promise<'connected' | 'rejected' | 'restarting'>((resolve, reject) => {

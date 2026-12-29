@@ -1,4 +1,6 @@
 import { build } from 'esbuild';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { mkdir, copyFile, writeFile, readFile } from 'node:fs/promises';
 const test = process.argv.includes('--test-edition');
 const desktop = test ? 'dist/test/desktop' : 'dist/desktop',
@@ -8,6 +10,32 @@ const define = { __TEST_EDITION__: JSON.stringify(test) };
 const demos = test ? await (await import('./examples.mjs')).examples() : null;
 
 await Promise.all([mkdir(desktop, { recursive: true }), mkdir(extension, { recursive: true })]);
+// Keep native modules next to the standalone Agent, outside Electron's ASAR.
+// A release builder may provide additional architectures for a universal VSIX.
+const version = JSON.parse(await readFile('package.json', 'utf8')).devDependencies[
+  '@napi-rs/keyring'
+];
+const targets = JSON.parse(
+  await readFile('node_modules/@napi-rs/keyring/package.json', 'utf8'),
+).optionalDependencies;
+for (const name of Object.keys(targets)) {
+  const tag = name.slice('@napi-rs/keyring-'.length);
+  const from = ['node_modules', process.env.BASHBOARD_KEYRING_DIR]
+    .filter(Boolean)
+    .map((d) => join(d, name))
+    .find((p) => existsSync(join(p, 'package.json')));
+  if (!from) continue;
+  if (JSON.parse(await readFile(join(from, 'package.json'), 'utf8')).version !== version)
+    throw Error('Keyring version mismatch');
+  for (const base of [desktop, extension]) {
+    const dir = join(base, 'keyring');
+    await mkdir(dir, { recursive: true });
+    const file = 'keyring.' + tag + '.node';
+    await copyFile(join(from, file), join(dir, file));
+    const notice = join(from, 'LICENSE.third-party.md');
+    if (existsSync(notice)) await copyFile(notice, join(dir, tag + '-LICENSE.md'));
+  }
+}
 const logo = await readFile('icons/bashboard.svg', 'utf8');
 const worker = await build({
   entryPoints: ['monaco-editor/esm/vs/editor/editor.worker.js'],

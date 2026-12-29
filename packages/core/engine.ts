@@ -4,7 +4,8 @@ import { LogBuffer } from './log-buffer.ts';
 import { inspectProcesses } from './processes.ts';
 import { ResourceMonitor, type Resources } from './resources.ts';
 import { invocation, copyCommand } from './command.ts';
-import { resolveEnvironment, publicScript, savedEnvironment, redact } from './environment.ts';
+import { publicScript, savedEnvironment, redact } from './environment.ts';
+import { Profiles, projectPath, systemStore, type Store, type StoredProfile } from './profiles.ts';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { isDeepStrictEqual } from 'node:util';
 import { EventEmitter } from 'node:events';
@@ -51,6 +52,7 @@ type Active = {
 export class Engine extends EventEmitter {
   readonly path: string;
   private scripts: Script[];
+  private profiles: Profiles;
   private monitor = new ResourceMonitor();
   private active = new Map<string, Active>();
   private inspection?: Promise<ProcessInfo[]>;
@@ -61,13 +63,14 @@ export class Engine extends EventEmitter {
   private working: WorkingFiles;
   private preferences: Preferences;
   private privateDir?: string;
-  constructor(path = configPath(), privateDir?: string) {
+  constructor(path = configPath(), privateDir?: string, store?: Store) {
     super();
     this.path = resolve(path);
     this.privateDir = privateDir;
     this.scripts = ordered(loadScripts(this.path));
     const seed = hasExamples && !existsSync(this.path) && !existsSync(this.path + '.sqlite');
     this.storage = new Storage(this.path);
+    this.profiles = new Profiles(this.storage, store ?? systemStore(this.path));
     if (seed)
       addExamples(this.path, this.storage, this.scripts, (scripts) => {
         this.scripts = ordered(scripts);
@@ -78,6 +81,7 @@ export class Engine extends EventEmitter {
         name: (id) => this.script(id).name,
         active: (id) => this.active.has(id),
         preflight: (id, input) => {
+          if (this.script(id).profile) this.profiles.resolve(this.script(id));
           if (!input) return this.checkDefaults(id);
           const script = this.script(id);
           if (!isDeepStrictEqual(publicScript(script), definition(input.previous)))
@@ -127,6 +131,7 @@ export class Engine extends EventEmitter {
   snapshot(includeLogs = true): Snapshot {
     return {
       ...this.workflows.snapshot(),
+      profiles: this.profiles.list(),
       configPath: this.path,
       preferences: this.preferences,
       platform: process.platform,
@@ -184,6 +189,8 @@ export class Engine extends EventEmitter {
     this.workflows.available(s.id);
     if (this.active.has(s.id)) throw new Error('Stop the script first');
     const before = this.scripts.find((old) => old.id === s.id);
+    if (s.profile) this.profiles.find(s.profile);
+    if (s.project) s.project = projectPath(s.project);
     s.env = savedEnvironment(s.env, before?.env);
     const parameters = definitions(script.parameters, s);
     if (parameters.length) s.parameters = parameters;
@@ -221,12 +228,17 @@ export class Engine extends EventEmitter {
   private rows() {
     return entries(this.scripts, this.workflows.snapshot().workflows);
   }
-  private persistRows(rows: Entry[], sources?: Map<string, string>) {
+  private persistRows(
+    rows: Entry[],
+    sources?: Map<string, string>,
+    profiles: StoredProfile[] = [],
+  ) {
     const scripts: Script[] = [];
     const prior = this.scripts;
     try {
       this.storage.transaction(() => {
         for (const [id, source] of sources ?? []) this.storage.write(id, source);
+        for (const profile of profiles) this.storage.saveProfile(profile);
         ordered(rows).forEach((row, position) => {
           if ('steps' in row) this.storage.saveWorkflow({ ...row, position });
           else scripts.push(row);
@@ -238,6 +250,7 @@ export class Engine extends EventEmitter {
       throw error;
     }
     this.workflows.reloadDefinitions();
+    if (profiles.length) this.profiles.reload();
     this.update();
   }
   private persist(next: Script[], notify = true) {
@@ -272,7 +285,7 @@ export class Engine extends EventEmitter {
     if (this.active.has(id)) throw new Error('Already running');
     const input = bind(this.script(id), values);
     const { executable, args, cwd, batch, wsl } = this.invocation(id, input.args);
-    const { env, secrets } = resolveEnvironment(this.script(id).env);
+    const { env, secrets } = this.profiles.resolve(this.script(id));
     Object.assign(env, input.env);
     secrets.push(...input.secrets);
     secrets.sort((a, b) => b.length - a.length);
@@ -498,13 +511,27 @@ export class Engine extends EventEmitter {
     for (const id of this.active.keys()) this.stopProcess(id);
   }
   request(req: Request): unknown {
+    if (req.action === 'saveProfile' || req.action === 'deleteProfile') {
+      const id = this.profiles.change(
+        req,
+        this.scripts,
+        (s) => this.active.has(s.id) || !!this.workflows.owner(s.id),
+      );
+      this.update();
+      return id;
+    }
     if (req.action === 'folderData')
-      return exportFolder(req.target, this.rows(), (s) => this.read(s));
+      return exportFolder(req.target, this.rows(), (s) => this.read(s), this.profiles.list());
     if (req.action === 'importFolder') {
       const rows = this.rows();
-      const { added, sources } = prepareImport(req.folder, req.category, rows);
+      const { added, sources, profiles } = prepareImport(
+        req.folder,
+        req.category,
+        rows,
+        this.profiles.list(),
+      );
       for (const row of added) if (!('steps' in row) && row.path) this.file(row.path);
-      this.persistRows([...rows, ...added], sources);
+      this.persistRows([...rows, ...added], sources, profiles);
       return added.length;
     }
     if (req.action === 'favoriteWorkflow') {
@@ -544,7 +571,10 @@ export class Engine extends EventEmitter {
           (operation === 'run' ? !!active : !active || active.runId !== runId)
         )
           throw Error('Category changed. Review the scripts and try again.');
-        if (operation === 'run') this.checkDefaults(id);
+        if (operation === 'run') {
+          this.checkDefaults(id);
+          if (this.script(id).profile) this.profiles.resolve(this.script(id));
+        }
         ids.add(id);
       }
       const failures: { id: string; error: string }[] = [];
@@ -592,7 +622,11 @@ export class Engine extends EventEmitter {
           const identity = key(candidate);
           if (seen.has(identity)) continue;
           seen.add(identity);
-          additions.push({ ...definition(candidate), id: randomUUID() });
+          additions.push({
+            ...definition(candidate),
+            project: projectPath(candidate.project),
+            id: randomUUID(),
+          });
         }
         if (additions.length) this.persist([...this.scripts, ...additions]);
         return additions.length;

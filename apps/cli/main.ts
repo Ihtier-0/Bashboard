@@ -109,6 +109,8 @@ function summary(s: ScriptView) {
     id: s.id,
     name: s.name,
     category: s.category,
+    project: s.project,
+    profile: s.profile,
     status: s.status,
     pid: s.pid ?? null,
     runId: s.runId ?? null,

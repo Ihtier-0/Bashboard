@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import type { Script, ExportTarget } from './model.ts';
+import type { Script, ExportTarget, Profile, ProfileFields } from './model.ts';
+import { fields, profileLimit, projectPath, type StoredProfile } from './profiles.ts';
 import { definition } from './model.ts';
 import { savedEnvironment } from './environment.ts';
 import { definitions, sensitive } from './parameters.ts';
@@ -12,7 +13,8 @@ type FolderItem =
   | (Plan & { kind: 'workflow'; id: string; category: string; favorite?: boolean });
 export interface FolderFile {
   format: 'bashboard';
-  version: 1;
+  version: 1 | 2;
+  profiles?: (ProfileFields & { id: string })[];
   scope: 'folder' | 'library' | 'workflow' | 'script';
   name: string;
   items: FolderItem[];
@@ -36,7 +38,7 @@ export function readFolder(data: unknown): FolderFile {
   if (
     !file ||
     file.format !== 'bashboard' ||
-    file.version !== 1 ||
+    (file.version !== 1 && file.version !== 2) ||
     !['library', 'folder', 'workflow', 'script'].includes(file.scope) ||
     !nameOK(file.name) ||
     !Array.isArray(file.items) ||
@@ -44,6 +46,18 @@ export function readFolder(data: unknown): FolderFile {
     file.items.length > 600
   )
     throw Error(invalid);
+  if (
+    file.version === 2
+      ? !Array.isArray(file.profiles) || file.profiles.length > profileLimit
+      : file.profiles !== undefined
+  )
+    throw Error(invalid);
+  const ids = new Set<string>();
+  const profiles = (file.profiles ?? []).map((p) => {
+    if (!p || !nameOK(p.id) || ids.has(p.id)) throw Error(invalid);
+    ids.add(p.id);
+    return { id: p.id, ...fields(p) };
+  });
   const items = file.items.map((row): FolderItem => {
     if (
       !row ||
@@ -76,6 +90,12 @@ export function readFolder(data: unknown): FolderFile {
     )
       throw Error(invalid);
     const { name, path, shell, cwd, args } = row;
+    if (
+      (row.profile !== undefined && !ids.has(row.profile)) ||
+      (row.project !== undefined && file.version === 1)
+    )
+      throw Error(invalid);
+    const project = projectPath(row.project);
     if (path) {
       if (!path.trim() || row.source !== undefined) throw Error(invalid);
     } else {
@@ -87,6 +107,8 @@ export function readFolder(data: unknown): FolderFile {
     return {
       ...common,
       kind: 'script',
+      ...(project ? { project } : {}),
+      ...(row.profile ? { profile: row.profile } : {}),
       name,
       path,
       shell,
@@ -101,7 +123,8 @@ export function readFolder(data: unknown): FolderFile {
   checkReferences(items);
   const result: FolderFile = {
     format: 'bashboard',
-    version: 1,
+    version: file.version,
+    ...(file.version === 2 ? { profiles } : {}),
     scope: file.scope,
     name: file.name.trim(),
     items,
@@ -115,6 +138,7 @@ export function exportFolder(
   target: ExportTarget,
   rows: Entry[],
   read: (s: Script) => string,
+  available: Profile[] = [],
 ): FolderFile {
   const chosen = rows.filter((s) => target === 'library' || matches(s, target));
   if (!chosen.length) throw Error('Item no longer exists');
@@ -157,11 +181,28 @@ export function exportFolder(
     );
     items.push({ kind: 'script', ...row, dependency, ...(!s.path ? { source: read(s) } : {}) });
   }
-  return readFolder({ format: 'bashboard', version: 1, name: name.slice(0, 512), scope, items });
+  const refs = new Set(items.flatMap((s) => (s.kind === 'script' && s.profile ? [s.profile] : [])));
+  const profiles = available
+    .filter((p) => target === 'library' || refs.has(p.id))
+    .map((p) => ({ id: p.id, ...fields(p) }));
+  const extended = profiles.length || items.some((s) => s.kind === 'script' && s.project);
+  return readFolder({
+    format: 'bashboard',
+    version: extended ? 2 : 1,
+    ...(extended ? { profiles } : {}),
+    name: name.slice(0, 512),
+    scope,
+    items,
+  });
 }
 
 // Never bind an imported workflow to a local script with the same name or ID.
-export function prepareImport(data: FolderFile, category: string, current: Entry[]) {
+export function prepareImport(
+  data: FolderFile,
+  category: string,
+  current: Entry[],
+  available: Profile[] = [],
+) {
   const file = readFolder(data);
   const workflows = current.filter((s) => 'steps' in s);
   if (workflows.length + file.items.filter((s) => s.kind === 'workflow').length > 100)
@@ -183,6 +224,15 @@ export function prepareImport(data: FolderFile, category: string, current: Entry
     used.add(name.toLowerCase());
     return name;
   }
+  if ((file.profiles?.length ?? 0) + available.length > profileLimit)
+    throw Error('Profile limit reached.');
+  const usedProfiles = new Set(available.map((p) => p.name.toLowerCase()));
+  const profileIDs = new Map<string, string>();
+  const profiles: StoredProfile[] = (file.profiles ?? []).map((p) => {
+    const id = randomUUID();
+    profileIDs.set(p.id, id);
+    return { ...fields(p), id, revision: 1, refs: {}, name: unique(p.name, usedProfiles, 80) };
+  });
   const added = file.items.map((item): Entry => {
     let group = category.trim();
     if (file.scope === 'library') {
@@ -203,7 +253,13 @@ export function prepareImport(data: FolderFile, category: string, current: Entry
       };
     const id = ids.get(item.id)!;
     if (item.source !== undefined) sources.set(id, item.source);
-    return { ...definition(item), id, category: group, name };
+    return {
+      ...definition(item),
+      id,
+      category: group,
+      name,
+      ...(item.profile ? { profile: profileIDs.get(item.profile)! } : {}),
+    };
   });
-  return { added, sources };
+  return { added, sources, profiles };
 }

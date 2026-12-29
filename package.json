@@ -32,6 +32,7 @@
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
+    "@napi-rs/keyring": "2.1.3",
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
@@ -53,7 +54,8 @@
       "dist/desktop/**/*",
       "package.json",
       "!dist/desktop/agent.cjs",
-      "!dist/desktop/bashboard.cjs"
+      "!dist/desktop/bashboard.cjs",
+      "!dist/desktop/keyring/**"
     ],
     "directories": {
       "output": "release"
@@ -79,7 +81,11 @@
       ]
     },
     "extraResources": [
-      { "from": "dist/desktop/bashboard.cjs", "to": "bashboard.cjs" },
+      { "from": "dist/desktop/keyring", "to": "keyring" },
+      {
+        "from": "dist/desktop/bashboard.cjs",
+        "to": "bashboard.cjs"
+      },
       {
         "from": "dist/desktop/agent.cjs",
         "to": "agent.cjs"

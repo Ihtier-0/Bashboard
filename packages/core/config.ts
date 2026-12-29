@@ -59,6 +59,10 @@ export function loadScripts(path: string): Script[] {
     if (
       !row.name.trim() ||
       typeof category !== 'string' ||
+      (row.project !== undefined &&
+        (typeof row.project !== 'string' || row.project.includes('\0') || !row.project.trim())) ||
+      (row.profile !== undefined &&
+        (typeof row.profile !== 'string' || !row.profile.trim() || row.profile.length > 128)) ||
       (row.shell !== undefined && typeof row.shell !== 'string') ||
       (row.cwd !== undefined && typeof row.cwd !== 'string') ||
       (row.env !== undefined &&
@@ -87,6 +91,8 @@ export function loadScripts(path: string): Script[] {
       cwd: row.cwd || '',
       shell: row.shell || 'bash',
       category,
+      ...(row.project ? { project: row.project } : {}),
+      ...(row.profile ? { profile: row.profile } : {}),
       env: row.env || {},
       ...(row.favorite === true ? { favorite: true } : {}),
     });

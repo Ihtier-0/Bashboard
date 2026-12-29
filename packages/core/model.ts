@@ -2,6 +2,25 @@ import type { Parameter, Values } from './parameters.ts';
 import type { FolderFile } from './folder.ts';
 import type { Workflow, WorkflowRun, WorkflowRequest } from './workflow.ts';
 export type Status = 'idle' | 'running' | 'waiting' | 'success' | 'failed' | 'cancelled';
+export interface ProfileFields {
+  name: string;
+  env: Record<string, string>;
+  secretKeys: string[];
+}
+export interface Profile extends ProfileFields {
+  id: string;
+  revision: number;
+  missing: string[];
+}
+export type ProfileRequest =
+  | {
+      action: 'saveProfile';
+      id?: string;
+      revision?: number;
+      profile: ProfileFields;
+      secrets: Record<string, string>;
+    }
+  | { action: 'deleteProfile'; id: string; revision: number };
 export interface Script {
   id: string;
   name: string;
@@ -10,6 +29,8 @@ export interface Script {
   cwd: string;
   shell: string;
   category: string;
+  project?: string;
+  profile?: string;
   env: Record<string, string>;
   favorite?: boolean;
   parameters?: Parameter[];
@@ -71,6 +92,7 @@ export type ExportTarget = Row | 'library';
 export type Move = { action: 'move'; from: Row; to?: Row; position: 'before' | 'after' | 'on' };
 export type SourceEdit = { value: string; original: string | null };
 export interface Snapshot {
+  profiles?: Profile[];
   workflows: Workflow[];
   workflowRuns: WorkflowRun[];
   preferences: Preferences;
@@ -99,6 +121,7 @@ export interface ProcessInfo {
   partial: boolean;
 }
 export type Request =
+  | ProfileRequest
   | WorkflowRequest
   | { action: 'exportFolder'; target: ExportTarget; preview: FolderFile }
   | { action: 'folderData'; target: ExportTarget }
@@ -230,6 +253,8 @@ export function definition({
   cwd,
   shell,
   category,
+  project,
+  profile,
   env,
   favorite,
   parameters,
@@ -242,6 +267,8 @@ export function definition({
     cwd,
     shell,
     category,
+    ...(project ? { project } : {}),
+    ...(profile ? { profile } : {}),
     env,
     ...(favorite ? { favorite: true } : {}),
     ...(parameters?.length ? { parameters } : {}),

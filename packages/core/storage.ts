@@ -1,3 +1,4 @@
+import type { StoredProfile } from './profiles.ts';
 import { summarize, type Workflow, type WorkflowRun, type WorkflowSummary } from './workflow.ts';
 import { MAX_ARCHIVE } from './log-buffer.ts';
 import { DatabaseSync } from 'node:sqlite';
@@ -26,6 +27,7 @@ export class Storage {
        PRAGMA trusted_schema = OFF;
        PRAGMA busy_timeout = 2500;
        CREATE TABLE IF NOT EXISTS workflows(id TEXT PRIMARY KEY, definition TEXT NOT NULL);
+       CREATE TABLE IF NOT EXISTS profiles(id TEXT PRIMARY KEY, definition TEXT NOT NULL);
        CREATE TABLE IF NOT EXISTS workflow_runs(
          workflow TEXT NOT NULL, id TEXT PRIMARY KEY, finishedAt INTEGER NOT NULL,
          summary TEXT NOT NULL, graph TEXT NOT NULL);
@@ -118,6 +120,22 @@ export class Storage {
       theme: theme === 'dark' || theme === 'light' ? theme : 'system',
       vscodeTheme: vscodeTheme === 'dark' || vscodeTheme === 'light' ? vscodeTheme : 'system',
     };
+  }
+  profiles(): StoredProfile[] {
+    return this.db
+      .prepare('SELECT definition FROM profiles ORDER BY rowid')
+      .all()
+      .map((row) => JSON.parse(String(row.definition)));
+  }
+  saveProfile(profile: StoredProfile) {
+    this.db
+      .prepare(
+        'INSERT INTO profiles VALUES(?,?) ON CONFLICT(id) DO UPDATE SET definition=excluded.definition',
+      )
+      .run(profile.id, JSON.stringify(profile));
+  }
+  deleteProfile(id: string) {
+    this.db.prepare('DELETE FROM profiles WHERE id=?').run(id);
   }
   workflows(): Workflow[] {
     return this.db

@@ -89,10 +89,10 @@ export async function handle(
       if (!script) throw new Error('Script not found');
       const base = dirname(state.configPath);
       const cwd = script.cwd
-        ? resolve(base, script.cwd)
+        ? resolve(script.project ?? base, script.cwd)
         : script.path
           ? dirname(resolve(base, script.path))
-          : base;
+          : (script.project ?? base);
       const target = resolve(cwd, path);
       if (/^[\\/]{2}/.test(target) || !(await stat(target)).isFile())
         throw new Error('Invalid local path');

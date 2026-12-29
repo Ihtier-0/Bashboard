@@ -4,8 +4,8 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Socket } from 'node:net';
 import type { AgentRequest, Change, Reply, Script } from '../core/model.ts';
 
-// v7 supports node run forms, workflow history and transfers of mixed library items.
-export const VERSION = 7;
+// v8 adds project scope and shared environment profiles.
+export const VERSION = 8;
 export const HOST = '127.0.0.1';
 export const REQUEST_LIMIT = 4 * 1024 * 1024;
 const FRAME_LIMIT = 16 * 1024 * 1024;
@@ -98,6 +98,9 @@ function validScript(s: Script): boolean {
   return (
     !!s &&
     (s.parameters === undefined || Array.isArray(s.parameters)) &&
+    (s.profile === undefined || id(s.profile)) &&
+    (s.project === undefined ||
+      (field(s.project) && !!s.project.trim() && s.project.length <= 4096)) &&
     (s.favorite === undefined || typeof s.favorite === 'boolean') &&
     (s.id === '' || id(s.id)) &&
     [s.name, s.path, s.cwd, s.category, s.shell].every(field) &&
@@ -114,6 +117,23 @@ export function validRequest(r: AgentRequest): boolean {
   switch (r.action) {
     case 'addExamples':
       return true;
+    case 'saveProfile':
+      return (
+        (r.id === undefined
+          ? r.revision === undefined
+          : id(r.id) && Number.isSafeInteger(r.revision)) &&
+        !!r.profile &&
+        id(r.profile.name) &&
+        Array.isArray(r.profile.secretKeys) &&
+        r.profile.secretKeys.length <= 32 &&
+        r.profile.secretKeys.every(id) &&
+        !!r.secrets &&
+        typeof r.secrets === 'object' &&
+        !Array.isArray(r.secrets) &&
+        Object.values(r.secrets).every(field)
+      );
+    case 'deleteProfile':
+      return id(r.id) && Number.isSafeInteger(r.revision);
     case 'folderData':
       return r.target === 'library' || row(r.target);
     case 'favoriteWorkflow':
@@ -124,7 +144,7 @@ export function validRequest(r: AgentRequest): boolean {
         r.category.length <= 512 &&
         !!r.folder &&
         r.folder.format === 'bashboard' &&
-        r.folder.version === 1 &&
+        (r.folder.version === 1 || r.folder.version === 2) &&
         id(r.folder.name) &&
         Array.isArray(r.folder.items) &&
         r.folder.items.length > 0 &&
@@ -195,6 +215,7 @@ export function validRequest(r: AgentRequest): boolean {
         (s) =>
           validScript(s) &&
           !s.parameters &&
+          !s.profile &&
           !s.id &&
           !!s.path.trim() &&
           !!s.name.trim() &&

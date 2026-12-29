@@ -100,6 +100,42 @@ function fixture(t: TestContext) {
   return { dir, config, runtimeDir, client, file: locate(config, runtimeDir).file };
 }
 
+test('both clients see profile edits, project assignments and protected revisions', async (t) => {
+  const f = fixture(t);
+  const a = f.client(),
+    b = f.client(extension);
+  await Promise.all([a.connect(), b.connect()]);
+  const profile = { name: 'Local', env: { APP_ENV: 'dev' }, secretKeys: [] };
+  const id = (await a.request({ action: 'saveProfile', profile, secrets: {} })) as string;
+  await until(async () => (await snapshot(b)).profiles?.[0]?.id === id);
+  await b.request({
+    action: 'save',
+    script: { ...sample, project: f.dir, profile: id },
+    previous: sample,
+  });
+  await until(async () => (await first(a)).profile === id);
+  assert.equal((await first(a)).project, f.dir);
+  await b.request({
+    action: 'saveProfile',
+    profile: { ...profile, name: 'Renamed' },
+    id,
+    revision: 1,
+    secrets: {},
+  });
+  await assert.rejects(
+    a.request({ action: 'saveProfile', profile, id, revision: 1, secrets: {} }),
+    /changed/,
+  );
+  await assert.rejects(
+    a.request({ action: 'deleteProfile', id, revision: 2 }),
+    /Remove the profile/,
+  );
+  const bundle = (await b.request({ action: 'folderData', target: 'library' })) as {
+    profiles: { name: string }[];
+  };
+  assert.equal(bundle.profiles[0].name, 'Renamed');
+});
+
 test('simultaneous startup, shared PID, stdin, live deltas and history on demand', async (t) => {
   const f = fixture(t);
   const a = f.client(),
