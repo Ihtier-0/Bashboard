@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Engine } from '../../packages/core/engine.ts';
-import { definition } from '../../packages/core/model.ts';
+import { definition, type CategoryTarget } from '../../packages/core/model.ts';
+import { validRequest } from '../../packages/agent/protocol.ts';
 import type { WorkflowSummary, WorkflowRun } from '../../packages/core/workflow.ts';
 import {
   newStep,
@@ -304,4 +305,79 @@ test('category actions guard membership, stale run IDs and workflow reservations
   assert.equal(slow().status, 'cancelled');
   assert.equal(engine.snapshot().workflowRuns[0].steps[0].status, 'approval');
   engine.request({ action: 'stopWorkflow', id: wf });
+});
+
+test('mixed categories validate all input, overlaps and run IDs before taking action', async (t) => {
+  const { engine: e } = setup(t);
+  const category = 'Batch';
+  const row = (id: string) => e.snapshot().scripts.find((s) => s.id === id)!;
+  for (const id of ['b', 'slow']) e.save({ ...definition(row(id)), category });
+  const form = e.save({
+    ...definition(row('b')),
+    id: '',
+    args: ['param'],
+    parameters: [
+      { key: 'token', type: 'secret', target: 'env', required: true },
+      { key: 'label', type: 'string', target: 'env', required: true },
+    ],
+  });
+  const workflow = String(
+    e.request({
+      action: 'saveWorkflow',
+      plan: flow(step(form), step('b', [1], { confirm: true }), step(form, [2])),
+    }),
+  );
+  e.request({ action: 'move', from: { workflow }, to: { category }, position: 'on' });
+  const revision = e.snapshot().workflows[0].revision;
+  const input = {
+    previous: definition(row(form)),
+    values: { token: 'once-in-batch', label: 'node' },
+  };
+  const plan = {
+    workflow,
+    revision,
+    inputs: [
+      { ...input, step: 1 },
+      { ...input, step: 3 },
+    ],
+  };
+  const script = { id: 'slow' };
+  const request = (targets: CategoryTarget[], operation: 'run' | 'stop' = 'run') => ({
+    action: 'category' as const,
+    category,
+    operation,
+    targets,
+  });
+  const apply = (...targets: CategoryTarget[]) => e.request(request(targets));
+  assert.ok(validRequest(request([script, plan])));
+  assert.ok(!validRequest(request([{ ...plan, inputs: [{ ...input, step: 0 }] }])));
+  assert.ok(!validRequest(request([{ ...plan, id: 'b' }])));
+  assert.throws(() => apply(script, { ...plan, revision: 0 }), /changed/);
+  assert.throws(() => apply(script, { ...plan, inputs: [] }), /defaults/);
+  assert.throws(() => apply(script, plan, { id: 'b' }), /changed/);
+  assert.throws(() => apply(plan, plan), /changed/);
+  assert.throws(
+    () => apply(script, { ...input, id: form, previous: { ...input.previous, name: 'stale' } }),
+    /changed/,
+  );
+  assert.equal(e.busy, false);
+  assert.deepEqual(apply(script, plan), []);
+  await until(() => e.snapshot().workflowRuns[0].steps[1].status === 'approval');
+  assert.match(row(form).log, /node/);
+  assert.doesNotMatch(JSON.stringify(e.snapshot()), /once-in-batch/);
+  const running = { id: 'slow', runId: row('slow').runId! };
+  const job = { workflow, revision, runId: e.snapshot().workflowRuns[0].id };
+  assert.throws(() => e.request(request([running, { ...job, runId: 'other' }], 'stop')), /changed/);
+  assert.equal(row('slow').runId, running.runId);
+  assert.equal(e.snapshot().workflowRuns[0].status, 'running');
+  assert.deepEqual(e.request(request([running, job], 'stop')), []);
+  await until(() => !e.busy);
+  assert.equal(e.snapshot().workflowRuns[0].status, 'cancelled');
+  assert.deepEqual(
+    apply({ ...input, id: form, values: { ...input.values, label: 'standalone' } }),
+    [],
+  );
+  await until(() => !e.busy);
+  assert.match(row(form).log, /standalone/);
+  assert.doesNotMatch(JSON.stringify(e.snapshot()), /once-in-batch/);
 });

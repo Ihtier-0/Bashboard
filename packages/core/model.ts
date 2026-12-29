@@ -1,6 +1,6 @@
 import type { Parameter, Values } from './parameters.ts';
 import type { FolderFile } from './folder.ts';
-import type { Workflow, WorkflowRun, WorkflowRequest } from './workflow.ts';
+import type { Workflow, WorkflowRun, WorkflowRequest, StepInput } from './workflow.ts';
 export type Status = 'idle' | 'running' | 'waiting' | 'success' | 'failed' | 'cancelled';
 export interface ProfileFields {
   name: string;
@@ -154,6 +154,10 @@ export interface ProcessInfo {
   ports: { pid: number; protocol: 'TCP' | 'UDP'; port: number }[];
   partial: boolean;
 }
+export type RunInput = { previous?: Script; values?: Values };
+export type CategoryTarget =
+  | ({ id: string; runId?: string } & RunInput)
+  | { workflow: string; revision: number; inputs?: StepInput[]; runId?: string };
 export type Request =
   | RuleRequest
   | ProfileRequest
@@ -168,10 +172,10 @@ export type Request =
       action: 'category';
       category: string;
       operation: 'run' | 'stop';
-      targets: { id: string; runId?: string }[];
+      targets: CategoryTarget[];
     }
   | { action: 'processes' }
-  | { action: 'restart'; id: string; startedAt?: number }
+  | ({ action: 'restart'; id: string; startedAt?: number; runId?: string } & RunInput)
   | { action: 'discover' }
   | { action: 'import'; scripts: Script[] }
   | { action: 'snapshot' }
@@ -190,7 +194,7 @@ export type Request =
   | { action: 'discard' }
   | { action: 'stop'; id: string; startedAt?: number }
   | { action: 'delete' | 'clear' | 'open'; id: string }
-  | { action: 'run' | 'copy'; id: string; values?: Values; previous?: Script }
+  | ({ action: 'run' | 'copy'; id: string } & RunInput)
   | { action: 'preview'; id: string; previous: Script }
   | { action: 'input'; id: string; value: string; runId?: string }
   | { action: 'terminalInput'; id: string; runId: string; value: string }

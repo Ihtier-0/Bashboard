@@ -95,6 +95,55 @@ test('parameter schema rejects duplicate names, hidden defaults, collisions, inv
   ]);
 });
 
+test('restart validates new values before stopping the selected run and forgets them on Stop all', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'bashboard-restart-'));
+  const e = new Engine(join(root, 'scripts.json'));
+  const row = () => e.snapshot().scripts[0];
+  const wait = async (check: () => boolean) => {
+    const deadline = Date.now() + 10000;
+    while (!check()) {
+      assert.ok(Date.now() < deadline, row().log);
+      await delay(20);
+    }
+  };
+  try {
+    e.save(script, {
+      original: null,
+      value:
+        'console.log(process.argv[3],process.env.BASHBOARD_PARAM_TOKEN);setTimeout(()=>{},25000)',
+    });
+    const previous = definition(row());
+    const runId = e.run('a', { token: 'old-key', message: 'original' });
+    await wait(() => row().log.includes('original'));
+    const req = {
+      action: 'restart' as const,
+      id: 'a',
+      runId,
+      previous,
+      values: { message: 'replacement', token: 'new-key' },
+    };
+    assert.ok(validRequest(req));
+    assert.ok(!validRequest({ ...req, previous: undefined }));
+    assert.throws(() => e.request({ ...req, values: { token: '' } }), /Enter a value/);
+    assert.throws(() => e.request({ ...req, previous: { ...previous, name: 'stale' } }), /changed/);
+    assert.equal(row().runId, runId);
+    assert.equal(e.request(req), true);
+    await wait(() => row().log.includes('replacement'));
+    assert.notEqual(row().runId, runId);
+    assert.throws(() => e.request(req), /changed/);
+    assert.match(row().log, /redacted/);
+    assert.doesNotMatch(JSON.stringify(e.snapshot()), /old-key|new-key/);
+    e.request({ ...req, runId: row().runId });
+    e.stopAll();
+    await wait(() => !e.busy);
+    assert.equal(row().history.length, 2);
+  } finally {
+    e.stopAll();
+    await wait(() => !e.busy);
+    e.close();
+    rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
 test('one-shot values keep argv boundaries, redact both streams and never persist or leak through snapshots and preview', async () => {
   const root = mkdtempSync(join(tmpdir(), 'bashboard input '));
   const config = join(root, 'scripts.json');

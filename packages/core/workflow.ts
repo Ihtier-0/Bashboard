@@ -71,7 +71,7 @@ export type WorkflowRequest =
   | { action: 'runWorkflow'; id: string; revision: number; inputs?: StepInput[] }
   | { action: 'workflowHistory'; id: string }
   | { action: 'workflowRun'; id: string; runId: string }
-  | { action: 'runSequence'; scripts: string[] }
+  | { action: 'runSequence'; scripts: string[]; inputs?: StepInput[] }
   | { action: 'stopWorkflow'; id: string }
   | { action: 'approveStep'; id: string; step: number };
 

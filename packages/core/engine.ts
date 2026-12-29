@@ -29,6 +29,7 @@ import type {
   RunSummary,
   Preferences,
   SourceEdit,
+  RunInput,
 } from './model.ts';
 import { Storage } from './storage.ts';
 import { move, flatten, ordered, entries, type Entry } from './library.ts';
@@ -50,7 +51,7 @@ type Active = {
   sampledAt?: number;
   cpuPercent?: number;
   runId: string;
-  restart?: boolean;
+  restart?: { values?: Values };
 };
 export class Engine extends EventEmitter {
   readonly path: string;
@@ -84,14 +85,7 @@ export class Engine extends EventEmitter {
       {
         name: (id) => this.script(id).name,
         active: (id) => this.active.has(id),
-        preflight: (id, input) => {
-          if (this.script(id).profile) this.profiles.resolve(this.script(id));
-          if (!input) return this.checkDefaults(id);
-          const script = this.script(id);
-          if (!isDeepStrictEqual(publicScript(script), definition(input.previous)))
-            throw Error('Run settings changed. Reopen the form.');
-          bind(script, input.values);
-        },
+        preflight: (id, input) => this.preflight(id, input),
         launch: (id, step, input) => this.launch(id, step, input?.values),
         warning: (message) => this.emit('warning', message),
         stop: (id) => this.stopProcess(id),
@@ -324,6 +318,16 @@ export class Engine extends EventEmitter {
       throw Error('Provide defaults or run this script separately.');
     }
   }
+  private preflight(id: string, input?: RunInput) {
+    const script = this.script(id);
+    if (input?.previous && !isDeepStrictEqual(publicScript(script), definition(input.previous)))
+      throw Error('Run settings changed. Reopen the form.');
+    if (input?.values !== undefined) {
+      if (!input.previous) throw Error('Run settings changed. Reopen the form.');
+      bind(script, input.values);
+    } else this.checkDefaults(id);
+    if (script.profile) this.profiles.resolve(script);
+  }
   private invocation(id: string, args = this.script(id).args) {
     return invocation({ ...this.script(id), args }, this.source(id), dirname(this.path));
   }
@@ -466,7 +470,7 @@ export class Engine extends EventEmitter {
       }
       if (a.restart) {
         try {
-          this.run(id);
+          this.run(id, a.restart.values);
           return;
         } catch (error) {
           this.emit('warning', String(error));
@@ -535,16 +539,17 @@ export class Engine extends EventEmitter {
       });
     return this.inspection;
   }
-  stop(id: string, restart = false) {
+  stop(id: string, restart?: { values?: Values }) {
     if (this.workflows.owner(id)) throw Error('Stop the workflow first.');
     this.stopProcess(id, restart);
   }
-  private stopProcess(id: string, restart = false) {
+  private stopProcess(id: string, restart?: { values?: Values }) {
     const a = this.active.get(id);
     if (!a) return;
     if (a.cancelled) {
       // Shutdown, Stop all or a delete prompt must cancel a queued restart.
-      if (!restart) a.restart = false;
+      if (!restart) a.restart = undefined;
+      else throw Error('The run changed. Try again.');
       return;
     }
     a.restart = restart;
@@ -590,6 +595,64 @@ export class Engine extends EventEmitter {
   stopAll() {
     this.workflows.stopAll();
     for (const id of this.active.keys()) this.stopProcess(id);
+  }
+  private category({ category, operation, targets }: Extract<Request, { action: 'category' }>) {
+    const changed = () => {
+      throw Error('Category changed. Review the scripts and try again.');
+    };
+    const { workflows, workflowRuns } = this.workflows.snapshot();
+    const claimed = new Set<string>();
+    const selected = new Set<string>();
+    // Validate every member, including nodes outside this folder, before
+    // launching or stopping anything. Repeated nodes in one plan are legal.
+    const actions = targets.map((target) => {
+      const { runId } = target;
+      if ('workflow' in target) {
+        const id = target.workflow;
+        const plan = workflows.find((w) => w.id === id);
+        if (
+          !plan ||
+          plan.category !== category ||
+          plan.revision !== target.revision ||
+          selected.has(id)
+        )
+          return changed();
+        selected.add(id);
+        const active = workflowRuns.filter((r) => r.workflowId === id && !r.finishedAt);
+        if (operation === 'stop') {
+          if (!runId || !active.some((r) => r.id === runId)) return changed();
+          return () => this.workflows.cancel(runId);
+        }
+        if (active.length) return changed();
+        for (const script of new Set(plan.steps.map((step) => step.script))) {
+          if (claimed.has(script)) return changed();
+          claimed.add(script);
+        }
+        return this.workflows.prepareCategory(id, plan.revision, target.inputs);
+      }
+      const { id } = target;
+      const active = this.active.get(id);
+      if (
+        this.script(id).category !== category ||
+        claimed.has(id) ||
+        this.workflows.owner(id) ||
+        (operation === 'run' ? !!active : !active || active.runId !== runId)
+      )
+        return changed();
+      claimed.add(id);
+      if (operation === 'stop') return () => this.stop(id);
+      this.preflight(id, target);
+      return () => this.run(id, target.values);
+    });
+    const failures: { index: number; error: string }[] = [];
+    for (const [index, perform] of actions.entries()) {
+      try {
+        perform();
+      } catch (error) {
+        failures.push({ index, error: String(error) });
+      }
+    }
+    return failures;
   }
   request(req: Request): unknown {
     if (req.action === 'automation') return this.automation.save(req);
@@ -640,36 +703,7 @@ export class Engine extends EventEmitter {
       this.stopAll();
       return true;
     }
-    if (req.action === 'category') {
-      const { category, operation, targets } = req;
-      // Only act on the exact members and run IDs reviewed in the dialog.
-      const ids = new Set<string>();
-      for (const { id, runId } of targets) {
-        const active = this.active.get(id);
-        if (
-          this.script(id).category !== category ||
-          ids.has(id) ||
-          this.workflows.owner(id) ||
-          (operation === 'run' ? !!active : !active || active.runId !== runId)
-        )
-          throw Error('Category changed. Review the scripts and try again.');
-        if (operation === 'run') {
-          this.checkDefaults(id);
-          if (this.script(id).profile) this.profiles.resolve(this.script(id));
-        }
-        ids.add(id);
-      }
-      const failures: { id: string; error: string }[] = [];
-      for (const id of ids) {
-        try {
-          if (operation === 'run') this.run(id);
-          else this.stop(id);
-        } catch (error) {
-          failures.push({ id, error: String(error) });
-        }
-      }
-      return failures;
-    }
+    if (req.action === 'category') return this.category(req);
     if (req.action === 'save') {
       if (
         req.previous &&
@@ -791,11 +825,18 @@ export class Engine extends EventEmitter {
       case 'stop':
         if (req.startedAt !== undefined && this.active.get(id)?.startedAt !== req.startedAt)
           throw new Error('The run changed. Try again.');
-        if (req.action === 'restart' && script.parameters?.length)
+        if (req.action === 'stop') {
+          this.stop(id);
+          break;
+        }
+        if (req.runId !== undefined && this.active.get(id)?.runId !== req.runId)
+          throw Error('The run changed. Try again.');
+        if (script.parameters?.length && !req.previous)
           throw Error('Stop and run again to enter parameters.');
-        if (req.action === 'restart' && !this.active.has(id)) this.run(id);
-        else this.stop(id, req.action === 'restart');
-        break;
+        this.preflight(id, req);
+        if (!this.active.has(id)) return this.run(id, req.values);
+        this.stop(id, { values: req.values });
+        return true;
       case 'favorite':
         this.persist(
           this.scripts.map((s) => (s.id === id ? definition({ ...s, favorite: req.value }) : s)),

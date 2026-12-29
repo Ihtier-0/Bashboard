@@ -117,17 +117,26 @@ export class WorkflowRunner {
         return true;
       }
       case 'runWorkflow':
-        return this.start(this.version(req.id, req.revision), req.id, req.revision, req.inputs);
+        return this.start(
+          this.prepare(this.version(req.id, req.revision), req.inputs),
+          req.id,
+          req.revision,
+        );
       case 'workflowHistory':
         return this.storage.workflowHistory(req.id);
       case 'workflowRun':
         return this.storage.workflowRun(req.id, req.runId);
       case 'runSequence':
-        return this.start({
-          name: 'CLI',
-          failFast: true,
-          steps: req.scripts.map((s, i) => newStep(s, i)),
-        });
+        return this.start(
+          this.prepare(
+            {
+              name: 'CLI',
+              failFast: true,
+              steps: req.scripts.map((s, i) => newStep(s, i)),
+            },
+            req.inputs,
+          ),
+        );
       case 'stopWorkflow':
         this.cancel(req.id);
         return true;
@@ -145,7 +154,13 @@ export class WorkflowRunner {
       }
     }
   }
-  private start(source: Plan, workflowId?: string, revision?: number, values: StepInput[] = []) {
+  // The Engine validates the whole selection before starting any member.
+  // The returned actions are executed synchronously in the same request.
+  prepareCategory(id: string, revision: number, inputs?: StepInput[]) {
+    const prepared = this.prepare(this.version(id, revision), inputs);
+    return () => this.start(prepared, id, revision);
+  }
+  private prepare(source: Plan, values: StepInput[] = []) {
     const plan = this.check(source);
     const inputs = new Map<number, StepInput>();
     for (const input of values) {
@@ -163,6 +178,13 @@ export class WorkflowRunner {
       this.host.preflight(s.script, inputs.get(index + 1));
       if (this.host.active(s.script)) throw Error('Already running');
     }
+    return { plan, inputs };
+  }
+  private start(
+    { plan, inputs }: { plan: Plan; inputs: Map<number, StepInput> },
+    workflowId?: string,
+    revision?: number,
+  ) {
     const view: WorkflowRun = {
       id: randomUUID(),
       workflowId,

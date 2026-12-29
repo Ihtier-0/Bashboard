@@ -1,11 +1,12 @@
-import { stepLimit } from '../core/workflow.ts';
+import { stepLimit, type StepInput } from '../core/workflow.ts';
+import type { RunInput } from '../core/model.ts';
 import { validRetention, notificationKeys, type RunAlert } from '../core/model.ts';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Socket } from 'node:net';
 import type { AgentRequest, Change, Reply, Script } from '../core/model.ts';
 
-// v9 adds run-scoped raw terminal input and resize events.
-export const VERSION = 9;
+// Older Agents would silently ignore parameters on restart and CLI sequences.
+export const VERSION = 10;
 export const HOST = '127.0.0.1';
 export const REQUEST_LIMIT = 4 * 1024 * 1024;
 const FRAME_LIMIT = 16 * 1024 * 1024;
@@ -115,6 +116,28 @@ function validScript(s: Script): boolean {
     Object.entries(s.env).every(([k, v]) => !!k && field(k) && !k.includes('=') && field(v))
   );
 }
+function validInput(r: RunInput) {
+  return (
+    (r.previous === undefined || validScript(r.previous)) &&
+    (r.values === undefined || (!!r.previous && validValues(r.values)))
+  );
+}
+function validSteps(inputs?: StepInput[]) {
+  return (
+    inputs === undefined ||
+    (Array.isArray(inputs) &&
+      inputs.length <= stepLimit &&
+      inputs.every(
+        (input) =>
+          !!input &&
+          Number.isInteger(input.step) &&
+          input.step > 0 &&
+          input.step <= stepLimit &&
+          validScript(input.previous) &&
+          validValues(input.values),
+      ))
+  );
+}
 export function validRequest(r: AgentRequest): boolean {
   if (!r || typeof r !== 'object') return false;
   switch (r.action) {
@@ -168,12 +191,27 @@ export function validRequest(r: AgentRequest): boolean {
         Array.isArray(r.targets) &&
         r.targets.length > 0 &&
         r.targets.length <= 500 &&
-        r.targets.every(
-          (target) =>
-            !!target &&
+        r.targets.every((target) => {
+          if (
+            !target ||
+            typeof target !== 'object' ||
+            (r.operation === 'run' ? target.runId !== undefined : !id(target.runId))
+          )
+            return false;
+          if ('workflow' in target)
+            return (
+              !('id' in target) &&
+              id(target.workflow) &&
+              Number.isSafeInteger(target.revision) &&
+              (r.operation === 'run' ? validSteps(target.inputs) : target.inputs === undefined)
+            );
+          return (
             id(target.id) &&
-            (r.operation === 'run' ? target.runId === undefined : id(target.runId)),
-        )
+            (r.operation === 'run'
+              ? validInput(target)
+              : target.previous === undefined && target.values === undefined)
+          );
+        })
       );
     case 'saveWorkflow':
       return (
@@ -185,22 +223,7 @@ export function validRequest(r: AgentRequest): boolean {
     case 'deleteWorkflow':
       return id(r.id) && Number.isSafeInteger(r.revision);
     case 'runWorkflow':
-      return (
-        id(r.id) &&
-        Number.isSafeInteger(r.revision) &&
-        (r.inputs === undefined ||
-          (Array.isArray(r.inputs) &&
-            r.inputs.length <= stepLimit &&
-            r.inputs.every(
-              (input) =>
-                !!input &&
-                Number.isInteger(input.step) &&
-                input.step > 0 &&
-                input.step <= stepLimit &&
-                validScript(input.previous) &&
-                validValues(input.values),
-            )))
-      );
+      return id(r.id) && Number.isSafeInteger(r.revision) && validSteps(r.inputs);
     case 'workflowHistory':
       return id(r.id);
     case 'workflowRun':
@@ -210,7 +233,8 @@ export function validRequest(r: AgentRequest): boolean {
         Array.isArray(r.scripts) &&
         !!r.scripts.length &&
         r.scripts.length <= stepLimit &&
-        r.scripts.every(id)
+        r.scripts.every(id) &&
+        validSteps(r.inputs)
       );
     case 'stopWorkflow':
       return id(r.id);
@@ -270,16 +294,18 @@ export function validRequest(r: AgentRequest): boolean {
   if (!id(r.id)) return false;
   switch (r.action) {
     case 'restart':
+      return (
+        (r.startedAt === undefined || Number.isSafeInteger(r.startedAt)) &&
+        (r.runId === undefined || id(r.runId)) &&
+        validInput(r)
+      );
     case 'stop':
       return r.startedAt === undefined || Number.isSafeInteger(r.startedAt);
     case 'preview':
       return validScript(r.previous);
     case 'run':
     case 'copy':
-      return (
-        (r.previous === undefined || validScript(r.previous)) &&
-        (r.values === undefined || (!!r.previous && validValues(r.values)))
-      );
+      return validInput(r);
     case 'delete':
     case 'clear':
     case 'readSource':
