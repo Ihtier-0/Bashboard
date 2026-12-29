@@ -1,5 +1,6 @@
 import type { Destination } from './navigation.ts';
 import { Logo, Glyph } from './Dialogs.tsx';
+import { inScope } from './scope.ts';
 import { DetachedRuns, FlowIcon, ScriptIcon } from './WorkflowList.tsx';
 import { entries, rowFor, type Entry } from '../core/library.ts';
 declare const __TEST_EDITION__: boolean;
@@ -37,10 +38,16 @@ export function Library({
     [mode, setMode] = useState<'All' | 'Favorites' | 'Recent'>('All');
 
   const pending = snap.workflowRuns.filter((r) => !r.finishedAt);
+  const [picked, setPicked] = useState('');
+  const projects = [
+    ...new Set(snap.scripts.map((s) => s.project).filter((p): p is string => !!p)),
+  ].sort();
+  const scope = picked === 'global' || projects.includes(picked) ? picked : '';
   const query = filter.toLowerCase();
   const detached = snap.workflowRuns.filter(
     (r) =>
       mode !== 'Favorites' &&
+      !scope &&
       !snap.workflows.some((w) => w.id === r.workflowId) &&
       r.name.toLowerCase().includes(query),
   );
@@ -73,6 +80,7 @@ export function Library({
   const active = snap.scripts.filter(running).length;
   const visible = entries(snap.scripts, snap.workflows).filter(
     (s) =>
+      inScope(s, scope, snap.scripts) &&
       (mode === 'All' || (mode === 'Favorites' ? s.favorite : recent(s))) &&
       [s.name, 'steps' in s ? t('Workflows') : s.path, s.category]
         .join(' ')
@@ -80,7 +88,7 @@ export function Library({
         .includes(query),
   );
   if (mode === 'Recent') visible.sort((a, b) => recent(b) - recent(a));
-  const canDrag = mode === 'All' && !filter;
+  const canDrag = mode === 'All' && !filter && !scope;
   function target(row: Row | undefined, key: string) {
     function position(e: React.DragEvent): Move['position'] {
       const rect = e.currentTarget.getBoundingClientRect();
@@ -175,7 +183,7 @@ export function Library({
               className="category-actions"
               title={t('Category actions')}
               aria-label={t('Category actions') + ' · ' + group}
-              onClick={() => navigate({ view: 'category', category: group })}
+              onClick={() => navigate({ view: 'category', category: group, scope })}
             >
               ⋯
             </button>
@@ -309,6 +317,14 @@ export function Library({
               <button onClick={pick}>{t('Graph')}</button>
             ) : (
               <>
+                {!['task', 'make', 'npm', 'direct'].includes(s.shell) && (
+                  <button
+                    className="as-template"
+                    onClick={() => navigate({ view: 'add', template: s.id })}
+                  >
+                    {t('Use as template')}
+                  </button>
+                )}
                 <button onClick={() => navigate({ view: 'copy', id: s.id })}>
                   {t('Copy command')}
                 </button>
@@ -386,7 +402,15 @@ export function Library({
           </button>
           {adding && (
             <div className="add-menu" onClick={() => setAdding(false)}>
-              <button className="new-script" onClick={() => navigate({ view: 'add' })}>
+              <button
+                className="new-script"
+                onClick={() =>
+                  navigate({
+                    view: 'add',
+                    project: scope && scope !== 'global' ? scope : undefined,
+                  })
+                }
+              >
                 <ScriptIcon />
                 {t('Add script')}
               </button>
@@ -416,6 +440,23 @@ export function Library({
       </header>
       {scanning && <span className="muted">{t('Scanning…')}</span>}
       <div className="search">
+        {projects.length > 0 && (
+          <select
+            className="project-filter"
+            aria-label={t('Project')}
+            value={scope}
+            onChange={(e) => setPicked(e.target.value)}
+            title={scope && scope !== 'global' ? scope : undefined}
+          >
+            <option value="">{t('All projects')}</option>
+            <option value="global">{t('Global')}</option>
+            {projects.map((p) => (
+              <option key={p} value={p}>
+                {p.split(/[\\/]/).filter(Boolean).at(-1) || p} · {p}
+              </option>
+            ))}
+          </select>
+        )}
         <input
           aria-label={t('Search scripts and workflows…')}
           placeholder={t('Search scripts and workflows…')}

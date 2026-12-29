@@ -82,7 +82,7 @@ export function CategoryActions({
       </header>
       <p className="muted">
         {t(
-          'Run and Stop apply to standalone scripts. Export includes workflows and their dependencies.',
+          'Run and Stop apply to the listed standalone scripts. Export includes the entire folder and dependencies.',
         )}
       </p>
       <div className="category-members">

@@ -1,0 +1,150 @@
+.profiles .back-profile {
+ color: var(--accent);
+ background: transparent;
+ border: none;
+ padding: 5px 0;
+}
+.dialog.popover.profiles {
+  width: min(540px, calc(100vw - 24px));
+  gap: 15px;
+}
+.profiles p {
+  margin: 0;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.profiles [role='alert'] {
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+.profiles label,
+.scope-editor label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.profile-list,
+.profile-fields {
+  min-height: 44px;
+  max-height: 42vh;
+  overflow: auto;
+  padding: 3px;
+}
+.profile-list button {
+  display: grid;
+  width: 100%;
+  text-align: left;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 8px;
+  align-items: center;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
+  padding: 10px 6px;
+  overflow-wrap: anywhere;
+}
+.profile-list button:hover,
+.open-profiles:hover {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.profile-list svg {
+  grid-column: 2;
+  grid-row: 1/3;
+  transform: rotate(-90deg);
+  color: var(--muted);
+}
+.profile-list small {
+  color: var(--muted);
+}
+.profile-field {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 32px;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.profile-field input {
+  width: 100%;
+  min-width: 0;
+}
+.profile-field input[type='password'] {
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
+}
+.profile-add,
+.profile-add button,
+.open-profiles {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.open-profiles {
+  justify-content: space-between;
+  text-align: left;
+  background: transparent;
+  color: var(--text);
+  padding: 10px 12px;
+  font-weight: 550;
+}
+.open-profiles span {
+  font-size: 18px;
+  line-height: 1;
+  color: var(--muted);
+}
+.profile-add button {
+  color: var(--accent);
+  border: 0;
+  background: transparent;
+  padding: 5px;
+}
+.profiles .dialog-actions .danger {
+  margin-right: auto;
+}
+.scope-editor label {
+  margin: 10px 0;
+}
+.scope-editor .field-row {
+  min-width: 0;
+}
+.scope-editor .field-row :is(input, select) {
+  min-width: 0;
+  flex: 1;
+}
+.scope-editor summary {
+  cursor: pointer;
+  font-weight: 550;
+}
+.template-select {
+  align-self: flex-start;
+  max-width: 100%;
+  font-size: 12px;
+}
+.search .project-filter {
+  width: 100%;
+  min-width: 0;
+  text-overflow: ellipsis;
+  margin-bottom: 6px;
+  font-size: 12px;
+  padding: 5px 7px;
+}
+.context-path {
+  color: var(--accent);
+  font-size: 12px;
+  margin-top: 3px;
+}
+@media (max-width: 460px) {
+  .profile-field {
+    grid-template-columns: minmax(0, 1fr) 32px;
+    gap: 4px;
+  }
+  .profile-field .bare {
+    grid-column: 2;
+    grid-row: 1/3;
+  }
+  .scope-editor .field-row {
+    flex-wrap: wrap;
+  }
+  .scope-editor .field-row :is(input, select) {
+    flex-basis: 100%;
+  }
+}

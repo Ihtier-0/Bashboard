@@ -100,6 +100,16 @@ export function FolderDialog({
             {file.name} · {file.items.length}
           </strong>
           <div className="transfer-list">
+            {file.profiles?.map((p) => (
+              <details key={'profile:' + p.id}>
+                <summary>
+                  <Glyph name="settings" size={16} />
+                  <span>{p.name}</span>
+                  <small>{t('Environment profile')}</small>
+                </summary>
+                <pre>{JSON.stringify(p, null, 2)}</pre>
+              </details>
+            ))}
             {file.items.map((row) => (
               <details key={row.kind + ':' + row.id}>
                 <summary>
@@ -122,6 +132,11 @@ export function FolderDialog({
               </details>
             ))}
           </div>
+          {file.profiles?.some((p) => p.secretKeys.length > 0) && (
+            <p className="muted">
+              {t('Only secret names are included. Set their values after import.')}
+            </p>
+          )}
           {!exporting && file.scope !== 'library' && (
             <label>
               {t('Destination folder')}

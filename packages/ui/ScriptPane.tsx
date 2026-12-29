@@ -137,6 +137,18 @@ export function ScriptPane({
               {current.name}
             </h1>
             <p className="muted path">{current.path || t('Stored in SQLite')}</p>
+            {(current.project || current.profile) && (
+              <p className="muted path context-path" title={current.project}>
+                {[
+                  current.project?.split(/[\\/]/).filter(Boolean).at(-1),
+                  current.profile &&
+                    (snap.profiles?.find((p) => p.id === current.profile)?.name ??
+                      t('Environment profile not found.')),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+            )}
           </div>
           <span className={'status ' + (step?.status ?? current.status)}>
             {t(

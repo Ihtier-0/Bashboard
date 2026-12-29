@@ -14,6 +14,9 @@ import { CategoryActions } from './CategoryActions.tsx';
 import { Processes } from './Processes.tsx';
 import { Workflows } from './Workflows.tsx';
 import { Settings } from './Dialogs.tsx';
+import { Profiles } from './Profiles.tsx';
+import { inScope } from './scope.ts';
+import './profiles.css';
 import { Library } from './Library.tsx';
 import type { Destination, LibraryDialog, FlowSelection } from './navigation.ts';
 import './sidebar.css';
@@ -107,6 +110,8 @@ function App() {
   const [flow, setFlow] = useState<FlowSelection>();
   const [flowDirty, setFlowDirty] = useState(false);
   const [dialog, setDialog] = useState<LibraryDialog>();
+  const [manageProfiles, setManageProfiles] = useState(false);
+  const [initialSource, setInitialSource] = useState('');
   const [destination, setDestination] = useState<Destination>();
   useEffect(() => {
     if (window.bashboard) return window.bashboard.onDelete(setDeletion);
@@ -242,7 +247,7 @@ function App() {
     resetPane();
     return true;
   }
-  async function edit(s?: ScriptView) {
+  async function edit(s?: ScriptView, project?: string, template?: string) {
     if (dirty || flowDirty) {
       if (!(await allowDiscard())) return;
       if (flowDirty) setFlow(undefined);
@@ -250,7 +255,26 @@ function App() {
       resetPane();
     }
     setError('');
-    setDraft(s ? definition(s) : empty());
+    const base = template ? scripts.find((r) => r.id === template) : undefined;
+    if (template && !base) return setError(t('Script not found'));
+    if (base) {
+      const source = await execute({ action: 'readSource', id: base.id });
+      if (typeof source !== 'string') return;
+      const copy = definition(base);
+      setInitialSource(source);
+      setDraft({
+        ...copy,
+        id: '',
+        name: copy.name + ' ' + t('Copy suffix'),
+        path: '',
+        profile: undefined,
+        favorite: false,
+        env: Object.fromEntries(Object.entries(copy.env).filter(([, v]) => v !== '[hidden]')),
+      });
+    } else {
+      setInitialSource('');
+      setDraft(s ? definition(s) : { ...empty(), project });
+    }
   }
   async function command(
     action: 'run' | 'stop' | 'clear' | 'copy' | 'open' | 'delete',
@@ -333,7 +357,7 @@ function App() {
     }
     switch (target.view) {
       case 'add':
-        return edit();
+        return edit(undefined, target.project, target.template);
       case 'discover':
         return discover();
       case 'dashboard':
@@ -450,7 +474,23 @@ function App() {
         />
       )}
       {dialog?.view === 'settings' && (
-        <Settings prefs={snap.preferences} {...{ t, execute, close }} />
+        <Settings
+          prefs={snap.preferences}
+          {...{ t, execute, close }}
+          openProfiles={() => {
+            setError('');
+            setManageProfiles(true);
+          }}
+        />
+      )}
+      {manageProfiles && (
+        <Profiles
+          {...{ snap, t, execute, error }}
+          close={() => {
+            setManageProfiles(false);
+            setError('');
+          }}
+        />
       )}
       {dialog?.view === 'transfer' && (
         <FolderDialog
@@ -467,9 +507,13 @@ function App() {
       {dialog?.view === 'category' && (
         <CategoryActions
           category={dialog.category}
-          workflows={snap.workflows.filter((w) => w.category === dialog.category)}
+          workflows={snap.workflows.filter(
+            (w) => w.category === dialog.category && inScope(w, dialog.scope, snap.scripts),
+          )}
           onExport={() => setDialog({ view: 'transfer', target: { category: dialog.category } })}
-          scripts={snap.scripts.filter((s) => s.category === dialog.category)}
+          scripts={snap.scripts.filter(
+            (s) => s.category === dialog.category && inScope(s, dialog.scope, snap.scripts),
+          )}
           {...{ execute, t, error, close }}
           dirty={dirty || flowDirty}
         />
@@ -598,6 +642,7 @@ function App() {
       )}
       {draft && (
         <ScriptForm
+          {...{ snap, initialSource }}
           platform={snap.platform}
           initial={draft}
           {...{ t, appearance, execute, error }}

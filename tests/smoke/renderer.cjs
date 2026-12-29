@@ -650,6 +650,10 @@ async function run() {
     "window.bashboard.request({action:'snapshot'})",
   );
   await checkWebviews(value);
+  await click('.settings-button');
+  await click('.theme-option.dark');
+  await waitFor("document.body.dataset.follow==='false' && document.body.dataset.theme==='dark'");
+  await click('.settings .primary');
   await click('.add');
   await click('.import-library');
   await waitFor(
@@ -661,6 +665,55 @@ async function run() {
     "!document.querySelector('.folder-dialog') && document.querySelectorAll('.nested .script-icon').length>=2",
   );
   console.log('Folder export, preview and import OK');
+  await click('.add');
+  await click('.new-script');
+  await waitFor("!!document.querySelector('.template-select')");
+  await contents.executeJavaScript(`
+   const typeField=(s,text)=>{const input=document.querySelector(s);input.focus();input.select();document.execCommand('insertText',false,text)};
+   const pickOption=(s,v)=>{const input=document.querySelector(s);input.value=v;input.dispatchEvent(new Event('change',{bubbles:true}))};
+   typeField('input[name=name]','Template test');pickOption('.template-select','3');`);
+  await waitFor(
+    "document.querySelector('input[name=shell]').value==='node' && document.querySelector('.script-form .view-lines')?.textContent.includes('JSON')",
+  );
+  await click('.scope-editor summary');
+  await contents.executeJavaScript(
+    "typeField('input[name=project]'," +
+      JSON.stringify(dirname(process.env.BASHBOARD_CONFIG)) +
+      ')',
+  );
+  await click('.manage-profiles');
+  await click('.new-profile');
+  await contents.executeJavaScript("typeField('.profile-name','Local')");
+  await click('.add-var');
+  await contents.executeJavaScript(
+    "typeField('.variable-name','APP_ENV');typeField('.variable-value','development')",
+  );
+  await click('.add-secret');
+  await waitFor("!!document.querySelector('.variable-value[type=password]')");
+  await capture('profiles');
+  await click('.profile-field:nth-child(2) .bare');
+  await click('.save-profile');
+  await waitFor(
+    "!!document.querySelector('select[name=profile]').value && !document.querySelector('.profiles')",
+  );
+  await click('.script-form button[type=submit]');
+  await waitFor(
+    "!!document.querySelector('.project-filter') && document.querySelector('h1')?.textContent==='Template test'",
+  );
+  await contents.executeJavaScript("pickOption('.project-filter','global')");
+  await waitFor("!document.querySelector('.tree').textContent.includes('Template test')");
+  await contents.executeJavaScript(
+    "pickOption('.project-filter',document.querySelector('.project-filter option:last-child').value)",
+  );
+  await waitFor(
+    "document.querySelectorAll('.script').length===1 && document.querySelector('.tree').textContent.includes('Template test')",
+  );
+  await capture('project');
+  await click('.settings-button');
+  await click('.theme-option.vscode');
+  await waitFor("document.body.dataset.follow==='vscode'");
+  await click('.settings .primary');
+  console.log('Templates, environment profile creation, masked secret field and project scope OK');
 }
 
 async function checkWebviews(snapshot) {

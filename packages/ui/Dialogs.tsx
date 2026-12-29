@@ -87,11 +87,13 @@ export function useModal() {
 }
 export function Settings({
   prefs,
+  openProfiles,
   t,
   execute,
   close,
 }: {
   prefs: Preferences;
+  openProfiles: () => void;
   t: T;
   execute: Execute;
   close: () => void;
@@ -276,6 +278,10 @@ export function Settings({
           </label>
         ))}
       </fieldset>
+      <button type="button" className="open-profiles" onClick={openProfiles}>
+        {t('Environment profiles')}
+        <span>›</span>
+      </button>
       {__TEST_EDITION__ && (
         <div>
           <button

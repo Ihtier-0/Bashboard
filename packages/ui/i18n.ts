@@ -66,8 +66,56 @@ export const ru = {
   'Adds missing scripts and workflows without replacing your edits.':
     'Добавляет недостающие скрипты и сценарии. Ваши правки сохранятся.',
   'Category actions': 'Действия с категорией',
-  'Run and Stop apply to standalone scripts. Export includes workflows and their dependencies.':
-    'Запуск и остановка относятся к самостоятельным скриптам. В экспорт попадут и сценарии со всеми зависимостями.',
+  'Run and Stop apply to the listed standalone scripts. Export includes the entire folder and dependencies.':
+    'Запуск и остановка относятся к перечисленным самостоятельным скриптам. Экспорт охватывает всю папку и зависимости.',
+  'Project and environment': 'Проект и окружение',
+  'Environment profiles': 'Профили окружения',
+  'Environment profile': 'Профиль окружения',
+  'New profile': 'Новый профиль',
+  'Edit profile': 'Изменить профиль',
+  'Project folder': 'Папка проекта',
+  'No profile': 'Без профиля',
+  'Use this folder as project': 'Использовать папку как проект',
+  'All projects': 'Все проекты',
+  Global: 'Глобальные',
+  Project: 'Проект',
+  'Use as template': 'Использовать как шаблон',
+  'Copy suffix': '(копия)',
+  'Start from a template': 'Начать с шаблона',
+  'Read a line': 'Запросить ввод',
+  'List project files': 'Список файлов проекта',
+  'Read the environment': 'Прочитать переменные окружения',
+  'Process workflow output': 'Обработать результат узла',
+  'Choose a profile in the script editor to share variables across scripts and workflow nodes.':
+    'Выберите профиль в редакторе скрипта. Его переменные можно использовать в разных скриптах и узлах сценариев.',
+  'Secrets stay in the system keychain on this host. Script variables override profile values.':
+    'Секреты остаются в системном хранилище на этом компьютере. Переменные скрипта имеют приоритет над профилем.',
+  'Only secret names are included. Set their values after import.':
+    'В файл попадают только имена секретов. Укажите значения после импорта.',
+  'Check the profile name and variable names.': 'Проверьте название профиля и имена переменных.',
+  'Choose an absolute project folder.': 'Укажите полный путь к папке проекта.',
+  'Environment profile not found.': 'Профиль окружения не найден.',
+  'Profile changed. Reopen it and try again.': 'Профиль изменён. Откройте его заново.',
+  'Stop scripts using this profile before editing it.':
+    'Сначала остановите скрипты, использующие профиль.',
+  'Remove the profile from its scripts before deleting it.':
+    'Перед удалением отключите профиль в скриптах.',
+  'Profile limit reached.': 'Достигнут лимит профилей.',
+  'Choose a unique profile name.': 'Выберите другое имя профиля.',
+  'Enter a secret between 1 and 1024 characters.': 'Введите секрет длиной от 1 до 1024 символов.',
+  'Cannot access the system keychain. Check that it is available and unlocked.':
+    'Нет доступа к системному хранилищу секретов. Проверьте, что оно доступно и разблокировано.',
+  'A profile secret is missing. Set it in Settings.':
+    'Нет секрета для профиля. Задайте его в настройках.',
+  'Remove variable': 'Удалить переменную',
+  'Saved · leave blank to keep': 'Пусто — без изменений',
+  'Delete this profile and its saved secrets?': 'Удалить профиль и его сохранённые секреты?',
+  'Used by': 'Используют',
+  Secrets: 'Секреты',
+  Manage: 'Управление',
+  Value: 'Значение',
+  Variable: 'Переменная',
+  Variables: 'Переменные',
   'Add or transfer': 'Добавить или перенести',
   'Import from file': 'Импорт из файла',
   'Export library': 'Экспорт библиотеки',

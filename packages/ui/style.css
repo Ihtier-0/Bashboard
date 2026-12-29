@@ -884,7 +884,7 @@ body[data-theme='light'] .status.failed {
   }
 }
 
-.script-form .dialog-actions {
+.script-form > form > .dialog-actions {
   position: sticky;
   bottom: -22px;
   background: var(--panel);
@@ -901,7 +901,7 @@ body[data-theme='light'] .status.failed {
   height: clamp(155px, calc(92vh - 460px), 370px);
 }
 @media (max-width: 650px) {
-  .script-form .dialog-actions {
+  .script-form > form > .dialog-actions {
     bottom: -12px;
   }
 }

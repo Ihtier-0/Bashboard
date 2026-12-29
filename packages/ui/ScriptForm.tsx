@@ -1,4 +1,7 @@
 import { ParameterEditor } from './Parameters.tsx';
+import { Profiles } from './Profiles.tsx';
+import { TemplateSelect } from './Templates.tsx';
+import type { Snapshot } from '../core/model.ts';
 import { definitions, environmentOnly } from '../core/parameters.ts';
 import type { Appearance } from './theme.ts';
 import React, { useEffect, useRef, useState } from 'react';
@@ -7,6 +10,8 @@ import { joinArgs, splitArgs, type Script } from '../core/model.ts';
 import { describe, type Execute, type T } from './i18n.ts';
 interface Props {
   initial: Script;
+  initialSource?: string;
+  snap: Snapshot;
   platform: string;
   appearance: Appearance;
   t: T;
@@ -27,11 +32,22 @@ const shells = [
   'node',
   'direct',
 ];
-export function ScriptForm({ initial, appearance, t, execute, error, close, platform }: Props) {
+export function ScriptForm({
+  initial,
+  initialSource = '',
+  snap,
+  appearance,
+  t,
+  execute,
+  error,
+  close,
+  platform,
+}: Props) {
+  const [profiles, setProfiles] = useState(false);
   const [draft, setDraft] = useState(initial),
     [args, setArgs] = useState(joinArgs(initial.args)),
     [env, setEnv] = useState(JSON.stringify(initial.env, null, 2));
-  const [body, setBody] = useState(''),
+  const [body, setBody] = useState(initialSource),
     [original, setOriginal] = useState<string | null>(null),
     [loaded, setLoaded] = useState(initial.path);
   const [busy, setBusy] = useState(!!initial.id),
@@ -178,6 +194,16 @@ export function ScriptForm({ initial, appearance, t, execute, error, close, plat
             {issue || error}
           </div>
         )}
+        {!initial.id && !draft.path && !initialSource && (
+          <TemplateSelect
+            t={t}
+            available={!body.trim()}
+            apply={(shell, code) => {
+              patch({ shell });
+              setBody(code);
+            }}
+          />
+        )}
         <div className="pair">
           <label>
             {t('Name')}
@@ -257,8 +283,59 @@ export function ScriptForm({ initial, appearance, t, execute, error, close, plat
           </div>
         </label>
         <ParameterEditor script={draft} change={(parameters) => patch({ parameters })} t={t} />
-        <details>
-          <summary>{t('Environment')}</summary>
+        <details className="scope-editor" open={!!initial.project || !!initial.profile}>
+          <summary>{t('Project and environment')}</summary>
+          <label>
+            {t('Project folder')}
+            <div className="field-row">
+              <input
+                name="project"
+                placeholder={t('Global')}
+                value={draft.project ?? ''}
+                onChange={(e) => patch({ project: e.target.value || undefined })}
+              />
+              <button
+                type="button"
+                onClick={async () => {
+                  const project = await execute({ action: 'pickDirectory' });
+                  if (typeof project === 'string') patch({ project });
+                }}
+              >
+                {t('Browse')}
+              </button>
+              {draft.project && (
+                <button type="button" onClick={() => patch({ project: undefined })}>
+                  {t('Global')}
+                </button>
+              )}
+            </div>
+          </label>
+          <label>
+            {t('Environment profile')}
+            <div className="field-row">
+              <select
+                name="profile"
+                value={draft.profile ?? ''}
+                onChange={(e) => patch({ profile: e.target.value || undefined })}
+              >
+                <option value="">{t('No profile')}</option>
+                {draft.profile && !snap.profiles?.some((p) => p.id === draft.profile) && (
+                  <option value={draft.profile} disabled>
+                    {t('Environment profile not found.')}
+                  </option>
+                )}
+                {snap.profiles?.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                    {p.missing.length ? ' · ' + t('Input required') : ''}
+                  </option>
+                ))}
+              </select>
+              <button type="button" className="manage-profiles" onClick={() => setProfiles(true)}>
+                {t('Manage')}
+              </button>
+            </div>
+          </label>
           <label>
             {t('Use JSON for environment variables. Reference secrets with ${env:NAME}.')}
             <textarea rows={3} value={env} onChange={(e) => setEnv(e.target.value)} />
@@ -299,6 +376,15 @@ export function ScriptForm({ initial, appearance, t, execute, error, close, plat
           </button>
         </div>
       </form>
+      {profiles && (
+        <Profiles
+          {...{ snap, t, execute, error }}
+          close={(id) => {
+            setProfiles(false);
+            if (id) patch({ profile: id });
+          }}
+        />
+      )}
     </dialog>
   );
 }

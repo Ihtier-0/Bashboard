@@ -16,6 +16,7 @@ export function DiscoveryDialog({ report, t, execute, error, close }: Props) {
     [type, setType] = useState(''),
     [saving, setSaving] = useState(false);
   const [category, setCategory] = useState(report.items[0]?.script.category ?? '');
+  const [project, setProject] = useState(true);
   useEffect(() => ref.current?.showModal(), []);
   const types = [...new Set(report.items.map((o) => o.kind))];
   const shown = report.items
@@ -39,7 +40,11 @@ export function DiscoveryDialog({ report, t, execute, error, close }: Props) {
     setSaving(true);
     const count = await execute({
       action: 'import',
-      scripts: [...selected].map((i) => ({ ...report.items[i].script, category: category.trim() })),
+      scripts: [...selected].map((i) => ({
+        ...report.items[i].script,
+        category: category.trim(),
+        ...(project ? { project: report.folder } : {}),
+      })),
     });
     setSaving(false);
     if (typeof count === 'number') close(count);
@@ -110,6 +115,10 @@ export function DiscoveryDialog({ report, t, execute, error, close }: Props) {
         <input value={category} onChange={(e) => setCategory(e.target.value)} />
       </label>
       <div className="dialog-actions">
+        <label className="select-line">
+          <input type="checkbox" checked={project} onChange={(e) => setProject(e.target.checked)} />
+          {t('Use this folder as project')}
+        </label>
         <button onClick={() => close()}>{t('Cancel')}</button>
         <button className="primary" disabled={!selected.size || saving} onClick={save}>
           {t('Import')} · {selected.size}

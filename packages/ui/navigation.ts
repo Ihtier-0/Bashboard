@@ -3,10 +3,11 @@ import type { ExportTarget } from '../core/model.ts';
 export type LibraryDialog =
   | { view: 'transfer'; target?: ExportTarget }
   | { view: 'settings' | 'processes' }
-  | { view: 'category'; category: string };
+  | { view: 'category'; category: string; scope?: string };
 export type FlowSelection = { plan?: string; run?: string; node?: number; create?: boolean };
 export type Destination =
   | LibraryDialog
   | { view: 'workflow'; flow: FlowSelection; start?: boolean }
-  | { view: 'dashboard' | 'discover' | 'add' }
+  | { view: 'dashboard' | 'discover' }
+  | { view: 'add'; project?: string; template?: string }
   | { view: 'output' | 'edit' | 'run' | 'copy' | 'delete'; id: string };
