@@ -2,6 +2,19 @@ import type { Request } from '../core/model.ts';
 export type Execute = (request: Request) => Promise<unknown>;
 export const ru = {
   'Automatic run': 'Автозапуск',
+  'Copied a non-interactive command. Run in Bashboard for PTY input.':
+    'Скопирована команда без интерактивного ввода. Для PTY запустите скрипт в Bashboard.',
+  'Interactive terminal': 'Интерактивный терминал',
+  'Input goes directly to the running program.': 'Ввод сразу передаётся программе.',
+  'Keys go directly to the program. Output and errors share a log. The program may echo your input.':
+    'Нажатия сразу передаются программе. Вывод и ошибки попадают в общий лог. Программа может показывать введённый текст.',
+  'Pipes send one line at a time and detect waiting for input on Linux.':
+    'Без PTY ввод отправляется по строкам. На Linux определяется ожидание ввода.',
+  'The target needs sh, stty, head and base64. Stop disconnects the client and may leave remote processes running.':
+    'На удалённой стороне нужны sh, stty, head и base64. При остановке клиент отключится, удалённые процессы могут продолжить работу.',
+  'PTY is unavailable on this Agent host. Install a matching build or select pipes.':
+    'На этом компьютере Agent не может открыть PTY. Установите подходящую сборку или отключите PTY.',
+  'This run does not use a PTY.': 'Этот запуск не использует PTY.',
   'Run on': 'Где запускать',
   'Agent host': 'Компьютер с Agent',
   'Local working directory': 'Локальный рабочий каталог',

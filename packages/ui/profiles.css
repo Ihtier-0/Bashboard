@@ -158,3 +158,44 @@
   width: auto;
   flex: none;
 }
+
+.script-form label.pty-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+}
+.script-form .pty-option input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 2px 0;
+  accent-color: var(--accent);
+}
+.pty-option small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+  margin-top: 3px;
+}
+.pty-tag {
+  vertical-align: middle;
+  display: inline-block;
+  margin-left: 9px;
+  font:
+    600 11px/1.5 Consolas,
+    monospace;
+  color: var(--accent);
+  border: 1px solid var(--border);
+  padding: 0 6px;
+  border-radius: 5px;
+}
+.pty-live {
+  margin-right: auto;
+  color: var(--accent);
+  font-size: 12px;
+}
+.console.pty:focus-within {
+  border-color: var(--accent);
+}

@@ -311,7 +311,14 @@ function App() {
     }
     const result = await execute({ action, id });
     if (action === 'delete') setDeletion(null);
-    if (action === 'copy' && result) setNotice(t('Copied'));
+    if (action === 'copy' && result)
+      setNotice(
+        t(
+          selectedScript?.pty && selectedScript.destination
+            ? 'Copied a non-interactive command. Run in Bashboard for PTY input.'
+            : 'Copied',
+        ),
+      );
   }
   async function navigate(target: Destination) {
     if (sidebar) {
@@ -683,7 +690,14 @@ function App() {
           {...launch}
           {...{ t, execute, error }}
           close={(done) => {
-            if (done && launch.action === 'copy') setNotice(t('Copied'));
+            if (done && launch.action === 'copy')
+              setNotice(
+                t(
+                  launch.script.pty && launch.script.destination
+                    ? 'Copied a non-interactive command. Run in Bashboard for PTY input.'
+                    : 'Copied',
+                ),
+              );
             if (done && launch.action === 'run') {
               resetPane();
             }

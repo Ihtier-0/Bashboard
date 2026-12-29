@@ -55,7 +55,16 @@ function editorPalette() {
     foreground: get('terminal.foreground') || get('editor.foreground') || undefined,
     selectionBackground:
       get('terminal.selectionBackground') || get('editor.selectionBackground') || undefined,
-    cursor: get('terminalCursor.foreground') || undefined,
+    cursor:
+      get('terminalCursor.foreground') ||
+      get('terminal.foreground') ||
+      get('editor.foreground') ||
+      undefined,
+    cursorAccent:
+      get('terminalCursor.background') ||
+      get('terminal.background') ||
+      get('editor.background') ||
+      undefined,
   };
   for (const name of [
     'black',
@@ -100,7 +109,12 @@ export function useAppearance(prefs: Themes | undefined): Appearance {
     return {
       light,
       terminal: light
-        ? { background: '#f8fafc', foreground: '#19242c' }
+        ? {
+            background: '#f8fafc',
+            foreground: '#19242c',
+            cursor: '#166b58',
+            cursorAccent: '#f8fafc',
+          }
         : { background: '#10141b', foreground: '#d9e2ef' },
     };
   }, [mode, follow, revision]);

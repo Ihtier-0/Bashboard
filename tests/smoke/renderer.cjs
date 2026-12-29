@@ -417,6 +417,50 @@ async function run() {
     if (value.scripts.find((s) => s.id === 'smoke').log.includes('Second reply? test reply'))
       throw Error('Local echo leaked into the log');
     console.log('Inline console input, Unicode, prompt positioning and local-only echo OK');
+    // The smoke fixture hides the native window. Model a visible webview
+    // while injecting keyboard events into the real xterm instance.
+    await contents.executeJavaScript(
+      "void Object.defineProperty(document,'hidden',{value:false,configurable:true})",
+    );
+    const toggle = async () => {
+      await click('.controls button:nth-child(2)');
+      await waitFor(
+        "!!document.querySelector('.script-form input[name=pty]') && !document.querySelector('.script-form button[type=submit]').disabled",
+      );
+      await click('.script-form input[name=pty]');
+      await click('.script-form button[type=submit]');
+      await waitFor("!document.querySelector('.script-form')");
+    };
+    await toggle();
+    await waitFor("!!document.querySelector('.pty-tag')");
+    await click('.controls .primary');
+    await waitFor(
+      "document.querySelector('.console.pty .xterm-rows')?.textContent.includes('Terminal ready')&&!document.querySelector('.terminal-line,.echo')",
+    );
+    await click('.console.pty');
+    await waitFor("document.activeElement?.matches('.xterm-helper-textarea')");
+    const key = (keyCode) => {
+      contents.sendInputEvent({ type: 'keyDown', keyCode });
+      contents.sendInputEvent({ type: 'keyUp', keyCode });
+    };
+    key('Down');
+    await waitFor(
+      "document.querySelector('.console.pty .xterm-rows')?.textContent.includes('Arrow received')",
+    );
+    await capture(
+      (await contents.executeJavaScript("document.body.classList.contains('vscode')"))
+        ? 'pty-webview'
+        : 'pty-desktop',
+    );
+    key('Enter');
+    await waitFor(
+      "!document.querySelector('.console.pty')&&document.querySelector('.console .xterm-rows')?.textContent.includes('PTY confirmed')",
+    );
+    await toggle();
+    await contents.executeJavaScript('delete document.hidden');
+    console.log(
+      'Interactive xterm controls, raw arrow before Enter, confirmation and return to pipes OK',
+    );
   }
   await checkConsole();
 
@@ -675,7 +719,7 @@ async function run() {
   await waitFor("!!document.querySelector('select[name=transport]')");
   await contents.executeJavaScript("pickOption('select[name=transport]','ssh-sh')");
   await waitFor(
-    "document.querySelector('input[name=destination]') && !document.querySelector('.forward-env input').checked",
+    "document.querySelector('input[name=destination]') && document.querySelector('input[name=pty]').checked && !document.querySelector('.forward-env input').checked",
   );
   await contents.executeJavaScript("typeField('input[name=destination]','my-host')");
   await click('.forward-env input');

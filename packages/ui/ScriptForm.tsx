@@ -203,7 +203,12 @@ export function ScriptForm({
             t={t}
             available={!body.trim()}
             apply={(shell, code) => {
-              patch({ shell });
+              patch({
+                shell,
+                destination: undefined,
+                sendEnv: undefined,
+                pty: isRemoteShell(shell) || undefined,
+              });
               setBody(code);
             }}
           />
@@ -250,7 +255,14 @@ export function ScriptForm({
               required
               value={draft.shell}
               onChange={(e) =>
-                patch({ shell: e.target.value, destination: undefined, sendEnv: undefined })
+                patch({
+                  shell: e.target.value,
+                  destination: undefined,
+                  sendEnv: undefined,
+                  ...(isRemoteShell(e.target.value) && !isRemoteShell(draft.shell)
+                    ? { pty: true }
+                    : {}),
+                })
               }
             />
             <datalist id="shells">
@@ -279,6 +291,9 @@ export function ScriptForm({
                 onChange={(e) =>
                   patch({
                     shell: e.target.value === 'local' ? localShell.current : e.target.value,
+                    ...(e.target.value !== 'local' && !isRemoteShell(draft.shell)
+                      ? { pty: true }
+                      : {}),
                     destination: undefined,
                     sendEnv: undefined,
                   })
@@ -304,12 +319,34 @@ export function ScriptForm({
             )}
           </div>
         )}
+        <label className="pty-option">
+          <input
+            type="checkbox"
+            name="pty"
+            checked={!!draft.pty}
+            onChange={(e) => patch({ pty: e.target.checked || undefined })}
+          />
+          <span>
+            <strong>{t('Interactive terminal')} (PTY)</strong>
+            <small>
+              {draft.pty
+                ? t(
+                    'Keys go directly to the program. Output and errors share a log. The program may echo your input.',
+                  )
+                : t('Pipes send one line at a time and detect waiting for input on Linux.')}
+            </small>
+          </span>
+        </label>
         {isRemoteShell(draft.shell) && (
           <>
             <small className="muted">
-              {t(
-                'The local client sends this script to sh over stdin. Interactive input is unavailable. Stop disconnects the client and may leave remote processes running.',
-              )}
+              {draft.pty
+                ? t(
+                    'The target needs sh, stty, head and base64. Stop disconnects the client and may leave remote processes running.',
+                  )
+                : t(
+                    'The local client sends this script to sh over stdin. Interactive input is unavailable. Stop disconnects the client and may leave remote processes running.',
+                  )}
             </small>
             <label className="forward-env">
               <input

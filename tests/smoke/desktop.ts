@@ -44,6 +44,7 @@ writeFileSync(
 writeFileSync(
   join(dir, 'sample.cjs'),
   `
+  if(!process.stdin.isTTY){
   console.log('waiting for input');
   process.stdin.on('data',d=>{
     const text=d.toString().trim();
@@ -51,7 +52,20 @@ writeFileSync(
     console.log('received:'+text);
     process.exit(0);
   });
-  setTimeout(()=>process.exit(2),15000);`,
+  setTimeout(()=>process.exit(2),15000);}else{
+    process.stdin.setRawMode(true);
+    console.log("Terminal ready");
+    let raw="";
+    process.stdin.on("data",d=>{
+      raw+=d.toString();
+      if(raw.includes(String.fromCharCode(27)+"[B"))console.log('Arrow received');
+      if(raw.includes(String.fromCharCode(13))){
+        console.log('PTY confirmed');
+        setTimeout(()=>process.exit(0),100);
+      }
+    });
+    setTimeout(()=>process.exit(2),15000);
+  }`,
 );
 
 // The second client uses the extension's bundle and a private test configuration.
@@ -96,7 +110,7 @@ try {
     env: { ...process.env, BASHBOARD_CONFIG: config },
     windowsHide: true,
     stdio: 'inherit',
-    timeout: 55000,
+    timeout: 85000,
   });
   const result = once(ui, 'exit');
   const current = async () =>

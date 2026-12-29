@@ -104,10 +104,11 @@ export function ScriptPane({
   ) {
     return (
       <Console
-        key={runId ?? current.id}
+        key={runId ?? (live?.pty ? live.runId : current.id)}
         t={t}
         appearance={appearance}
         log={log}
+        logOffset={live?.pty ? live.logOffset : undefined}
         tools={
           <>
             {tools}
@@ -115,11 +116,23 @@ export function ScriptPane({
           </>
         }
         live={
-          live?.runId && !live.destination
+          live?.runId && (live.pty || !live.destination)
             ? {
                 runId: live.runId,
                 send: (value) =>
-                  execute({ action: 'input', id: live.id, runId: live.runId, value }),
+                  live.pty
+                    ? execute({ action: 'terminalInput', id: live.id, runId: live.runId!, value })
+                    : execute({ action: 'input', id: live.id, runId: live.runId, value }),
+                resize: live.pty
+                  ? (cols, rows) =>
+                      request({
+                        action: 'terminalResize',
+                        id: live.id,
+                        runId: live.runId!,
+                        cols,
+                        rows,
+                      })
+                  : undefined,
               }
             : undefined
         }
@@ -135,6 +148,11 @@ export function ScriptPane({
             <h1 title={current.name}>
               {node && <span className="wf-index">#{node} · </span>}
               {current.name}
+              {current.pty && (
+                <small className="pty-tag" title={t('Interactive terminal')}>
+                  PTY
+                </small>
+              )}
             </h1>
             <p className="muted path">
               {current.destination && (current.shell === 'ssh-sh' ? 'SSH · ' : 'Docker · ')}
@@ -241,8 +259,9 @@ export function ScriptPane({
                   <>
                     {current.pid ? 'PID ' + current.pid + ' · ' : ''}
                     {t('Started')} {new Date(started).toLocaleTimeString()} ·{' '}
-                    {duration((current.startedAt ? clock : last.finishedAt) - started)} ·{' '}
-                    {((current.bytes ?? last?.outputBytes ?? 0) / 1024).toFixed(1)} {t('KB output')}{' '}
+                    {duration(Math.max(0, (current.startedAt ? clock : last.finishedAt) - started))}{' '}
+                    · {((current.bytes ?? last?.outputBytes ?? 0) / 1024).toFixed(1)}{' '}
+                    {t('KB output')}{' '}
                     {!isRunning(current) && last
                       ? ' · ' + t('exit') + ' ' + (last.exitCode ?? '—')
                       : ''}

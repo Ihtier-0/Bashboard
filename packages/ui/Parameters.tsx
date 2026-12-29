@@ -311,6 +311,23 @@ export function RunForm({
     };
   }, []);
   const args = fields.filter((f) => f.target === 'arg').map((f) => values[f.key]);
+  const remoteTerminal = script.pty && script.destination && action === 'run';
+  const showCommand = (cmd: CommandPreview) => {
+    if (remoteTerminal) {
+      const shell = ['sh', ...script.args, ...args];
+      return script.shell === 'ssh-sh'
+        ? joinArgs(['ssh', '-tt', ...cmd.args.slice(1, -1), joinArgs(shell)])
+        : joinArgs(['docker', 'exec', '-it', '--', script.destination!, ...shell]);
+    }
+    const command =
+      script.shell === 'ssh-sh'
+        ? [...cmd.args.slice(0, -1), [cmd.args.at(-1), joinArgs(args)].filter(Boolean).join(' ')]
+        : [...cmd.args, ...args];
+    return (
+      joinArgs([cmd.executable, ...command]) +
+      (cmd.inputFile ? ' < ' + joinArgs([cmd.inputFile]) : '')
+    );
+  };
   async function browse(key: string, folder: boolean) {
     const selected = await execute({ action: folder ? 'pickDirectory' : 'pickFile' });
     if (typeof selected === 'string') set(key, selected);
@@ -488,18 +505,8 @@ export function RunForm({
             <strong>{t('Command preview')}</strong>
             {preview && (
               <>
-                <code dir="ltr">
-                  {joinArgs([
-                    preview.executable,
-                    ...(script.shell === 'ssh-sh'
-                      ? [
-                          ...preview.args.slice(0, -1),
-                          [preview.args.at(-1), joinArgs(args)].filter(Boolean).join(' '),
-                        ]
-                      : [...preview.args, ...args]),
-                  ])}
-                  {preview.inputFile && ' < ' + joinArgs([preview.inputFile])}
-                </code>
+                <code dir="ltr">{showCommand(preview)}</code>
+                {remoteTerminal && <small>PTY · {preview.inputFile}</small>}
                 <small>
                   {t('Working directory')} · {preview.cwd}
                 </small>
