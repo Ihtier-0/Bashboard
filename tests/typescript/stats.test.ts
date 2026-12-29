@@ -9,7 +9,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { stats, durationTrend, type Run } from '../../packages/core/model.ts';
+import { stats, durationTrend, distribution, type Run } from '../../packages/core/model.ts';
 import { validRequest } from '../../packages/agent/protocol.ts';
 import { Storage } from '../../packages/core/storage.ts';
 import { parsePsTime } from '../../packages/core/resources.ts';
@@ -44,6 +44,17 @@ test('per-script duration, percentile, status and size calculations', () => {
   assert.equal(stats(Array.from({ length: 20 }, (_, i) => run(i + 1))).p95, 19);
   assert.equal(stats([]).median, 0);
   assert.equal(parsePsTime('1-02:01:02.30'), 93662300);
+});
+test('metric summaries exclude unmeasured runs but keep real zeros and fractional means', () => {
+  assert.equal(distribution([undefined, null, NaN]), null);
+  assert.deepEqual(distribution([undefined, 0, 10, 1, null, 3]), {
+    count: 4,
+    min: 0,
+    max: 10,
+    median: 2,
+    average: 3.5,
+    p95: 10,
+  });
 });
 test('duration alert uses five successful baselines and suppresses tiny changes', () => {
   const baseline = [1000, 900, 4500, 1000, 700].map(run);

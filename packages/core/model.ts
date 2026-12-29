@@ -449,19 +449,35 @@ export function durationTrend(runs: RunSummary[]) {
     regression: delta >= 100 && delta / baseline >= 0.25,
   };
 }
+// A missing measurement is not a zero. Keep a separate sample count for each metric.
+export function distribution(samples: (number | null | undefined)[]) {
+  const values = samples
+    .filter((v): v is number => v != null && Number.isFinite(v))
+    .sort((a, b) => a - b);
+  const count = values.length;
+  if (!count) return null;
+  return {
+    count,
+    min: values[0],
+    max: values[count - 1],
+    median: median(values),
+    average: values.reduce((sum, n) => sum + n, 0) / count,
+    p95: values[Math.ceil(count * 0.95) - 1],
+  };
+}
 export function stats(runs: RunSummary[]) {
-  const durations = runs.map(elapsed).sort((a, b) => a - b);
+  const durations = distribution(runs.map(elapsed));
   return {
     count: runs.length,
-    median: median(durations),
+    median: durations?.median ?? 0,
     outputBytes: runs.reduce((n, r) => n + r.outputBytes, 0),
     failed: runs.filter((r) => r.status === 'failed').length,
     cancelled: runs.filter((r) => r.status === 'cancelled').length,
     success: runs.length ? runs.filter((r) => r.status === 'success').length / runs.length : 0,
-    average: durations.length ? durations.reduce((a, b) => a + b, 0) / durations.length : 0,
-    p95: durations.length ? durations[Math.ceil(durations.length * 0.95) - 1] : 0,
-    min: durations[0] ?? 0,
-    max: durations.at(-1) ?? 0,
+    average: durations?.average ?? 0,
+    p95: durations?.p95 ?? 0,
+    min: durations?.min ?? 0,
+    max: durations?.max ?? 0,
   };
 }
 

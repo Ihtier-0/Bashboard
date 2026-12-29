@@ -83,6 +83,7 @@
   justify-content: space-between;
 }
 .chart-head select {
+  max-width: 100%;
   font-size: 14px;
   font-weight: 600;
   background: var(--surface);
@@ -91,6 +92,25 @@
   font-size: 12px;
   color: var(--muted);
   gap: 12px;
+}
+.chart-pages {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  align-items: center;
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.chart-pages button {
+  padding: 3px 8px;
+  color: var(--text);
+}
+.insights .metric strong {
+  overflow-wrap: anywhere;
+}
+.compare-table tbody tr[data-picked='true'] {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
 .legend span,
 .readout button {

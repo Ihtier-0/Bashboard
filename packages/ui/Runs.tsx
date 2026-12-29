@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { stats, elapsed, durationTrend, type RunSummary } from '../core/model.ts';
+import { stats, elapsed, distribution, durationTrend, type RunSummary } from '../core/model.ts';
 import type { T } from './i18n.ts';
 import './runs.css';
 
 import type { WorkflowSummary } from '../core/workflow.ts';
-type Run = RunSummary & Partial<Pick<WorkflowSummary, 'nodes' | 'succeeded' | 'retries'>>;
+type Run = RunSummary & Partial<WorkflowSummary>;
 const scriptMeasures = [
   'Run duration',
   'Output size',
@@ -12,10 +12,27 @@ const scriptMeasures = [
   'Peak RAM',
   'Input wait',
 ] as const;
-const workflowMeasures = ['Run duration', 'Output size', 'Nodes', 'Retries'] as const;
+const workflowMeasures = [
+  'Run duration',
+  'Active time',
+  'Approval wait',
+  'Retry delay',
+  'Peak parallelism',
+  'Output size',
+  'Nodes',
+  'Retries',
+] as const;
 type Measure = (typeof scriptMeasures)[number] | (typeof workflowMeasures)[number];
 const value = (run: Run, m: Measure) => {
   switch (m) {
+    case 'Active time':
+      return run.activeMs;
+    case 'Approval wait':
+      return run.approvalMs;
+    case 'Retry delay':
+      return run.retryMs;
+    case 'Peak parallelism':
+      return run.peakParallel;
     case 'Nodes':
       return run.nodes;
     case 'Retries':
@@ -39,13 +56,13 @@ export function duration(ms: number) {
   return Math.floor(seconds / 60) + 'm ' + String(seconds % 60).padStart(2, '0') + 's';
 }
 function bytes(n: number) {
-  if (n < 1024) return n + ' B';
+  if (n < 1024) return +n.toFixed(1) + ' B';
   if (n < 1048576) return (n / 1024).toFixed(1) + ' KiB';
   return (n / 1048576).toFixed(1) + ' MiB';
 }
 function format(m: Measure, n: number | null | undefined) {
   if (n == null) return '—';
-  if (m === 'Nodes' || m === 'Retries') return String(+n.toFixed(1));
+  if (m === 'Nodes' || m === 'Retries' || m === 'Peak parallelism') return String(+n.toFixed(1));
   return m === 'Peak RAM' || m === 'Output size' ? bytes(n) : duration(n);
 }
 
@@ -81,6 +98,7 @@ export function Runs({
     [exit, setExit] = useState('');
   const [metric, setMetric] = useState<Measure>('Run duration');
   const [hover, setHover] = useState('');
+  const [offset, setOffset] = useState(0);
   const [baseline, setBaseline] = useState(''),
     [target, setTarget] = useState('');
   const pane = useRef<HTMLElement>(null);
@@ -110,8 +128,10 @@ export function Runs({
       r.finishedAt >= cutoff && (!outcome || r.status === outcome) && (!exit || code(r) === exit),
   );
   const summary = stats(filtered);
-  const recent = filtered.slice(0, 30).reverse();
-  const max = Math.max(1, ...recent.map((r) => value(r, metric) ?? 0));
+  const series = distribution(filtered.map((r) => value(r, metric)));
+  const start = Math.min(offset, Math.max(0, Math.floor((filtered.length - 1) / 30) * 30));
+  const recent = filtered.slice(start, start + 30).reverse();
+  const max = Math.max(1, series?.max ?? 0);
   const cursor = recent.find((r) => r.id === hover) ?? recent.at(-1);
   const trend = durationTrend(filtered);
   const codes = [...new Set(history.map(code))];
@@ -130,6 +150,8 @@ export function Runs({
     filtered.find((r) => r !== compare)!;
   const limits = days !== 0 || !!outcome || !!exit;
   const reset = () => {
+    setOffset(0);
+    select('');
     setOutcome('');
     setDays(0);
     setExit('');
@@ -142,7 +164,13 @@ export function Runs({
   }
   return (
     <section ref={pane} className="scroll insights">
-      <div className="run-filters" onChange={() => select('')}>
+      <div
+        className="run-filters"
+        onChange={() => {
+          select('');
+          setOffset(0);
+        }}
+      >
         <select
           aria-label={t('Period')}
           value={days}
@@ -230,8 +258,8 @@ export function Runs({
             {[
               [t('Runs'), summary.count],
               [t('Success'), +(summary.success * 100).toFixed(1) + '%'],
-              [t('Median'), duration(summary.median)],
-              ['P95', duration(summary.p95)],
+              [t('Median'), format(metric, series?.median)],
+              ['P95', format(metric, series?.p95)],
             ].map(([key, v]) => (
               <div key={key} className="metric">
                 <small>{key}</small>
@@ -270,12 +298,29 @@ export function Runs({
                 ))}
               </div>
             </div>
+            {filtered.length > 30 && (
+              <div className="chart-pages">
+                <button
+                  disabled={start + 30 >= filtered.length}
+                  onClick={() => setOffset(start + 30)}
+                >
+                  {t('Older')}
+                </button>
+                <span>
+                  {filtered.length - start - recent.length + 1}–{filtered.length - start} /{' '}
+                  {filtered.length}
+                </span>
+                <button disabled={!start} onClick={() => setOffset(start - 30)}>
+                  {t('Newer')}
+                </button>
+              </div>
+            )}
             {recent.some((r) => value(r, metric) != null) ? (
               <>
                 <div className="plot" onMouseLeave={() => setHover('')}>
                   <div className="scale">
                     <span>{format(metric, max)}</span>
-                    <span>{format(metric, max / 2)}</span>
+                    <span>{max > 1 ? format(metric, max / 2) : ''}</span>
                     <span>0</span>
                   </div>
                   <div className="plot-bars">
@@ -309,7 +354,7 @@ export function Runs({
                 {cursor && (
                   <div className="readout">
                     <span>
-                      {t('Latest runs')} · {recent.length}
+                      {t('Samples')} · {series?.count ?? 0} / {filtered.length}
                     </span>
                     <button onClick={() => open(cursor.id)}>
                       <i className={'dot ' + cursor.status} />
@@ -323,9 +368,9 @@ export function Runs({
             )}
             <div className="run-extras">
               {[
-                [t('Mean'), duration(summary.average)],
-                [t('Fastest'), duration(summary.min)],
-                [t('Slowest'), duration(summary.max)],
+                [t('Mean'), format(metric, series?.average)],
+                [t('Minimum'), format(metric, series?.min)],
+                [t('Maximum'), format(metric, series?.max)],
                 [t('Total output'), bytes(summary.outputBytes)],
               ].map(([k, v]) => (
                 <span key={k}>
@@ -334,7 +379,7 @@ export function Runs({
               ))}
             </div>
           </div>
-          {trend && (
+          {trend && metric === 'Run duration' && (
             <div className={'trend ' + (trend.regression ? 'regression' : '')}>
               <strong>
                 {trend.regression ? t('Slowdown') : t('Duration trend')} ·{' '}
@@ -387,7 +432,7 @@ export function Runs({
                   </thead>
                   <tbody>
                     {measures.map((m) => (
-                      <tr key={m}>
+                      <tr key={m} data-picked={m === metric}>
                         <td>{t(m)}</td>
                         <td>{format(m, value(reference, m))}</td>
                         <td>{format(m, value(compare, m))}</td>
@@ -410,16 +455,20 @@ export function Runs({
           {filtered.length === 1 && (
             <div className="run-extras single-run">
               <span>{outcomeLabel(filtered[0])}</span>
-              {measures.slice(workflow ? 3 : 2).map((m) => (
-                <span key={m}>
-                  {t(m)} <b>{format(m, value(filtered[0], m))}</b>
-                </span>
-              ))}
+              {measures
+                .filter((m) => m !== 'Nodes' && m !== 'Run duration' && m !== 'Output size')
+                .map((m) => (
+                  <span key={m}>
+                    {t(m)} <b>{format(m, value(filtered[0], m))}</b>
+                  </span>
+                ))}
             </div>
           )}
           <p className="muted sample-note">
             {workflow
-              ? t('Duration includes approvals and retries. Output includes all attempts.')
+              ? t(
+                  'Concurrent steps count once for each phase. Active time, approval waits and retry delays may overlap.',
+                )
               : t(
                   'CPU and RAM are sampled for the launched process. Input wait is estimated on Linux. A dash means no sample.',
                 )}

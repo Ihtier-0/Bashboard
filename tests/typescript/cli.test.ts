@@ -97,6 +97,16 @@ test('CLI controls the existing Agent, reads one history and stops a workflow on
       await assert.rejects(cli('workflow', '--approve', runId, '0'));
       const history = await cli('workflow', '--history', 'Check');
       assert.equal(history.length, 2);
+      const report = await cli('workflow', '--stats', 'Check');
+      assert.equal(report.count, 2);
+      assert.equal(report.cancelled, 1);
+      assert.equal(report.metrics.peakParallel.max, 1);
+      assert.equal(report.metrics.approvalMs.count, 2);
+      assert.ok(report.metrics.approvalMs.max > 0);
+      assert.equal(report.metrics.retryMs.max, 0);
+      assert.equal((await cli('stats', 'Good')).metrics.outputBytes.count, 3);
+      await assert.rejects(cli('workflow', '--stats', 'Check', '--run', runId));
+      await assert.rejects(cli('workflow', '--stats', 'Check', '--detach'));
       assert.equal((await cli('workflow', '--history', 'Check', '--run', runId)).status, 'success');
       const kept = await cli('logs', 'Good', '--history', '--tail', '2');
       assert.equal(kept.length, 2);

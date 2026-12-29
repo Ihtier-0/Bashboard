@@ -3,6 +3,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { AgentClient } from '../../packages/agent/client.ts';
 import {
   stats,
+  distribution,
   durationTrend,
   definition,
   type ScriptView,
@@ -10,7 +11,7 @@ import {
   type ProcessInfo,
   type RunSummary,
 } from '../../packages/core/model.ts';
-import type { WorkflowRun, StepInput } from '../../packages/core/workflow.ts';
+import type { WorkflowRun, WorkflowSummary, StepInput } from '../../packages/core/workflow.ts';
 import type { Values } from '../../packages/core/parameters.ts';
 import { plain, levels, type LevelFilter } from '../../packages/ui/logs.ts';
 import { showLogs, type LogOptions } from './logs.ts';
@@ -28,6 +29,7 @@ const help = `Bashboard · local script runner
   bashboard stats SCRIPT
   bashboard workflow SCRIPT [SCRIPT ...] [--detach] [--params-stdin | --describe]
   bashboard workflow --list
+  bashboard workflow --stats NAME_OR_ID
   bashboard workflow --name NAME_OR_ID [--detach] [--params-stdin | --describe]
   bashboard workflow --history NAME_OR_ID [--run RUN_ID]
   bashboard workflow --status [RUN_ID]
@@ -82,7 +84,9 @@ function parse(args: string[]) {
     } else if (a === '--detach') detach = true;
     else if (a === '--params-stdin') params = true;
     else if (a === '--describe') describe = true;
-    else if (['--list', '--name', '--history', '--status', '--approve', '--stop'].includes(a)) {
+    else if (
+      ['--list', '--name', '--history', '--stats', '--status', '--approve', '--stop'].includes(a)
+    ) {
       if (mode) throw Error(help);
       mode = a;
     } else if (a === '--wait') wait = true;
@@ -263,6 +267,30 @@ async function main(args: string[]) {
         ? (workflows.find((w) => w.id === key) ?? workflows.find((w) => w.name === key))
         : undefined;
       if (mode && !saved) throw Error('Workflow not found. Use workflow --list.');
+      if (mode === '--stats' && saved) {
+        const history = (await client.request({
+          action: 'workflowHistory',
+          id: saved.id,
+        })) as WorkflowSummary[];
+        const metrics = [
+          'activeMs',
+          'approvalMs',
+          'retryMs',
+          'peakParallel',
+          'nodes',
+          'retries',
+          'outputBytes',
+        ] as const;
+        return print({
+          id: saved.id,
+          name: saved.name,
+          ...stats(history),
+          trend: durationTrend(history) ?? null,
+          metrics: Object.fromEntries(
+            metrics.map((key) => [key, distribution(history.map((r) => r[key]))]),
+          ),
+        });
+      }
       if (mode === '--history' && saved)
         return print(
           await client.request(
@@ -370,6 +398,12 @@ async function main(args: string[]) {
         name: s.name,
         ...stats(s.history),
         trend: durationTrend(s.history) ?? null,
+        metrics: Object.fromEntries(
+          (['cpuMs', 'peakRssBytes', 'waitMs', 'outputBytes'] as const).map((key) => [
+            key,
+            distribution(s.history.map((r) => r[key])),
+          ]),
+        ),
       });
       return;
     }
