@@ -1,5 +1,6 @@
 import type { RunSummary, Script } from './model.ts';
 import type { Values } from './parameters.ts';
+import { workflowTiming, type Interval, type WorkflowTiming } from './timing.ts';
 
 export interface WorkflowStep {
   script: string;
@@ -28,6 +29,7 @@ export interface StepRun extends WorkflowStep {
   attempts: number;
   // Keep the ID of each launched attempt. The output itself stays in script history.
   attemptIds?: (string | null)[];
+  intervals?: Interval[];
   runId?: string;
   result?: RunSummary;
   error?: string;
@@ -43,7 +45,7 @@ export interface WorkflowRun {
   steps: StepRun[];
   outputBytes?: number;
 }
-export interface WorkflowSummary extends RunSummary {
+export interface WorkflowSummary extends RunSummary, Partial<WorkflowTiming> {
   nodes: number;
   succeeded: number;
   retries: number;
@@ -62,6 +64,7 @@ export function summarize(run: WorkflowRun): WorkflowSummary {
     nodes: run.steps.length,
     succeeded: run.steps.filter((s) => s.status === 'success').length,
     retries: run.steps.reduce((total, s) => total + Math.max(0, s.attempts - 1), 0),
+    ...workflowTiming(run),
   };
 }
 export type StepInput = { step: number; previous: Script; values: Values };

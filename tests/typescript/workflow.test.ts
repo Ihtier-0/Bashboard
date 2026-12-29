@@ -96,6 +96,10 @@ test('workflow history persists its graph, counts attempts and trims only the se
   assert.equal(first.id, id);
   assert.equal(first.succeeded, 2);
   assert.equal(first.retries, 1);
+  assert.ok(first.retryMs! > 0);
+  assert.equal(first.peakParallel, 1);
+  assert.equal(first.approvalMs, 0);
+  assert.ok(first.activeMs! + first.retryMs! <= first.finishedAt - first.startedAt);
   assert.equal(
     first.outputBytes,
     e
@@ -107,6 +111,13 @@ test('workflow history persists its graph, counts attempts and trims only the se
   );
   const graph = () => e.request({ action: 'workflowRun', id: plan, runId: id }) as WorkflowRun;
   assert.equal(graph().steps[0].attemptIds?.length, 2);
+  const spans = graph().steps[0].intervals!;
+  assert.deepEqual(
+    spans.map((p) => (p.kind === 'attempt' ? [p.attempt, p.status] : p.kind)),
+    [[1, 'failed'], 'retry', [2, 'success']],
+  );
+  assert.ok(spans.every((s) => s.finishedAt !== undefined));
+  assert.equal(first.retryMs, spans[1].finishedAt! - spans[1].startedAt);
   assert.throws(() => e.request({ action: 'workflowRun', id: 'other', runId: id }), /not found/);
   e.request({ action: 'preferences', change: { retention: 1 } });
   const second = f.start({ ...flow(step('bad')), name: 'Another' });
@@ -206,6 +217,8 @@ test('workflow forks, joins after approval and passes only redacted stdout as da
   );
   assert.throws(() => engine.request({ action: 'approveStep', id, step: 3 }), /approval/);
   await until(() => run().steps[2].status === 'approval');
+  assert.equal(run().steps[2].intervals?.[0].kind, 'approval');
+  assert.equal(run().steps[2].intervals?.[0].finishedAt, undefined);
   assert.ok(engine.busy);
   assert.throws(() => engine.run('join'), /reserved/);
   assert.throws(() => engine.request({ action: 'delete', id: 'join' }), /reserved/);
@@ -217,6 +230,12 @@ test('workflow forks, joins after approval and passes only redacted stdout as da
   assert.throws(() => engine.request({ action: 'approveStep', id, step: 3 }), /approval/);
   await until(() => !engine.busy);
   assert.equal(run().status, 'success');
+  const spans = run().steps[2].intervals!;
+  assert.deepEqual(
+    spans.map((s) => s.kind),
+    ['approval', 'attempt'],
+  );
+  assert.ok(spans[0].finishedAt! <= spans[1].startedAt);
   assert.ok(engine.snapshot().scripts[2].log.includes('["price $5 & 7 [redacted]","branch"]'));
   assert.ok(!JSON.stringify(engine.snapshot()).includes('test-private-123'));
   assert.ok(!JSON.stringify(run()).includes('price'));
@@ -259,6 +278,16 @@ test('cancel and stop all clear pending retries and approvals without affecting 
   await until(() => engine.snapshot().workflowRuns[0].steps[0].status === 'retrying');
   engine.request({ action: 'stopWorkflow', id });
   assert.equal(engine.snapshot().workflowRuns[0].status, 'cancelled');
+  const stopped = engine.snapshot().workflowRuns[0];
+  assert.deepEqual(
+    stopped.steps.map((s) => s.intervals?.at(-1)?.kind),
+    ['retry', 'approval'],
+  );
+  assert.ok(
+    stopped.steps.every((s) =>
+      s.intervals!.every((p) => p.finishedAt !== undefined && p.finishedAt <= stopped.finishedAt!),
+    ),
+  );
   assert.ok(engine.busy);
   assert.throws(() => engine.request({ action: 'approveStep', id, step: 2 }));
   start({ ...flow(step('a', [], { confirm: true })), name: 'Waiting' });

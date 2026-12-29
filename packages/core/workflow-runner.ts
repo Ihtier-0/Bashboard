@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { beginWait, endWait, type Interval } from './timing.ts';
 import type { RunSummary } from './model.ts';
 import type { Storage } from './storage.ts';
 import {
@@ -147,6 +148,7 @@ export class WorkflowRunner {
           throw Error('Step is no longer awaiting approval.');
         clearTimeout(job.timers.get(step));
         job.timers.delete(step);
+        endWait(step);
         step.confirm = false;
         step.status = 'queued';
         this.advance(job);
@@ -198,6 +200,7 @@ export class WorkflowRunner {
         name: this.host.name(s.script).slice(0, 128),
         status: 'queued',
         attempts: 0,
+        intervals: [],
       })),
     };
     const job: Job = {
@@ -233,6 +236,8 @@ export class WorkflowRunner {
     step.runId = undefined;
     const ids = (step.attemptIds ??= []);
     ids.push(null);
+    const interval: Interval = { kind: 'attempt', attempt: step.attempts, startedAt: Date.now() };
+    step.intervals!.push(interval);
     const capture = job.view.steps.some((s) => s.passOutput && s.after.includes(number));
     let output: string | null = '';
     try {
@@ -248,6 +253,9 @@ export class WorkflowRunner {
                 : output + text;
           },
           done: (summary) => {
+            interval.startedAt = summary.startedAt;
+            interval.finishedAt = summary.finishedAt;
+            interval.status = summary.status;
             job.view.outputBytes = (job.view.outputBytes ?? 0) + summary.outputBytes;
             step.result = summary;
             if (summary.status === 'success') {
@@ -262,6 +270,8 @@ export class WorkflowRunner {
       );
       ids[step.attempts - 1] = step.runId;
     } catch (error) {
+      interval.finishedAt = Date.now();
+      interval.status = 'failed';
       step.error = error instanceof Error ? error.message : 'Cannot launch script';
       this.failure(job, step);
     }
@@ -273,10 +283,12 @@ export class WorkflowRunner {
       return;
     }
     step.status = 'retrying';
+    beginWait(step, 'retry');
     job.timers.set(
       step,
       setTimeout(() => {
         job.timers.delete(step);
+        endWait(step);
         step.status = 'queued';
         this.advance(job);
       }, 1000),
@@ -299,9 +311,11 @@ export class WorkflowRunner {
         if (!deps.every((d) => d.status === 'success')) continue;
         if (s.confirm) {
           s.status = 'approval';
+          beginWait(s, 'approval');
           job.timers.set(
             s,
             setTimeout(() => {
+              endWait(s);
               s.error = 'Approval expired.';
               s.status = 'failed';
               job.timers.delete(s);
@@ -344,6 +358,7 @@ export class WorkflowRunner {
     for (const timer of job.timers.values()) clearTimeout(timer);
     job.timers.clear();
     for (const step of job.view.steps) {
+      endWait(step);
       if (step.status === 'running') this.host.stop(step.script);
       else if (['queued', 'approval', 'retrying'].includes(step.status)) step.status = 'skipped';
     }
