@@ -15,7 +15,9 @@ export function layout(steps: WorkflowStep[], vertical: boolean) {
   const cell = vertical ? nodeWidth + 32 : nodeHeight + 30;
   const advance = vertical ? nodeHeight + 48 : nodeWidth + 58;
   const width = vertical ? rows * cell + 24 : layers.length * advance - 2;
-  const height = vertical ? layers.length * advance + 12 : rows * cell + 36;
+  const height = vertical
+    ? layers.length * advance + 12
+    : rows * cell + (layers.length > 2 ? 12 : 0);
   const nodes = depth.map((level, i) => {
     const peers = layers[level];
     const offset = (peers.indexOf(i) - (peers.length - 1) / 2) * cell;

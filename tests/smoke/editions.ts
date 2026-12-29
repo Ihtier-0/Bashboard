@@ -46,7 +46,7 @@ async function check(entry: string, name: string, expected: number, remove = fal
     const { scripts, workflows, preferences } = await snapshot();
     assert.equal(preferences.theme, 'system');
     assert.equal(preferences.vscodeTheme, 'system');
-    if (name === 'extension') assert.equal(workflows.length, 6);
+    if (name === 'extension') assert.equal(workflows.length, 8);
     if (name === 'release') {
       assert.deepEqual(workflows, []);
       await assert.rejects(app.request({ action: 'addExamples' }), /only available/);
@@ -59,8 +59,8 @@ async function check(entry: string, name: string, expected: number, remove = fal
       }
       assert.equal(await app.request({ action: 'addExamples' }), 'present');
       const restored = await snapshot();
-      assert.equal(restored.scripts.length, 28);
-      assert.equal(restored.workflows.length, 6);
+      assert.equal(restored.scripts.length, 29);
+      assert.equal(restored.workflows.length, 8);
       const byId = new Map(restored.scripts.map((s) => [s.id, s]));
       for (const w of restored.workflows)
         for (const step of w.steps) assert.ok(byId.has(step.script), w.name);
@@ -72,7 +72,7 @@ async function check(entry: string, name: string, expected: number, remove = fal
     }
     if (remove) {
       assert.equal(scripts.filter((s) => s.category === 'Quick demos').length, 2);
-      assert.equal(workflows.length, 6);
+      assert.equal(workflows.length, 8);
       const form = scripts.find((s) => s.id === 'demo-inputs')!;
       assert.deepEqual(
         form.parameters?.map((f) => f.type),
@@ -99,11 +99,24 @@ async function check(entry: string, name: string, expected: number, remove = fal
       );
       for (const row of scripts) assert.ok(await app.request({ action: 'readSource', id: row.id }));
       for (const workflow of workflows) {
+        const formRun = workflow.id === 'demo-flow-form';
         const id = await app.request({
           action: 'runWorkflow',
           id: workflow.id,
           revision: workflow.revision,
+          ...(formRun
+            ? {
+                inputs: [
+                  {
+                    step: 1,
+                    previous: form,
+                    values: { name: 'Example Person', token: 'sample-only-secret' },
+                  },
+                ],
+              }
+            : {}),
         });
+        let sent = false;
         const limit = Date.now() + 15000;
         while (true) {
           const run = (await snapshot()).workflowRuns.find((w) => w.id === id)!;
@@ -114,6 +127,19 @@ async function check(entry: string, name: string, expected: number, remove = fal
               workflow.name + JSON.stringify(run.steps),
             );
             assert.equal(run.revision, workflow.revision);
+            const history = (await app.request({ action: 'workflowHistory', id: workflow.id })) as {
+              id: string;
+            }[];
+            assert.equal(history[0].id, id);
+            assert.deepEqual(
+              await app.request({ action: 'workflowRun', id: workflow.id, runId: run.id }),
+              run,
+            );
+            if (workflow.id === 'demo-flow-stdin' || formRun) {
+              const output = (await snapshot()).scripts.find((s) => s.id === 'demo-join')!.log;
+              assert.match(output, formRun ? /Example Person/ : /Hello, Мир!/);
+              assert.doesNotMatch(JSON.stringify(await snapshot()), /sample-only-secret/);
+            }
             if (workflow.id === 'demo-flow-retry') {
               const step = run.steps[0];
               assert.equal(step.attempts, 2);
@@ -134,6 +160,19 @@ async function check(entry: string, name: string, expected: number, remove = fal
             break;
           }
           if (Date.now() > limit) throw Error('Timeout ' + workflow.name);
+          if (!sent && workflow.id === 'demo-flow-stdin' && run.steps[1].runId) {
+            const current = (await snapshot()).scripts.find((s) => s.id === 'demo-ask')!;
+            if (current.log.includes('press Enter')) {
+              assert.equal(run.steps[2].status, 'queued');
+              await app.request({
+                action: 'input',
+                id: current.id,
+                runId: run.steps[1].runId,
+                value: 'Мир',
+              });
+              sent = true;
+            }
+          }
           const gate = run.steps.findIndex((s) => s.status === 'approval');
           if (gate >= 0) await app.request({ action: 'approveStep', id: run.id, step: gate + 1 });
           await delay(50);
@@ -157,14 +196,28 @@ async function check(entry: string, name: string, expected: number, remove = fal
       await app.request({ action: 'writeSource', id: 'demo-node', value: "console.log('edited')" });
       await app.request({ action: 'delete', id: scripts[0].id });
     } else if (name === 'test') {
+      const history = (await app.request({ action: 'workflowHistory', id: 'demo-flow-stdin' })) as {
+        id: string;
+      }[];
+      assert.equal(history.length, 1);
+      assert.match(
+        JSON.stringify(
+          await app.request({ action: 'workflowRun', id: 'demo-flow-stdin', runId: history[0].id }),
+        ),
+        /demo-ask/,
+      );
       assert.equal(await app.request({ action: 'addExamples' }), 'added');
       assert.equal((await snapshot()).scripts.length, expected + 1);
       assert.equal(
         await app.request({ action: 'readSource', id: 'demo-node' }),
         "console.log('edited')",
       );
-      assert.equal((await snapshot()).workflows.length, 6);
+      assert.equal((await snapshot()).workflows.length, 8);
     }
+  } catch (error) {
+    // This profile belongs only to the fixture. Release a pending stdin or approval on failure.
+    await app.request({ action: 'stopAll' }).catch(() => {});
+    throw error;
   } finally {
     app.close();
     for (let i = 0; i < 100 && existsSync(locate(config, runtimeDir).file); i++) await delay(30);
@@ -179,16 +232,16 @@ try {
   assert(!readFileSync(release, 'utf8').includes('Retry and recover'));
   assert.deepEqual(readFileSync(test), readFileSync(extension));
   await check(release, 'release', 0);
-  await check(extension, 'extension', 28);
-  await check(test, 'test', 28, true);
-  await check(extension, 'test', 27);
+  await check(extension, 'extension', 29);
+  await check(test, 'test', 29, true);
+  await check(extension, 'test', 28);
   writeFileSync(join(dir, 'existing.json'), '[]');
   await check(extension, 'existing', 0);
   createLegacyProfile();
   await check(extension, 'legacy', 6);
-  await check(test, 'legacy', 28);
+  await check(test, 'legacy', 29);
   console.log(
-    'Empty release, all interpreters and project demos, six workflows, legacy profile restore without overwrite OK',
+    'Empty release, all interpreters and project demos, eight workflows with interactive input and run forms, legacy profile restore without overwrite OK',
   );
 } finally {
   rmSync(dir, { recursive: true, force: true, maxRetries: 5 });

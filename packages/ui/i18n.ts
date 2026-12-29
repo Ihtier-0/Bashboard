@@ -106,8 +106,8 @@ export const ru = {
   'Discard changes?': 'Отменить изменения?',
   'Edit workflow': 'Изменить сценарий',
   'New workflow': 'Новый сценарий',
-  'Scripts and their history will stay in the library.':
-    'Скрипты и история запусков останутся в библиотеке.',
+  'Stored workflow history will be deleted. Scripts and their logs will stay in the library.':
+    'Сохранённая история сценария будет удалена. Скрипты и их логи останутся в библиотеке.',
   'Unsaved workflow changes will be lost.': 'Несохранённые изменения сценария будут потеряны.',
   Discard: 'Не сохранять',
   'Stop all steps on failure': 'Остановить все шаги при ошибке',
@@ -126,6 +126,15 @@ export const ru = {
   'Saved workflows': 'Сохранённые сценарии',
   'Group scripts into reusable sequences or parallel branches.':
     'Объедините скрипты в последовательность или параллельные ветки.',
+  Undo: 'Отменить действие',
+  Redo: 'Повторить действие',
+  Graph: 'Граф',
+  Next: 'Далее',
+  'Run workflow': 'Запустить сценарий',
+  'Workflow history': 'История сценария',
+  'Run this workflow to collect statistics.': 'Запустите сценарий для сбора статистики.',
+  'Duration includes approvals and retries. Output includes all attempts.':
+    'Время включает ожидание подтверждений и повторы. Размер вывода учитывает все попытки.',
   'This session': 'В этом сеансе',
   Attempts: 'Попытки',
   Approve: 'Подтвердить',
@@ -218,8 +227,8 @@ export const ru = {
   'Run history limit': 'Лимит истории запусков',
   'This only limits saved history. You can run a script as often as you like.':
     'Лимит касается только истории. Запускать скрипт можно сколько угодно раз.',
-  'Runs to keep for each script ({range}). When a script finishes, older runs and their logs are deleted.':
-    'Сколько последних запусков хранить для каждого скрипта ({range}). Когда скрипт завершится, записи и логи сверх лимита удалятся.',
+  'Runs to keep for each script and workflow ({range}). Older records are removed after the next run.':
+    'Сколько запусков хранить для каждого скрипта и сценария ({range}). После очередного запуска записи сверх лимита удалятся.',
   'Enter a whole number in the range {range}.': 'Введите целое число в диапазоне {range}.',
   'Could not save the history limit. Try again.':
     'Не удалось сохранить лимит истории. Попробуйте ещё раз.',
@@ -312,6 +321,7 @@ export const ru = {
   History: 'История',
   Source: 'Код',
   Clear: 'Очистить',
+  'Restore output': 'Вернуть вывод',
   'Latest output': 'Последний вывод',
   'Search log': 'Поиск по логу',
   'Search log…': 'Найти в логе…',

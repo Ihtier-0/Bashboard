@@ -252,7 +252,6 @@
   --tone: var(--muted);
   display: grid;
   grid-template-columns: 30px minmax(0, 1fr);
-  grid-template-rows: 1fr 19px;
   column-gap: 9px;
   align-items: center;
   width: 100%;
@@ -273,8 +272,15 @@
 .wf-node.running {
   --tone: var(--accent);
 }
-.wf-node:is(.retrying, .approval) {
+.wf-node:is(.retrying, .approval, .waiting) {
   --tone: #df9d3e;
+}
+.wf-label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  align-items: stretch;
 }
 .wf-node b {
   font-size: 13px;
@@ -289,11 +295,10 @@
 .wf-number {
   display: grid;
   place-items: center;
-  grid-row: 1/3;
   font-weight: 600;
   font-size: 12px;
   width: 30px;
-  height: 32px;
+  height: 30px;
   border-radius: 8px;
   color: var(--tone);
   background: color-mix(in srgb, var(--tone) 13%, transparent);
@@ -303,8 +308,13 @@
   gap: 5px;
   color: var(--muted);
   font-size: 11px;
+  line-height: 14px;
   white-space: nowrap;
   overflow: hidden;
+}
+.wf-sub span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .wf-sub i {
   background: var(--tone);
@@ -326,6 +336,8 @@
 }
 .wf-port {
   position: absolute;
+  display: grid;
+  place-items: center;
   width: 20px;
   height: 20px;
   padding: 0;
@@ -336,6 +348,11 @@
   border-radius: 50%;
   top: calc(50% - 10px);
   right: -10px;
+}
+.wf-port svg {
+  display: block;
+  pointer-events: none;
+  stroke-width: 2.25;
 }
 .vertical .wf-port {
   top: auto;
@@ -402,8 +419,125 @@
   gap: 8px;
   overflow: auto;
 }
-.wf-inspector:not(:has(.console-wrap, .wf-empty)):not(.editing) {
-  flex-basis: auto;
+.script-head {
+  display: contents;
+}
+.wf-inspector.script-pane {
+  flex-basis: max(47%, 272px);
+  gap: 6px;
+}
+.wf-inspector.script-pane > :is(nav, .node-head, .output-toolbar) {
+  flex-shrink: 0;
+}
+.node-head,
+.wf-undo-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.node-head {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.node-head .detail-head {
+  flex: 1 1 190px;
+  min-width: 0;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 8px;
+}
+.node-head .detail-head > div {
+  min-width: 0;
+}
+.node-head h1,
+.node-head .path {
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  margin: 0;
+}
+.node-head h1 {
+  font-size: 14px;
+  line-height: 20px;
+}
+.node-head .wf-index {
+  color: var(--accent);
+}
+.node-head .path,
+.node-head .status {
+  font-size: 11px;
+  line-height: 16px;
+}
+.node-head .status {
+  padding: 2px 6px;
+}
+.node-head .controls {
+  gap: 5px;
+}
+.node-head .controls button,
+.wf-undo-group button,
+.script-pane .output-toolbar button {
+  font-size: 12px;
+  padding: 5px 8px;
+  line-height: 16px;
+}
+.wf-undo-group {
+  gap: 4px;
+}
+.wf-undo-group button {
+  padding: 6px;
+}
+.script-pane nav,
+.wf-tabs {
+  gap: 6px;
+  flex-shrink: 0;
+}
+.script-pane nav button {
+  padding: 5px 9px;
+  font-size: 13px;
+}
+.script-pane .output-toolbar {
+  font-size: 12px;
+  gap: 8px;
+}
+.script-pane .log-search {
+  font-size: 12px;
+  gap: 4px;
+}
+.script-pane .log-search .wf-log-meta {
+  margin-right: auto;
+}
+.script-pane .log-search .find {
+  margin-left: 0;
+}
+.script-pane .log-search .wf-attempt {
+  padding: 3px 6px;
+}
+.wf-inspector.script-pane .insights {
+  flex: 1 0 165px;
+}
+.wf-inspector.script-pane .source {
+  flex: 1 0 215px;
+}
+.wf-inspector.script-pane .console-wrap {
+  min-height: 145px;
+}
+.workflows > .insights {
+  flex: 1 1 0;
+  min-height: 270px;
+}
+.wf-tabs button {
+  padding: 6px 12px;
+}
+.workflows:has(.script-pane) {
+  gap: 6px;
+  min-height: 535px;
+}
+.workflows:has(.script-pane) .wf-bar {
+  padding: 2px 0 8px;
+}
+.workflows:has(.script-pane) .wf-workspace {
+  min-height: 385px;
 }
 .wf-inspector.editing {
   flex-basis: 220px;
@@ -426,9 +560,6 @@
 }
 .wf-inspector .log-search {
   justify-content: flex-start;
-}
-.wf-inspector .log-search .find {
-  margin-left: auto;
 }
 .wf-log-meta,
 .wf-details,
@@ -506,6 +637,21 @@
   border-color: var(--accent);
 }
 @container (max-width:500px) {
+  .wf-inspector.script-pane {
+    flex-basis: max(55%, 350px);
+  }
+  .node-head .detail-head {
+    flex-basis: 100%;
+  }
+  .node-head .controls button {
+    padding: 4px 6px;
+  }
+  .script-pane nav button {
+    padding: 5px;
+  }
+  .workflows:has(.script-pane) .wf-workspace {
+    min-height: 510px;
+  }
   .wf-heading {
     flex: 1 0 100%;
   }

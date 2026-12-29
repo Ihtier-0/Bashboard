@@ -25,6 +25,8 @@ export function Glyph({
     | 'close'
     | 'delete'
     | 'plus'
+    | 'undo'
+    | 'redo'
     | 'check'
     | 'folder'
     | 'file'
@@ -42,6 +44,8 @@ export function Glyph({
     close: 'M6 6l12 12M6 18 18 6',
     delete: 'M4 6h16M9 6V3h6v3M6 6l1 14a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-14M10 10v7m4-7v7',
     plus: 'M5 12h14M12 5v14',
+    undo: 'M9 4 4 9l5 5M4 9h10a6 6 0 0 1 0 12h-2',
+    redo: 'm15 4 5 5-5 5M20 9H10a6 6 0 0 0 0 12h2',
     check: 'm5 12 4 4L19 6',
     folder: 'M9 19H3V5h6l2 2h10v4m-3 7 3 3',
     file: 'M14 3H5v18h14V8zm0 0v5h5M9 12l-2 2 2 2m4-4 2 2-2 2',
@@ -102,7 +106,7 @@ export function Settings({
   const range = `${historyLimit.min}–${historyLimit.max}`;
   const hint = t('This only limits saved history. You can run a script as often as you like.');
   let note = t(
-    'Runs to keep for each script ({range}). When a script finishes, older runs and their logs are deleted.',
+    'Runs to keep for each script and workflow ({range}). Older records are removed after the next run.',
   );
   if (!valid) note = t('Enter a whole number in the range {range}.');
   else if (status === 'failed') note = t('Could not save the history limit. Try again.');

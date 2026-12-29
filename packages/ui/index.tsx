@@ -1,17 +1,13 @@
 import { RunForm } from './Parameters.tsx';
 import { Upgrade } from './Upgrade.tsx';
-import { LogTools } from './LogTools.tsx';
-import { Runs, duration } from './Runs.tsx';
-import { Logo, DeleteDialog, Glyph } from './Dialogs.tsx';
+import { ScriptPane } from './ScriptPane.tsx';
+import { Console } from './Console.tsx';
+import { Logo, DeleteDialog } from './Dialogs.tsx';
+import type { Workflow, StepInput } from '../core/workflow.ts';
 import { DiscoveryDialog } from './Discovery.tsx';
 import type { Discovery } from '../core/model.ts';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Terminal } from '@xterm/xterm';
-import { attachLine } from './terminal-input.ts';
-import { FitAddon } from '@xterm/addon-fit';
-import { SearchAddon } from '@xterm/addon-search';
-import '@xterm/xterm/css/xterm.css';
 import './style.css';
 import { CategoryActions } from './CategoryActions.tsx';
 import { Processes } from './Processes.tsx';
@@ -21,9 +17,8 @@ import { Library } from './Library.tsx';
 import type { Destination, LibraryDialog, FlowSelection } from './navigation.ts';
 import './sidebar.css';
 import { ScriptForm } from './ScriptForm.tsx';
-import { useAppearance, type Appearance } from './theme.ts';
-import { Editor } from './Editor.tsx';
-import { translate, describe, type T } from './i18n.ts';
+import { useAppearance } from './theme.ts';
+import { translate, describe } from './i18n.ts';
 import { applyChange, definition, updateTaskLog } from '../core/model.ts';
 import type {
   AgentUpdate,
@@ -92,256 +87,14 @@ function subscribe(listener: (change: Change) => void) {
     subscribers.delete(listener);
   };
 }
-function Console({
-  tools,
-  log,
-  t,
-  live,
-  appearance,
-}: {
-  log: string;
-  tools: React.ReactNode;
-  t: T;
-  live?: { runId: string; send: (value: string) => Promise<unknown> };
-  appearance: Appearance;
-}) {
-  const [finding, setFinding] = useState(false),
-    input = useRef<HTMLInputElement>(null),
-    line = useRef<HTMLInputElement>(null),
-    [echo, setEcho] = useState(false);
-  const mount = useRef<HTMLDivElement>(null),
-    term = useRef<Terminal | null>(null),
-    last = useRef(''),
-    search = useRef<SearchAddon | null>(null),
-    [query, setQuery] = useState(''),
-    [regex, setRegex] = useState(false);
-  useEffect(() => {
-    const t = new Terminal({
-      convertEol: true,
-      disableStdin: true,
-      cursorInactiveStyle: 'none',
-      fontFamily: 'Consolas, monospace',
-      fontSize: 13,
-      scrollback: 12000,
-      theme: appearance.terminal,
-    });
-    const fit = new FitAddon();
-    t.loadAddon(fit);
-    const finder = new SearchAddon();
-    t.loadAddon(finder);
-    search.current = finder;
-    t.open(mount.current!);
-    term.current = t;
-    const resize = new ResizeObserver(() => {
-      try {
-        fit.fit();
-      } catch {}
-    });
-    resize.observe(mount.current!);
-    fit.fit();
-    last.current = '';
-    return () => {
-      resize.disconnect();
-      t.dispose();
-      term.current = null;
-      search.current = null;
-    };
-  }, []);
-  useEffect(() => {
-    const t = term.current;
-    if (!t) return;
-    if (log.startsWith(last.current)) {
-      t.write(log.slice(last.current.length));
-    } else {
-      t.reset();
-      t.write(log);
-    }
-    last.current = log;
-  }, [log]);
-  useEffect(() => {
-    const open = (event: KeyboardEvent) => {
-      if (
-        (event.ctrlKey || event.metaKey) &&
-        event.key.toLowerCase() === 'f' &&
-        !document.querySelector('dialog[open]')
-      ) {
-        event.preventDefault();
-        setFinding(true);
-        requestAnimationFrame(() => {
-          input.current?.focus();
-          input.current?.select();
-        });
-      }
-    };
-    window.addEventListener('keydown', open);
-    return () => window.removeEventListener('keydown', open);
-  }, []);
-  useEffect(() => {
-    if (term.current) term.current.options.theme = appearance.terminal;
-  }, [appearance]);
-  useEffect(() => {
-    const field = line.current;
-    const terminal = term.current;
-    if (!field || !terminal) return;
-    const dispose = attachLine(terminal, field);
-    const active = document.activeElement;
-    if (
-      !document.querySelector('dialog[open]') &&
-      (!active || active === document.body || active.matches('button, .xterm-helper-textarea'))
-    )
-      field.focus({ preventScroll: true });
-    return dispose;
-  }, [live?.runId]);
-  async function typeLine(event: React.KeyboardEvent<HTMLInputElement>) {
-    if (!live || event.nativeEvent.isComposing) return;
-    const field = event.currentTarget;
-    if (event.ctrlKey && event.key.toLowerCase() === 'u') {
-      event.preventDefault();
-      field.value = '';
-      return;
-    }
-    if (event.key !== 'Enter') return;
-    event.preventDefault();
-    if (field.readOnly || event.repeat) return;
-    const value = field.value;
-    const terminal = term.current!;
-    terminal.scrollToBottom();
-    field.readOnly = true;
-    try {
-      // Only a deliberate Enter sends a line. Terminal escape replies never reach stdin.
-      if ((await live.send(value)) && field === line.current) {
-        field.value = '';
-        if (echo) terminal.writeln(value.replace(/[\x00-\x1f\x7f-\x9f]/g, ''));
-      }
-    } finally {
-      field.readOnly = false;
-    }
-  }
-  function closeSearch() {
-    setFinding(false);
-    line.current?.focus({ preventScroll: true });
-  }
-  function find(back = false, incremental = false) {
-    if (!query || !finding) {
-      search.current?.clearDecorations();
-      return;
-    }
-    const options = {
-      regex,
-      incremental,
-      decorations: {
-        matchBackground: '#735f12',
-        matchOverviewRuler: '#e6c94b',
-        activeMatchBackground: '#206d88',
-        activeMatchColorOverviewRuler: '#3ebaf0',
-      },
-    };
-    try {
-      if (back) search.current?.findPrevious(query, options);
-      else search.current?.findNext(query, options);
-    } catch {
-      search.current?.clearDecorations();
-    }
-  }
-  useEffect(() => {
-    find(false, true);
-  }, [query, regex, finding]);
-  return (
-    <div className="console-wrap">
-      <div className="log-search">
-        {!finding && live && (
-          <label className="echo" title={t('Show input locally')}>
-            <input
-              type="checkbox"
-              checked={echo}
-              onChange={(e) => {
-                setEcho(e.target.checked);
-                line.current?.focus({ preventScroll: true });
-              }}
-            />
-            {t('Local echo')}
-          </label>
-        )}
-        {!finding && tools}
-        {finding ? (
-          <>
-            <input
-              ref={input}
-              aria-label={t('Search log')}
-              placeholder={t('Search log…')}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') closeSearch();
-                if (e.key === 'Enter') find(e.shiftKey);
-              }}
-            />
-            <label>
-              <input type="checkbox" checked={regex} onChange={(e) => setRegex(e.target.checked)} />
-              {t('Regex')}
-            </label>
-            <button title={t('Previous match')} onClick={() => find(true)}>
-              ↑
-            </button>
-            <button title={t('Next match')} onClick={() => find()}>
-              ↓
-            </button>
-            <button title={t('Close')} onClick={closeSearch}>
-              ×
-            </button>
-          </>
-        ) : (
-          <button
-            className="find"
-            onClick={() => {
-              setFinding(true);
-              requestAnimationFrame(() => input.current?.focus());
-            }}
-          >
-            {t('Search log')} · Ctrl F
-          </button>
-        )}
-      </div>
-      <div
-        className="console"
-        onClick={(event) => {
-          if (live && event.target !== line.current && !term.current?.hasSelection()) {
-            term.current?.scrollToBottom();
-            line.current?.focus({ preventScroll: true });
-          }
-        }}
-      >
-        <div className="terminal-surface">
-          <div className="terminal-host" ref={mount} />
-          {live && (
-            <input
-              key={live.runId}
-              className="terminal-line"
-              ref={line}
-              aria-label={t('Process input')}
-              placeholder={t('Type here · Enter to send')}
-              autoComplete="off"
-              autoCorrect="off"
-              autoCapitalize="off"
-              spellCheck={false}
-              onKeyDown={typeLine}
-            />
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function App() {
   const [snap, setSnap] = useState<Snapshot | null>(null),
     [selected, setSelected] = useState(''),
-    [tab, setTab] = useState('Output'),
+    [dirtyId, setDirtyId] = useState(''),
+    [reset, setReset] = useState(0),
     [error, setError] = useState(''),
     [notice, setNotice] = useState(''),
     [draft, setDraft] = useState<Script | null>(null),
-    [source, setSource] = useState<string | null>(null),
-    [past, setPast] = useState(''),
     [clock, setClock] = useState(Date.now()),
     [width, setWidth] = useState(300);
   const [launch, setLaunch] = useState<{ script: Script; action: 'run' | 'copy' }>();
@@ -445,42 +198,38 @@ function App() {
         selected: flow ? { workflow: flow.plan ?? flow.run ?? '' } : { script: current?.id ?? '' },
       });
   }, [current?.id, flow, !!snap]);
-  const selectedRun = current?.history.find((r) => r.id === past);
-
-  const original = useRef<string | undefined>(undefined);
-
-  useEffect(() => {
-    setSource(null);
-    original.current = undefined;
-    if (tab !== 'Source' || !current) return;
-    let dropped = false;
-    request({ action: 'readSource', id: current.id }).then((reply) => {
-      if (dropped) return;
-      if (!reply.ok) setError(describe(reply.error, t));
-      else if (typeof reply.value === 'string') {
-        original.current = reply.value;
-        setSource(reply.value);
+  const dirty = !!dirtyId;
+  const [forms, setForms] = useState<{
+    plan: Workflow;
+    queue: { step: number; script: Script }[];
+    inputs: StepInput[];
+  }>();
+  function resetPane() {
+    setDirtyId('');
+    setReset((n) => n + 1);
+  }
+  async function startWorkflow(plan: Workflow, inputs?: StepInput[]) {
+    if (!inputs) {
+      const queue = plan.steps.flatMap((step, i) => {
+        const script = scripts.find((s) => s.id === step.script);
+        return script?.parameters?.length ? [{ step: i + 1, script: definition(script) }] : [];
+      });
+      if (queue.length) {
+        setForms({ plan, queue, inputs: [] });
+        return;
       }
+    }
+    const run = await execute({
+      action: 'runWorkflow',
+      id: plan.id,
+      revision: plan.revision,
+      inputs,
     });
-    return () => {
-      dropped = true;
-    };
-  }, [current?.id, current?.path, tab]);
-  const [pastLog, setPastLog] = useState<string | null>(null);
-  useEffect(() => {
-    setPastLog(null);
-    if (!current || !selectedRun) return;
-    let dropped = false;
-    request({ action: 'runLog', id: current.id, runId: selectedRun.id }).then((reply) => {
-      if (dropped) return;
-      if (!reply.ok) setError(describe(reply.error, t));
-      else if (typeof reply.value === 'string') setPastLog(reply.value);
-    });
-    return () => {
-      dropped = true;
-    };
-  }, [current?.id, selectedRun?.id]);
-  const dirty = tab === 'Source' && source !== null && source !== original.current;
+    if (typeof run === 'string') {
+      setForms(undefined);
+      setFlow((prev) => (prev?.plan === plan.id ? { plan: plan.id, run } : prev));
+    }
+  }
   async function allowDiscard() {
     return !(dirty || flowDirty) || !!(await execute({ action: 'discard' }));
   }
@@ -489,17 +238,15 @@ function App() {
     setFlow(undefined);
     setFlowDirty(false);
     setSelected(s.id);
-    setPast('');
-    setSource(null);
-    setTab('Output');
+    resetPane();
     return true;
   }
   async function edit(s?: ScriptView) {
     if (dirty || flowDirty) {
       if (!(await allowDiscard())) return;
-      setFlow(undefined);
+      if (flowDirty) setFlow(undefined);
       setFlowDirty(false);
-      setTab('Output');
+      resetPane();
     }
     setError('');
     setDraft(s ? definition(s) : empty());
@@ -513,21 +260,23 @@ function App() {
     if (
       (action === 'delete' || action === 'open' || action === 'run') &&
       !checkedDraft &&
-      id === current?.id &&
-      dirty
+      id === dirtyId
     ) {
       if (!(await allowDiscard())) return;
-      setTab('Output');
+      resetPane();
     }
     const selectedScript = scripts.find((s) => s.id === id);
+    if (action === 'run' && flow && selectedScript) {
+      setFlow(undefined);
+      setSelected(id);
+    }
     if ((action === 'run' || action === 'copy') && selectedScript?.parameters?.length) {
       setError('');
       setLaunch({ script: definition(selectedScript), action });
       return;
     }
     if (action === 'run') {
-      setTab('Output');
-      setPast('');
+      resetPane();
     }
     const result = await execute({ action, id });
     if (action === 'delete') setDeletion(null);
@@ -548,9 +297,7 @@ function App() {
       )
         return;
       if (!(await allowDiscard())) return;
-      setTab('Output');
-      setSource(null);
-      setPast('');
+      resetPane();
       setError('');
       setFlowDirty(false);
       const next = target.flow;
@@ -564,9 +311,7 @@ function App() {
         );
       setFlow({ ...next, run: next.run ?? latest?.id });
       if (target.start && plan && (!latest || latest.finishedAt)) {
-        const run = await execute({ action: 'runWorkflow', id: plan.id, revision: plan.revision });
-        if (typeof run === 'string')
-          setFlow((prev) => (prev?.plan === plan.id ? { plan: plan.id, run } : prev));
+        await startWorkflow(plan);
       }
       return;
     }
@@ -667,8 +412,21 @@ function App() {
     );
   }
   const close = () => setDialog(undefined);
-  const last = current?.history[0];
-  const started = current?.startedAt ?? last?.startedAt;
+  const context = {
+    snap,
+    t,
+    execute,
+    clock,
+    appearance,
+    request,
+    subscribe,
+    setError,
+    setNotice,
+    setDirtyId,
+    allowDiscard,
+    command,
+    edit,
+  };
   return (
     <main
       className={external ? 'app external-library' : 'app'}
@@ -739,7 +497,7 @@ function App() {
         )
       ) : (
         <article className={flow ? 'flow-page' : undefined}>
-          {error && !draft && !launch && (
+          {error && !draft && !launch && !forms && (
             <div role="alert" className="error">
               {error}
               <button onClick={() => setError('')}>×</button>
@@ -760,210 +518,12 @@ function App() {
                 setFlowDirty(false);
                 setError('');
               }}
-              readLog={async (id, runId) => {
-                const reply = await request({ action: 'runLog', id, runId });
-                if (reply.ok && typeof reply.value === 'string') return reply.value;
-              }}
-              output={(log, script, tools) => (
-                <Console
-                  t={t}
-                  appearance={appearance}
-                  tools={tools}
-                  log={log}
-                  live={
-                    script?.runId
-                      ? {
-                          runId: script.runId,
-                          send: (value) =>
-                            execute({ action: 'input', id: script.id, runId: script.runId, value }),
-                        }
-                      : undefined
-                  }
-                />
-              )}
+              context={context}
+              reset={reset}
+              startWorkflow={startWorkflow}
             />
           ) : current ? (
-            <>
-              <header className="detail-head">
-                <div>
-                  <div className="eyebrow">{current.category || t('Scripts')}</div>
-                  <h1>{current.name}</h1>
-                  <p className="muted path">{current.path || t('Stored in SQLite')}</p>
-                </div>
-                <span className={'status ' + current.status}>{t(current.status)}</span>
-              </header>
-              <div className="controls">
-                <button
-                  className="primary"
-                  onClick={() =>
-                    current.workflowRunId
-                      ? execute({ action: 'stopWorkflow', id: current.workflowRunId })
-                      : command(isRunning(current) ? 'stop' : 'run')
-                  }
-                >
-                  {current.workflowRunId
-                    ? '■ ' + t('Stop workflow')
-                    : isRunning(current)
-                      ? '■ ' + t('Stop')
-                      : '▶ ' + t('Run')}
-                </button>
-                <button
-                  disabled={isRunning(current) || !!current.workflowRunId}
-                  onClick={() => edit(current)}
-                >
-                  {t('Edit')}
-                </button>
-                <button onClick={() => command('copy')}>{t('Copy command')}</button>
-                <button
-                  disabled={isRunning(current) || !!current.workflowRunId}
-                  onClick={() => command('open')}
-                >
-                  {t('Open file')}
-                </button>
-                <button
-                  className="delete-action"
-                  disabled={!!current.workflowRunId}
-                  onClick={() => command('delete')}
-                >
-                  <Glyph name="delete" size={16} />
-                  {t('Delete')}
-                </button>
-              </div>
-              <nav>
-                {(['Output', 'Statistics', 'History', 'Source'] as const).map((item) => (
-                  <button
-                    key={item}
-                    className={tab === item ? 'active' : ''}
-                    onClick={async () => {
-                      if (item !== tab && (await allowDiscard())) {
-                        setTab(item);
-                        setPast('');
-                      }
-                    }}
-                  >
-                    {t(item)}
-                    {item === 'Source' && dirty ? ' •' : ''}
-                  </button>
-                ))}
-              </nav>
-              {tab === 'Output' && (
-                <>
-                  <div className="output-toolbar">
-                    <span>
-                      {started ? (
-                        <>
-                          {current.pid ? 'PID ' + current.pid + ' · ' : ''}
-                          {t('Started')} {new Date(started).toLocaleTimeString()} ·{' '}
-                          {duration((current.startedAt ? clock : last.finishedAt) - started)} ·{' '}
-                          {((current.bytes ?? last?.outputBytes ?? 0) / 1024).toFixed(1)}{' '}
-                          {t('KB output')}{' '}
-                          {!isRunning(current) && last
-                            ? ' · ' + t('exit') + ' ' + (last.exitCode ?? '—')
-                            : ''}
-                        </>
-                      ) : (
-                        t('Latest output')
-                      )}
-                    </span>
-                    <button onClick={() => command('clear')}>{t('Clear')}</button>
-                  </div>
-                  <Console
-                    key={current.id}
-                    tools={
-                      <LogTools
-                        {...{ scripts, current, execute, t, appearance, subscribe }}
-                        log={current.log}
-                      />
-                    }
-                    t={t}
-                    appearance={appearance}
-                    log={current.log}
-                    live={
-                      isRunning(current) && current.runId
-                        ? {
-                            runId: current.runId,
-                            send: (value) =>
-                              execute({
-                                action: 'input',
-                                id: current.id,
-                                runId: current.runId,
-                                value,
-                              }),
-                          }
-                        : undefined
-                    }
-                  />
-                </>
-              )}
-              {(tab === 'Statistics' || tab === 'History') && (
-                <Runs
-                  key={current.id}
-                  t={t}
-                  history={current.history}
-                  language={pref.language}
-                  showHistory={tab === 'History'}
-                  selected={past}
-                  select={setPast}
-                  open={(id) => {
-                    setPast(id);
-                    setTab('History');
-                  }}
-                  log={
-                    selectedRun && (
-                      <Console
-                        key={selectedRun.id}
-                        tools={
-                          pastLog !== null && (
-                            <LogTools
-                              {...{ scripts, current, execute, t, appearance, subscribe }}
-                              runId={selectedRun.id}
-                              log={pastLog}
-                            />
-                          )
-                        }
-                        t={t}
-                        appearance={appearance}
-                        log={pastLog ?? t('Loading…')}
-                      />
-                    )
-                  }
-                />
-              )}
-              {tab === 'Source' && (
-                <div className="source">
-                  <Editor
-                    appearance={appearance}
-                    shell={current.shell}
-                    path={current.path}
-                    value={source ?? ''}
-                    onChange={setSource}
-                    readOnly={source === null || isRunning(current) || !!current.workflowRunId}
-                  />
-                  <button
-                    className="primary"
-                    disabled={!dirty || isRunning(current) || !!current.workflowRunId}
-                    onClick={async () => {
-                      const previous = original.current;
-                      if (
-                        source !== null &&
-                        (await execute({
-                          action: 'writeSource',
-                          id: current.id,
-                          value: source,
-                          previous,
-                        })) &&
-                        original.current === previous
-                      ) {
-                        original.current = source;
-                        setNotice(t('Saved'));
-                      }
-                    }}
-                  >
-                    {t('Save source')}
-                  </button>
-                </div>
-              )}
-            </>
+            <ScriptPane key={current.id + ':' + reset} {...context} current={current} />
           ) : (
             <div className="welcome">
               <Logo big />
@@ -984,6 +544,29 @@ function App() {
           )}
         </article>
       )}
+      {forms && (
+        <RunForm
+          key={forms.queue[0].step}
+          script={forms.queue[0].script}
+          action="run"
+          {...{ t, execute, error }}
+          close={() => {
+            setForms(undefined);
+            setError('');
+          }}
+          workflow={{
+            name: forms.plan.name,
+            step: forms.queue[0].step,
+            last: forms.queue.length === 1,
+            submit: async (values) => {
+              const [head, ...queue] = forms.queue;
+              const inputs = [...forms.inputs, { step: head.step, previous: head.script, values }];
+              if (queue.length) setForms({ ...forms, queue, inputs });
+              else await startWorkflow(forms.plan, inputs);
+            },
+          }}
+        />
+      )}
       {launch && (
         <RunForm
           {...launch}
@@ -991,8 +574,7 @@ function App() {
           close={(done) => {
             if (done && launch.action === 'copy') setNotice(t('Copied'));
             if (done && launch.action === 'run') {
-              setTab('Output');
-              setPast('');
+              resetPane();
             }
             setLaunch(undefined);
             setError('');
@@ -1008,12 +590,12 @@ function App() {
             setDraft(null);
             setError('');
             if (id) {
-              setFlow(undefined);
-              setFlowDirty(false);
-              setSelected(id);
-              setPast('');
-              setSource(null);
-              setTab('Output');
+              if (!flow || id !== draft.id) {
+                setFlow(undefined);
+                setFlowDirty(false);
+                setSelected(id);
+              }
+              resetPane();
             }
           }}
         />

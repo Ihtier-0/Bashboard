@@ -240,6 +240,18 @@ else console.log('INFO Recovered');`,
     passOutput: false,
     ...options,
   });
+  part(
+    'ask',
+    'Enter a name · stdin',
+    `const readline = require('node:readline');
+const lines = readline.createInterface({ input: process.stdin });
+process.stderr.write('Type your name here and press Enter: ');
+lines.question('', answer => {
+  lines.close();
+  process.stdin.destroy();
+  console.log('Hello, ' + answer.trim() + '!');
+});`,
+  );
   const flow = (id, name, steps, failFast = true) =>
     workflows.push({ id: 'demo-flow-' + id, revision: 1, name, steps, failFast });
   flow('sequence', '01 · Sequential', [step('fetch'), step('check', [1]), step('finish', [2])]);
@@ -261,5 +273,14 @@ else console.log('INFO Recovered');`,
     [step('fail'), step('check'), step('fetch', [1]), step('finish', [2])],
     false,
   );
+  flow('stdin', '07 · Interactive input (stdin)', [
+    step('fetch'),
+    step('ask', [1]),
+    step('join', [2], { passOutput: true }),
+  ]);
+  flow('form', '08 · Run with parameters', [
+    step('inputs'),
+    step('join', [1], { passOutput: true }),
+  ]);
   return { scripts, workflows };
 }

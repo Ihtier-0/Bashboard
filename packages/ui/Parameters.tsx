@@ -10,6 +10,7 @@ import {
   type CommandPreview,
   type Parameter,
   type ParameterType,
+  type Values,
 } from '../core/parameters.ts';
 import { useModal, Glyph } from './Dialogs.tsx';
 import { describe, type Execute, type T } from './i18n.ts';
@@ -268,6 +269,7 @@ export function ParameterEditor({
 }
 
 export function RunForm({
+  workflow,
   script,
   action,
   t,
@@ -277,6 +279,12 @@ export function RunForm({
 }: {
   script: Script;
   action: 'run' | 'copy';
+  workflow?: {
+    step: number;
+    last: boolean;
+    name: string;
+    submit: (values: Values) => Promise<void>;
+  };
   t: T;
   execute: Execute;
   close: (done?: boolean) => void;
@@ -318,6 +326,7 @@ export function RunForm({
     }
     setBusy(true);
     try {
+      if (workflow) return await workflow.submit(values);
       const result = await execute({ action, id: script.id, previous: script, values });
       if (result) close(true);
     } finally {
@@ -337,7 +346,11 @@ export function RunForm({
       <header>
         <div>
           <small className="eyebrow">
-            {action === 'run' ? t('Run parameters') : t('Copy command')}
+            {workflow
+              ? workflow.name + ' · #' + workflow.step
+              : action === 'run'
+                ? t('Run parameters')
+                : t('Copy command')}
           </small>
           <h2 id="run-title">{script.name}</h2>
         </div>
@@ -505,7 +518,13 @@ export function RunForm({
             {t('Cancel')}
           </button>
           <button className="primary" type="submit" disabled={busy || !preview}>
-            {action === 'copy' ? t('Copy command') : t('Run')}
+            {workflow
+              ? workflow.last
+                ? t('Run workflow')
+                : t('Next')
+              : action === 'copy'
+                ? t('Copy command')
+                : t('Run')}
           </button>
         </div>
       </form>

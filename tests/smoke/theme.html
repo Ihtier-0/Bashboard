@@ -31,6 +31,14 @@
         window.acquireVsCodeApi = () => ({
           postMessage(message) {
             if (message.request?.action === 'snapshot') window.requested = true;
+            if (
+              message.request?.action === 'workflowHistory' ||
+              message.request?.action === 'workflowRun'
+            ) {
+              const value =
+                message.request.action === 'workflowHistory' ? window.historyRows : window.archived;
+              window.postMessage({ id: message.id, reply: { ok: true, value } }, '*');
+            }
             if (message.request?.action === 'runLog') {
               const value = window.logs?.[message.request.runId];
               window.postMessage(

@@ -143,6 +143,10 @@ try {
   assert.equal(preferences.notifySuccess, true);
   assert.equal(preferences.notifyWaiting, true);
   console.log('Desktop Run → extension client input → desktop history OK');
+} catch (error) {
+  // An assertion can fail while a test step is blocked on stdin.
+  if (existsSync(locate(config).file)) await client.request({ action: 'stopAll' }).catch(() => {});
+  throw error;
 } finally {
   owner.close();
   previous.shutdown();

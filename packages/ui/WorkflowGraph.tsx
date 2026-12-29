@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { layout, nodeWidth, nodeHeight } from './workflow-layout.ts';
 import { duration } from './Runs.tsx';
+import { Glyph } from './Dialogs.tsx';
 import type { WorkflowStep, StepRun } from '../core/workflow.ts';
 import type { T } from './i18n.ts';
 
@@ -8,12 +9,22 @@ interface Props {
   t: T;
   steps: WorkflowStep[];
   results?: StepRun[];
+  waiting: Set<number>;
   names: string[];
   selected: number;
   select: (index: number) => void;
   connect?: (from: number, to: number) => void;
 }
-export function WorkflowGraph({ t, steps, results, names, selected, select, connect }: Props) {
+export function WorkflowGraph({
+  t,
+  steps,
+  results,
+  names,
+  selected,
+  select,
+  connect,
+  waiting,
+}: Props) {
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 800, h: 300 });
   const [zoom, setZoom] = useState<number>();
@@ -135,7 +146,11 @@ export function WorkflowGraph({ t, steps, results, names, selected, select, conn
                 step.passOutput ? 'stdout' : '',
               ].filter(Boolean);
               const info = run
-                ? (run.status === 'approval' ? t('Approval needed') : t(run.status)) +
+                ? (waiting.has(i)
+                    ? t('waiting')
+                    : run.status === 'approval'
+                      ? t('Approval needed')
+                      : t(run.status)) +
                   (run.result ? ' · ' + duration(run.result.finishedAt - run.result.startedAt) : '')
                 : options.join(' · ') ||
                   (step.after.length
@@ -151,7 +166,7 @@ export function WorkflowGraph({ t, steps, results, names, selected, select, conn
                     type="button"
                     className={
                       'wf-node ' +
-                      (run?.status ?? '') +
+                      (waiting.has(i) ? 'waiting' : (run?.status ?? '')) +
                       (link !== undefined && i > link ? ' linkable' : '')
                     }
                     aria-pressed={i === selected}
@@ -167,10 +182,12 @@ export function WorkflowGraph({ t, steps, results, names, selected, select, conn
                     }}
                   >
                     <span className="wf-number">{String(i + 1).padStart(2, '0')}</span>
-                    <b>{names[i]}</b>
-                    <span className="wf-sub">
-                      <i />
-                      {info}
+                    <span className="wf-label">
+                      <b>{names[i]}</b>
+                      <span className="wf-sub">
+                        <i />
+                        <span>{info}</span>
+                      </span>
                     </span>
                   </button>
                   {connect && i < steps.length - 1 && (
@@ -188,7 +205,7 @@ export function WorkflowGraph({ t, steps, results, names, selected, select, conn
                       onDragEnd={() => setLink(undefined)}
                       onClick={() => setLink(link === i ? undefined : i)}
                     >
-                      +
+                      <Glyph name="plus" size={14} />
                     </button>
                   )}
                 </div>

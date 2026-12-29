@@ -2,10 +2,16 @@ import React, { useEffect, useState } from 'react';
 import { describe, type T } from './i18n.ts';
 import type { ScriptView } from '../core/model.ts';
 import type { StepRun } from '../core/workflow.ts';
+import { duration } from './Runs.tsx';
 
 export interface NodeViewer {
   readLog: (script: string, id: string) => Promise<string | undefined>;
-  output: (text: string, live: ScriptView | undefined, tools: React.ReactNode) => React.ReactNode;
+  output: (
+    text: string,
+    live: ScriptView | undefined,
+    tools: React.ReactNode,
+    runId?: string,
+  ) => React.ReactNode;
 }
 export function NodeLog({
   step,
@@ -13,12 +19,20 @@ export function NodeLog({
   t,
   readLog,
   output,
+  pinned,
+  setPinned,
+  clock,
+  clear,
 }: NodeViewer & {
   step: StepRun;
-  script?: ScriptView;
+  script: ScriptView;
+  pinned?: number;
+  setPinned: (value: number | undefined) => void;
+  clock: number;
+  clear: () => void;
   t: T;
 }) {
-  const [pinned, setPinned] = useState<number>();
+  const [hidden, setHidden] = useState<string>();
   const attempt = pinned ?? step.attempts;
   const id =
     attempt === step.attempts ? (step.result?.id ?? step.runId) : step.attemptIds?.[attempt - 1];
@@ -55,17 +69,28 @@ export function NodeLog({
   );
   const tools = (
     <div className="wf-log-meta">
-      <span>{t('Node log')}</span>
       {picker}
       {live ? (
-        <span className="wf-live">{t('Live')}</span>
+        <span className="wf-live">
+          {t('Live')} {script.pid ? ' · PID ' + script.pid : ''}{' '}
+          {script.startedAt ? ' · ' + duration(Math.max(0, clock - script.startedAt)) : ''}
+        </span>
       ) : (
         summary && (
           <span>
-            {t(summary.status)} · {t('exit')} {summary.exitCode ?? '—'}
+            {new Date(summary.startedAt).toLocaleTimeString()} ·{' '}
+            {duration(summary.finishedAt - summary.startedAt)} ·{' '}
+            {(summary.outputBytes / 1024).toFixed(1)} {t('KB output')} · {t('exit')}{' '}
+            {summary.exitCode ?? '—'}
           </span>
         )
       )}
+      <button
+        className="find"
+        onClick={() => (live ? clear() : setHidden(hidden === id ? undefined : (id ?? undefined)))}
+      >
+        {!live && hidden === id ? t('Restore output') : t('Clear')}
+      </button>
     </div>
   );
   if (!id)
@@ -90,6 +115,16 @@ export function NodeLog({
         {t('This log is no longer available in run history.')}
       </div>
     );
-  const text = live ? script!.log : stored?.id === id ? (stored.text ?? '') : t('Loading…');
-  return <React.Fragment key={id}>{output(text, live ? script : undefined, tools)}</React.Fragment>;
+  const text = live
+    ? script.log
+    : hidden === id
+      ? ''
+      : stored?.id === id
+        ? (stored.text ?? '')
+        : t('Loading…');
+  return (
+    <React.Fragment key={id}>
+      {output(text, live ? script : undefined, tools, live ? undefined : id)}
+    </React.Fragment>
+  );
 }

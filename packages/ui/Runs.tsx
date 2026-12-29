@@ -1,12 +1,25 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { stats, elapsed, durationTrend, type RunSummary as Run } from '../core/model.ts';
+import { stats, elapsed, durationTrend, type RunSummary } from '../core/model.ts';
 import type { T } from './i18n.ts';
 import './runs.css';
 
-const measures = ['Run duration', 'Output size', 'CPU time', 'Peak RAM', 'Input wait'] as const;
-type Measure = (typeof measures)[number];
+import type { WorkflowSummary } from '../core/workflow.ts';
+type Run = RunSummary & Partial<Pick<WorkflowSummary, 'nodes' | 'succeeded' | 'retries'>>;
+const scriptMeasures = [
+  'Run duration',
+  'Output size',
+  'CPU time',
+  'Peak RAM',
+  'Input wait',
+] as const;
+const workflowMeasures = ['Run duration', 'Output size', 'Nodes', 'Retries'] as const;
+type Measure = (typeof scriptMeasures)[number] | (typeof workflowMeasures)[number];
 const value = (run: Run, m: Measure) => {
   switch (m) {
+    case 'Nodes':
+      return run.nodes;
+    case 'Retries':
+      return run.retries;
     case 'Run duration':
       return elapsed(run);
     case 'Output size':
@@ -32,6 +45,7 @@ function bytes(n: number) {
 }
 function format(m: Measure, n: number | null | undefined) {
   if (n == null) return '—';
+  if (m === 'Nodes' || m === 'Retries') return String(+n.toFixed(1));
   return m === 'Peak RAM' || m === 'Output size' ? bytes(n) : duration(n);
 }
 
@@ -44,10 +58,24 @@ type Props = {
   open: (id: string) => void;
   log: React.ReactNode;
   language: string;
+  workflow?: boolean;
 };
 const code = (r: Run) => (r.exitCode == null ? '—' : String(r.exitCode));
 
-export function Runs({ t, history, showHistory, selected, select, open, log, language }: Props) {
+export function Runs({
+  t,
+  history,
+  showHistory,
+  selected,
+  select,
+  open,
+  log,
+  language,
+  workflow = false,
+}: Props) {
+  const measures = workflow ? workflowMeasures : scriptMeasures;
+  const outcomeLabel = (row: Run) =>
+    workflow ? row.succeeded + '/' + row.nodes + ' ' + t('Nodes') : t('exit') + ' ' + code(row);
   const [days, setDays] = useState(0),
     [outcome, setOutcome] = useState(''),
     [exit, setExit] = useState('');
@@ -68,7 +96,11 @@ export function Runs({ t, history, showHistory, selected, select, open, log, lan
       <section className="scroll insights">
         <div className="no-records">
           <h2>{showHistory ? t('Run history') : t('Execution statistics')}</h2>
-          <p>{t('Run this script to collect statistics.')}</p>
+          <p>
+            {workflow
+              ? t('Run this workflow to collect statistics.')
+              : t('Run this script to collect statistics.')}
+          </p>
         </div>
       </section>
     );
@@ -133,14 +165,20 @@ export function Runs({ t, history, showHistory, selected, select, open, log, lan
             </option>
           ))}
         </select>
-        <select aria-label={t('Exit code')} value={exit} onChange={(e) => setExit(e.target.value)}>
-          <option value="">{t('All exit codes')}</option>
-          {codes.map((c) => (
-            <option key={c} value={c}>
-              {t('Exit code')} {c}
-            </option>
-          ))}
-        </select>
+        {!workflow && (
+          <select
+            aria-label={t('Exit code')}
+            value={exit}
+            onChange={(e) => setExit(e.target.value)}
+          >
+            <option value="">{t('All exit codes')}</option>
+            {codes.map((c) => (
+              <option key={c} value={c}>
+                {t('Exit code')} {c}
+              </option>
+            ))}
+          </select>
+        )}
         {limits && (
           <button className="reset" onClick={reset}>
             {t('Reset')}
@@ -158,8 +196,8 @@ export function Runs({ t, history, showHistory, selected, select, open, log, lan
             <React.Fragment key={r.id}>
               <button
                 className={'history-row ' + (selected === r.id ? 'chosen' : '')}
-                aria-expanded={selected === r.id}
-                onClick={() => select(selected === r.id ? '' : r.id)}
+                aria-expanded={workflow ? undefined : selected === r.id}
+                onClick={() => (workflow ? open(r.id) : select(selected === r.id ? '' : r.id))}
               >
                 <span className={'dot ' + r.status} />
                 <span>{label(r)}</span>
@@ -167,10 +205,11 @@ export function Runs({ t, history, showHistory, selected, select, open, log, lan
                 <strong>{duration(elapsed(r))}</strong>
                 <small>{bytes(r.outputBytes)}</small>
                 <small>
-                  {t('exit')} {code(r)}
+                  {outcomeLabel(r)}
+                  {workflow && ' ↗'}
                 </small>
               </button>
-              {selected === r.id && (
+              {!workflow && selected === r.id && (
                 <div className="past-details">
                   <div className="run-extras">
                     {measures.slice(2).map((m) => (
@@ -246,7 +285,7 @@ export function Runs({ t, history, showHistory, selected, select, open, log, lan
                         label(r),
                         t(r.status),
                         format(metric, v),
-                        t('Exit code') + ' ' + code(r),
+                        outcomeLabel(r),
                       ].join(' · ');
                       return (
                         <button
@@ -355,12 +394,14 @@ export function Runs({ t, history, showHistory, selected, select, open, log, lan
                         <td>{delta(m)}</td>
                       </tr>
                     ))}
-                    <tr>
-                      <td>{t('Exit code')}</td>
-                      <td>{code(reference)}</td>
-                      <td>{code(compare)}</td>
-                      <td>—</td>
-                    </tr>
+                    {!workflow && (
+                      <tr>
+                        <td>{t('Exit code')}</td>
+                        <td>{code(reference)}</td>
+                        <td>{code(compare)}</td>
+                        <td>—</td>
+                      </tr>
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -368,10 +409,8 @@ export function Runs({ t, history, showHistory, selected, select, open, log, lan
           )}
           {filtered.length === 1 && (
             <div className="run-extras single-run">
-              <span>
-                {t('Exit code')} <b>{code(filtered[0])}</b>
-              </span>
-              {measures.slice(2).map((m) => (
+              <span>{outcomeLabel(filtered[0])}</span>
+              {measures.slice(workflow ? 3 : 2).map((m) => (
                 <span key={m}>
                   {t(m)} <b>{format(m, value(filtered[0], m))}</b>
                 </span>
@@ -379,9 +418,11 @@ export function Runs({ t, history, showHistory, selected, select, open, log, lan
             </div>
           )}
           <p className="muted sample-note">
-            {t(
-              'CPU and RAM are sampled for the launched process. Input wait is estimated on Linux. A dash means no sample.',
-            )}
+            {workflow
+              ? t('Duration includes approvals and retries. Output includes all attempts.')
+              : t(
+                  'CPU and RAM are sampled for the launched process. Input wait is estimated on Linux. A dash means no sample.',
+                )}
           </p>
         </>
       )}

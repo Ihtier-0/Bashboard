@@ -100,10 +100,39 @@ async function run() {
   await click('.wf-port');
   await click('.wf-node[data-step="2"]');
   await waitFor("!document.querySelector('.wf-edge,.wf-pass')");
+  const graphKey = async (key, shift = false) => {
+    await contents.executeJavaScript("document.querySelector('.wf-node').focus()");
+    const modifiers = ['control', ...(shift ? ['shift'] : [])];
+    contents.sendInputEvent({ type: 'keyDown', keyCode: key, modifiers });
+    contents.sendInputEvent({ type: 'keyUp', keyCode: key, modifiers });
+    await delay(55);
+  };
+  await graphKey('Z');
+  await waitFor(
+    "document.querySelector('.wf-edge') && document.querySelector('.wf-pass')?.checked",
+  );
+  await graphKey('Z', true);
+  await waitFor("!document.querySelector('.wf-edge,.wf-pass')");
+  await click('.wf-undo');
+  await waitFor("!!document.querySelector('.wf-edge')");
+  await graphKey('Y');
+  await waitFor("!document.querySelector('.wf-edge')");
+  await click('.wf-undo');
+  await click('.wf-redo');
+  await waitFor("!document.querySelector('.wf-edge')");
   await click('.wf-deps button');
   await waitFor("!!document.querySelector('.wf-edge')");
   await click('.wf-parallel');
   await waitFor("document.querySelectorAll('.wf-edge').length===2");
+  await graphKey('Z');
+  await waitFor(
+    "document.querySelectorAll('.wf-node').length===2 && !document.querySelector('.wf-redo').disabled",
+  );
+  await click('.wf-parallel');
+  await waitFor(
+    "document.querySelector('.wf-redo').disabled && document.querySelectorAll('.wf-node').length===3",
+  );
+  console.log('Graph undo, redo, restored selection and branch invalidation OK');
   await click('.wf-remove');
   await click('.wf-node[data-step="2"]');
   await click('.wf-remove');
@@ -132,6 +161,36 @@ async function run() {
   await waitFor("!document.querySelector('.terminal-line,.stdin')");
   await waitFor(
     "document.querySelector('.wf-inspector .xterm-rows')?.textContent.includes('received:from-extension')",
+  );
+  await waitFor(
+    "document.querySelectorAll('.script-pane nav button').length===4 && !!document.querySelector('.script-pane .log-tools')",
+  );
+  await capture('workflow-node');
+  await click('.script-pane nav button:nth-child(2)');
+  await waitFor("document.querySelectorAll('.script-pane .bar-slot').length===17");
+  await click('.script-pane nav button:nth-child(3)');
+  await waitFor("document.querySelectorAll('.script-pane .history-row').length===17");
+  await click('.script-pane nav button:last-child');
+  await waitFor(
+    "document.querySelector('.script-pane .view-lines')?.textContent.includes('waiting')",
+  );
+  await click('.wf-tabs button:nth-child(2)');
+  await waitFor(
+    "document.querySelectorAll('.workflows .bar-slot').length===1 && !document.querySelector('.script-pane')",
+  );
+  await capture('workflow-statistics');
+  await click('.workflows .bar-slot');
+  await waitFor(
+    "document.querySelector('.script-pane .xterm-rows')?.textContent.includes('received:from-extension')",
+  );
+  await click('.wf-tabs button:last-child');
+  await waitFor("document.querySelectorAll('.workflows .history-row').length===1");
+  await click('.workflows .history-row');
+  await waitFor(
+    "document.querySelector('.script-pane .xterm-rows')?.textContent.includes('received:from-extension')",
+  );
+  console.log(
+    'Workflow stats and history reopen the graph, script pane shows its own stats, history and source OK',
   );
   await click('.wf-delete');
   await click('.wf-confirm');
@@ -460,6 +519,55 @@ async function run() {
   );
   await click('.run-form .cancel');
   console.log('Six field types, editor, preview, validation, redaction and reset OK');
+  const flowSteps = ['form-demo', 'smoke', 'form-demo'].map((script, i) => ({
+    script,
+    after: i ? [i] : [],
+    retries: 0,
+    confirm: false,
+    passOutput: false,
+  }));
+  const flow = await contents.executeJavaScript(
+    'window.bashboard.request(' +
+      JSON.stringify({
+        action: 'saveWorkflow',
+        plan: { name: 'Forms and stdin', failFast: true, steps: flowSteps },
+      }) +
+      ')',
+  );
+  if (!flow.ok) throw Error(flow.error);
+  await waitFor("!!document.querySelector('.flow-entry .flow-play')");
+  await click('.flow-entry .flow-play');
+  await waitFor("!!document.querySelector('.run-form .param-preview code')");
+  await contents.executeJavaScript(
+    "fillRun('name','Node one');fillRun('token','never-echo-token')",
+  );
+  await click('.run-form button[type=submit]');
+  await waitFor(
+    "document.querySelector('.run-form .eyebrow')?.textContent.includes('#3') && !!document.querySelector('.param-preview code') && document.querySelector('[data-param=token]').value===''",
+  );
+  await contents.executeJavaScript("fillRun('name','Node three')");
+  await click('.run-form button[type=submit]');
+  await waitFor(
+    "document.querySelector('.script-pane .xterm-rows')?.textContent.includes('waiting for input') && !!document.querySelector('.script-pane .terminal-line')",
+  );
+  await click('.script-pane .console');
+  await contents.insertText('Ввод в узле');
+  await waitFor("document.querySelector('.terminal-line')?.value==='Ввод в узле'");
+  await capture('workflow-input');
+  contents.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });
+  contents.sendInputEvent({ type: 'keyUp', keyCode: 'Enter' });
+  await waitFor(
+    "!!document.querySelector('.wf-run.success') && document.querySelector('.script-pane .xterm-rows')?.textContent.includes('received:Ввод в узле')",
+  );
+  await click('.wf-node[data-step="1"]');
+  await waitFor(
+    "document.querySelector('.script-pane .xterm-rows')?.textContent.includes('Node one') && !document.querySelector('.script-pane .xterm-rows').textContent.includes('never-echo-token')",
+  );
+  await click('.wf-node[data-step="3"]');
+  await waitFor(
+    "document.querySelector('.script-pane .xterm-rows')?.textContent.includes('Node three')",
+  );
+  console.log('Two workflow run forms, masked value, node stdin and repeated script logs OK');
   await win.loadFile(join(__dirname, 'theme.html'));
   await waitFor(
     "document.querySelector('.settings-button') && document.body.dataset.follow==='vscode' && document.body.dataset.theme==='light'",
@@ -542,6 +650,8 @@ async function checkWebviews(snapshot) {
     );
   };
   snapshot.preferences.language = 'en';
+  snapshot.workflows = [];
+  snapshot.workflowRuns = [];
   snapshot.scripts = Array.from({ length: 50 }, (_, i) => ({
     ...snapshot.scripts[0],
     id: 'test-' + i,
@@ -647,6 +757,10 @@ async function checkWebviews(snapshot) {
     );
     await check(output + ".includes('failure log')");
     await check('!' + output + ".includes('UNRELATED')");
+    await evaluate("document.querySelector('.script-pane nav button:nth-child(2)').click()");
+    await check("!!document.querySelector('.script-pane .insights')");
+    await evaluate("document.querySelector('.script-pane nav button:first-child').click()");
+    await check(output + ".includes('failure log')");
     await evaluate(
       "document.querySelector('.wf-attempt').value='2'; document.querySelector('.wf-attempt').dispatchEvent(new Event('change',{bubbles:true}))",
     );
@@ -654,6 +768,22 @@ async function checkWebviews(snapshot) {
     await evaluate("delete window.logs.later;document.querySelectorAll('.wf-node')[1].click()");
     await check("document.querySelector('.wf-empty')?.textContent.includes('no longer available')");
     await check("!document.querySelector('.wf-inspector .xterm-rows')");
+    await evaluate(
+      "window.historyRows=[{id:'old',startedAt:1,finishedAt:99,status:'success',exitCode:null,outputBytes:9,nodes:1,succeeded:1,retries:0}]; window.archived=" +
+        JSON.stringify({
+          ...snapshot.workflowRuns[0],
+          id: 'old',
+          name: 'Older graph',
+          steps: [steps[0]],
+        }),
+    );
+    await evaluate("document.querySelector('.wf-tabs button:last-child').click()");
+    await check("!!document.querySelector('.workflows .history-row')");
+    await evaluate("document.querySelector('.workflows .history-row').click()");
+    await check(
+      "document.querySelector('.wf-heading h1')?.textContent==='Older graph' && document.querySelectorAll('.wf-node').length===1",
+    );
+    await check(output + ".includes('second log')");
     snapshot.workflows = [];
     await publish();
     await evaluate(
