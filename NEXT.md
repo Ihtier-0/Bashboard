@@ -20,7 +20,7 @@ npm run package:desktop
 - The Electron check starts a script from the real renderer, sends stdin from a second client using the extension bundle and checks the output in History. It also exercises inline console input, sidebar navigation, scrolling, search, language, theme, the Monaco editor, favorites and drag and drop.
 - The VS Code check installs the generated VSIX into a disposable profile, opens the dashboard and waits for an authenticated connection to the test Agent. Set `VSCODE_EXECUTABLE_PATH` to an existing VS Code executable or let the test download a stable build. On headless Linux prefix the two smoke commands with `xvfb-run -a`.
 - Run desktop from source with `npm run desktop`. Use a temporary `BASHBOARD_CONFIG` when testing. The fixtures in `tests/scripts.json` require the adjacent `tests/scripts/` folder. Copy both to a scratch directory before changing the library.
-- Install a local extension build with `code --install-extension apps/vscode/bashboard-0.14.0.vsix`. Its Agent uses the host runtime with a Node.js fallback. The runtime must support `node:sqlite`. Install Node.js 24 on PATH if the editor's runtime is too old.
+- Install a local extension build with `code --install-extension apps/vscode/bashboard-0.15.0.vsix`. Its Agent uses the host runtime with a Node.js fallback. The runtime must support `node:sqlite`. Install Node.js 24 on PATH if the editor's runtime is too old.
 - Windows packages are NSIS and portable executables. Linux targets AppImage and deb. macOS targets DMG. Desktop packages go into `release/`. The build script disables automatic publishing. The CI matrix builds and tests both clients on each OS.
 - Use `npm run format` before committing source changes.
 
@@ -30,7 +30,7 @@ npm run package:desktop
 | --- | --- |
 | `npm run desktop:test` | Run Electron from the test bundle |
 | `npm run package:desktop:test` | Build Windows portable, Linux AppImage or macOS DMG under `release/test/` |
-| `npm run package:vscode:test` | Package `dist/test/vscode/bashboard-test-0.14.0.vsix` |
+| `npm run package:vscode:test` | Package `dist/test/vscode/bashboard-test-0.15.0.vsix` |
 | `npm run smoke:editions` | Rebuild both editions, check release isolation and ensure deleted samples stay deleted |
 | `npm run smoke:vscode:test` | Test the packaged test extension with a disposable VS Code profile |
 
@@ -42,7 +42,7 @@ The shared Agent samples root CPU time and peak resident memory every 500 ms whe
 
 - Script metadata includes optional typed parameter definitions. The form requests the static invocation once, renders an argument preview locally and sends the current definition with the launch request so another client cannot silently change the bindings.
 - The Agent validates configuration, edits, and each set of values. Parameter values are per invocation. Fixed arguments precede typed positional values. Project tools and batch files only accept parameter values via the environment. Secret parameters have no defaults and use the same stream redaction as referenced environment variables.
-- The test pack contains 33 editable examples and ten workflows. A sample workflow exposes the one-based attempt number through `BASHBOARD_ATTEMPT`. Use `npm run smoke:editions` to check sample isolation, project files and branch outcomes.
+- The test pack contains 33 editable examples and eleven workflows. A sample workflow exposes the one-based attempt number through `BASHBOARD_ATTEMPT`. Use `npm run smoke:editions` to check sample isolation, project files and branch outcomes.
 
 ## Profiles, automation and execution hosts
 
@@ -61,6 +61,12 @@ The shared Agent samples root CPU time and peak resident memory every 500 ms whe
 - Use Node.js 24 and run `npm ci` with lifecycle scripts enabled for a native Linux build. The pinned node-pty package ships Windows and macOS binaries. To cross-package Linux targets, set `BASHBOARD_PTY_DIR` to a directory with `linux-x64/pty.node` or `linux-arm64/pty.node` built for that architecture from the same package. Keep the worker scripts alongside the native files outside ASAR. Ensure the macOS spawn-helper is executable on the target.
 - SSH and Docker run with a terminal and a fixed setup command. The target disables echo and requests the exact amount of encoded input, restores terminal settings, then executes the script. Only the script and explicitly approved environment are transferred. SSH host key verification and batch login stay enabled. The Agent times out setup after one minute.
 - Run `tests/typescript/terminal.test.ts` on Linux for shell transfer and interactive workflow checks with local transport fixtures. The two-client PTY test also checks OS process exit after idle shutdown on Windows. The desktop smoke test exercises xterm input in both renderers. Run workflow 09 to check arrow keys and resize manually.
+
+## Workflow timing and statistics
+
+- New workflow graphs store optional timing intervals for each attempt, approval and retry delay. Logs still belong to script history. Older graphs can show retained attempts by ID. Leave absent timing measurements out of aggregate statistics.
+- Agent protocol v12 remains compatible. New metrics appear once the 0.15.0 Agent records a run. Coverage uses the union of intervals per phase. Count overlapping attempts once for active time and use half-open intervals for peak parallelism.
+- Run test example 11 and inspect the first failure and successful retry in Timeline. Check both in `workflow --history NAME --run ID` and inspect the series with `workflow --stats NAME`.
 
 ## CLI and operations
 

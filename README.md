@@ -7,7 +7,7 @@ Run local scripts from a desktop app or VS Code. Either client works independent
 ## Choose a build
 
 - **Bashboard** starts with an empty library on a fresh install and keeps existing libraries intact.
-- **Bashboard Test** has a separate library in the `Bashboard Test` folder. A new profile includes 33 scripts and ten editable workflows. The scripts cover the six original Bash demos, local interpreters, project tasks and run parameters. Run **Monitoring → TCP · Child process** with Node.js to try the port check. Open **Processes** and expand the tree. The child listens on 127.0.0.1 port 43127 until you press Enter in Output or 90 seconds pass. Use **Settings → Add examples** in an existing test profile to add missing samples while keeping your edits. Project files go into a new Bashboard-samples directory beside the configuration. Install the matching interpreter or tool to run a sample. Windows PowerShell, CMD and BAT target Windows. Workflow examples require Node.js on PATH. Examples 05 and 06 fail intentionally. In 07 type a name into the second node’s output and press Enter. In 08 fill in the launch form and inspect the next node’s output. The desktop and VS Code test builds share this library. Use **Bashboard Test: Open Dashboard** in the editor. Deleted samples stay deleted until you add examples again.
+- **Bashboard Test** has a separate library in the `Bashboard Test` folder. A new profile includes 33 scripts and eleven editable workflows. The scripts cover the six original Bash demos, local interpreters, project tasks and run parameters. Run **Monitoring → TCP · Child process** with Node.js to try the port check. Open **Processes** and expand the tree. The child listens on 127.0.0.1 port 43127 until you press Enter in Output or 90 seconds pass. Use **Settings → Add examples** in an existing test profile to add missing samples while keeping your edits. Project files go into a new Bashboard-samples directory beside the configuration. Install the matching interpreter or tool to run a sample. Windows PowerShell, CMD and BAT target Windows. Workflow examples require Node.js on PATH. Examples 05 and 06 fail intentionally. In 07 type a name into the second node’s output and press Enter. In 08 fill in the launch form and inspect the next node’s output. The desktop and VS Code test builds share this library. Use **Bashboard Test: Open Dashboard** in the editor. Deleted samples stay deleted until you add examples again.
 
 ## First run
 
@@ -71,7 +71,7 @@ In **Bashboard Test**, open **Run form · All field types** to try all six field
 
 ## Reading the statistics
 
-The summary covers all filtered runs. Success rate counts successful runs divided by all attempts, including failures and cancellations. Duration includes time waiting for input. The chart shows up to 30 recent results. The trend compares the latest successful run with the median of the previous five successful runs in the filter. A slowdown is highlighted if the increase is at least 25% and at least 100 ms.
+The summary covers all filtered runs. Success rate counts successful runs divided by all attempts, including failures and cancellations. Duration includes time waiting for input. Choose a metric above the chart to update the median, P95, mean, minimum and maximum across all filtered runs. The sample count excludes missing values and includes real zeros. Use **Older** and **Newer** to page through 30 runs at a time. The vertical scale stays the same across pages. The trend compares the latest successful run with the median of the previous five successful runs in the filter. A slowdown is highlighted if the increase is at least 25% and at least 100 ms.
 
 CPU time and peak resident memory are sampled for the launched process. A shell or WSL launcher can delegate work to other processes outside these measurements. Linux also estimates time spent waiting for input. A dash indicates missing data, including older runs and processes that exit before sampling.
 
@@ -107,6 +107,12 @@ Scripts and workflows share one list, including Favorites, Recent and folders. D
 
 ## Workflows and categories
 
+Open a running or saved workflow run and click **Timeline**. Each row represents a node. Solid bars show attempts. Striped bars show approval waits and retry delays. Select an attempt to open its output below the chart. The attempt picker also works for short bars. Switch back to **Graph** to see the dependencies. Older Agent versions only provide timings for attempts whose results are still available.
+
+In workflow **Statistics**, **Active time** measures how long at least one node was executing. **Peak parallelism** counts the most nodes executing at once. Approval waits and retry delays each count overlapping intervals once. Different phases can overlap, so their durations do not add up to the total. These four metrics require a run recorded by Agent 0.15.0 or later.
+
+In Bashboard Test, run **11 · Timeline and retries**. Two branches start together, one fails and retries. Approve the join and compare the two attempts of the second node. For an existing test profile choose **Settings → Add examples** first.
+
 Select **+ → New workflow** in the library. Name the workflow and choose the first node’s script below the graph. Use **Next node** to wait for the selected node, or **Parallel node** to share its dependencies. To join branches, select both predecessors under **After**. You can also drag from a node’s **+** to a later node, or click the **+** and then the target. Repeat to remove the link. Repeated uses of the same script must run in sequence.
 
 Use **Undo** and **Redo** in the graph editor or press Ctrl+Z and Ctrl+Shift+Z (Ctrl+Y also works). Text fields keep their own editing shortcuts. The graph undo stack is local to the current edit.
@@ -138,6 +144,7 @@ node bashboard.cjs stop "Build"
 node bashboard.cjs stats "Build" --json
 node bashboard.cjs workflow "Build" "Test"
 node bashboard.cjs workflow --list
+node bashboard.cjs workflow --stats "Release" --json
 node bashboard.cjs workflow --name "Release" --detach
 node bashboard.cjs workflow --status
 node bashboard.cjs workflow --approve RUN_ID 3
@@ -147,6 +154,8 @@ node bashboard.cjs workflow --name "Release" --describe
 node bashboard.cjs workflow --history "Release"
 node bashboard.cjs workflow --history "Release" --run RUN_ID
 ```
+
+Use `stats SCRIPT` or `workflow --stats NAME_OR_ID` for one item’s retained runs. The `metrics` object gives sample counts and distributions for each measure. A missing series is `null`. Read `workflow --history NAME_OR_ID --run RUN_ID` for the node intervals of one saved run.
 
 Use `logs SCRIPT --history` for saved run IDs and summaries, newest first. Here `--tail N` limits the number of runs. Use `logs SCRIPT --run RUN_ID` to read one saved log.
 
