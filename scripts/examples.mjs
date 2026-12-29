@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { extendedExamples } from './extended-examples.mjs';
 
 // This module runs only at build time for the test edition.
 export async function examples() {
@@ -317,8 +318,8 @@ lines.question('', answer => {
   console.log('Hello, ' + answer.trim() + '!');
 });`,
   );
-  const flow = (id, name, steps, failFast = true) =>
-    workflows.push({ id: 'demo-flow-' + id, revision: 1, name, steps, failFast });
+  const flow = (id, name, steps, failFast = true, category) =>
+    workflows.push({ id: 'demo-flow-' + id, revision: 1, name, steps, failFast, category });
   flow('sequence', '01 · Sequential', [step('fetch'), step('check', [1]), step('finish', [2])]);
   flow('parallel', '02 · Parallel branches + results', [
     step('fetch'),
@@ -394,5 +395,6 @@ lines.question('', answer => {
     step('join', [1, 2], { confirm: true, passOutput: true }),
     step('finish', [3]),
   ]);
-  return { scripts, workflows };
+  const profiles = extendedExamples({ add, part, step, flow });
+  return { scripts, workflows, profiles };
 }

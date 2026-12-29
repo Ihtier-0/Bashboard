@@ -156,7 +156,8 @@ export class Storage {
   }
   // Called inside the library transaction, only for freshly allocated IDs.
   insertPaused(rule: Rule) {
-    if (!rule.paused || rule.schedule.kind === 'webhook') throw Error('Invalid imported rule.');
+    // A test library may include a dormant webhook template, never a live address.
+    if (!rule.paused || rule.url !== undefined) throw Error('Invalid paused rule.');
     this.db
       .prepare('INSERT INTO automation_v2(target,definition) VALUES(?,?)')
       .run(targetKey(rule.target), JSON.stringify(rule));

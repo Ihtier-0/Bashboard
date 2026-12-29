@@ -19,7 +19,18 @@ Run local scripts from a desktop app or VS Code. Either client works independent
 ## Choose a build
 
 - **Bashboard** starts with an empty library on a fresh install and keeps existing libraries intact.
-- **Bashboard Test** has a separate library in the `Bashboard Test` folder. A new profile includes 33 scripts and eleven editable workflows. The scripts cover the six original Bash demos, local interpreters, project tasks and run parameters. Run **Monitoring → TCP · Child process** with Node.js to try the port check. Open **Processes** and expand the tree. The child listens on 127.0.0.1 port 43127 until you press Enter in Output or 90 seconds pass. Use **Settings → Add examples** in an existing test profile to add missing samples while keeping your edits. Project files go into a new Bashboard-samples directory beside the configuration. Install the matching interpreter or tool to run a sample. Windows PowerShell, CMD and BAT target Windows. Workflow examples require Node.js on PATH. Examples 05 and 06 fail intentionally. In 07 type a name into the second node’s output and press Enter. In 08 fill in the launch form and inspect the next node’s output. The desktop and VS Code test builds share this library. Use **Bashboard Test: Open Dashboard** in the editor. Deleted samples stay deleted until you add examples again.
+- **Bashboard Test** has a separate library shared by desktop and VS Code on the same host. A fresh library includes **62 scripts and 19 editable workflows**. In an existing test profile choose **Settings → Add examples** to add missing samples while keeping edits. Deleted samples stay deleted until you use this action. In VS Code run **Bashboard Test: Open Dashboard**.
+
+### Try the examples
+
+Install Node.js on the Agent host for workflows and most demos. Shells and project tools require their own runtimes. Windows PowerShell, CMD and BAT target Windows. Sample project files go in a new `Bashboard-samples-` directory next to the configuration.
+
+- **Automation** includes six paused rules. Open **Automatic run** to review and enable one. Try the daily, weekday or interval schedule, change `input.txt` or save a JSON file in the sample `inbox`. The webhook creates a local address and token only when enabled. Both expire on Agent restart.
+- **Remote · Set destination first** contains SSH and Docker examples with regular and interactive PTY input. Replace the placeholder in Edit with your trusted SSH host alias or running container name. Until then the Agent blocks launch.
+- **Profiles** compares Dev and Production previews. To try the keychain, set a disposable `DEMO_TOKEN` in the **Demo · Keychain** profile in Settings. **Run parameters** demonstrates required fields, numeric bounds and log masking with the dummy value `demo-123`.
+- **Monitoring** shows a child TCP listener on loopback port 43127 (Enter or 90 seconds to stop), UDP on 43128, an intentionally missing TCP port 43129 and a bounded CPU and RAM load. Inspect them in **Processes**. **Log tools** demonstrates rotation, streaming JSON, a PTY progress bar and clickable file locations.
+- Workflows 05, 06 and 14 fail intentionally. In 07 and 13 type into the waiting nodes. In 08 fill out the form. In 09 use the arrow keys. Workflows 12 and 18 simulate deployment. In 15 follow the parallel branches and joins. Stop 16 to cancel both workers.
+- Export **Import & export** and import it under another name. Workflow 17 includes its dependencies and writes a new temporary `invoice.json`. Open the file from the final node’s output. Workflow 19 runs the same script six times. Keep at least six history entries and enable slowdown notifications to compare the last run with the previous five.
 
 ## First run
 

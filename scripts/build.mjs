@@ -169,7 +169,7 @@ if (test) {
   await copyFile('apps/vscode/icon.svg', vscode + '/icon.svg');
   await writeFile(
     vscode + '/README.md',
-    '# Bashboard Test\n\nRun **Bashboard Test: Open Dashboard**. This separate library includes shell, runtime and project examples plus eleven workflows including PTY keyboard input, line input and the Folder runs example. Use Settings → Add examples to populate an existing test profile. Install the matching runtimes. Workflow samples use Node.js.\n',
+    `# Bashboard Test\n\nRun **Bashboard Test: Open Dashboard**. The separate test library contains ${demos.scripts.length} scripts and ${demos.workflows.length} workflows. Use **Settings → Add examples** to update an existing library. Workflow samples require Node.js. Automatic runs start paused. Set a trusted SSH alias or container name in Edit before running a remote example. Use dummy secrets only. Deployments are simulated. Workflow 17 writes a new temporary invoice file.\n`,
   );
 }
 if (vsix) {

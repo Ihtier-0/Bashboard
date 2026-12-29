@@ -353,7 +353,7 @@ export function AutomationDialog({
                   'Send an empty POST with the Authorization header from the Agent host. The address and token expire when the Agent restarts. Never forward the port.',
                 )}
               </p>
-              {original && (
+              {original && !(original.paused && original.schedule.kind === 'webhook') && (
                 <p className="muted">{t('Enabling this webhook replaces the current rule.')}</p>
               )}
             </>
@@ -458,15 +458,17 @@ export function AutomationDialog({
               disabled={!valid || busy || changed || !name}
               onClick={() => apply(schedule())}
             >
-              {original && kind === 'webhook'
-                ? original.url
-                  ? t('New address and token')
-                  : t('Replace rule')
-                : original?.paused
-                  ? t('Resume')
-                  : original
-                    ? t('Save')
-                    : t('Enable')}
+              {original?.paused && original.schedule.kind === 'webhook' && kind === 'webhook'
+                ? t('Enable')
+                : original && kind === 'webhook'
+                  ? original.url
+                    ? t('New address and token')
+                    : t('Replace rule')
+                  : original?.paused
+                    ? t('Resume')
+                    : original
+                      ? t('Save')
+                      : t('Enable')}
             </button>
           </div>
         </>

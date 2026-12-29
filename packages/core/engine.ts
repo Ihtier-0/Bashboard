@@ -80,12 +80,12 @@ export class Engine extends EventEmitter {
     this.scripts = ordered(loadScripts(this.path));
     const seed = hasExamples && !existsSync(this.path) && !existsSync(this.path + '.sqlite');
     this.storage = new Storage(this.path);
-    this.profiles = new Profiles(this.storage, store ?? systemStore(this.path));
     if (seed)
       addExamples(this.path, this.storage, this.scripts, (scripts) => {
         this.scripts = ordered(scripts);
         saveScripts(this.path, this.scripts);
       });
+    this.profiles = new Profiles(this.storage, store ?? systemStore(this.path));
     this.workflows = new WorkflowRunner(
       {
         name: (id) => this.script(id).name,
@@ -721,14 +721,16 @@ export class Engine extends EventEmitter {
       return true;
     }
     if (req.action === 'addExamples') {
-      const changed = addExamples(this.path, this.storage, this.scripts, (next) =>
-        this.persist(next),
+      const addedRules = addExamples(this.path, this.storage, this.scripts, (next) =>
+        this.persist(next, false),
       );
-      if (changed) {
+      if (addedRules) {
+        this.profiles.reload();
+        this.automation.restoreImported(addedRules);
         this.workflows.reloadDefinitions();
         this.update();
       }
-      return changed ? 'added' : 'present';
+      return addedRules ? 'added' : 'present';
     }
     if (req.action === 'snapshot') return this.snapshot();
     if (req.action === 'processes') return this.processes();

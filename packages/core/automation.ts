@@ -83,11 +83,11 @@ export class Automation {
     this.storage = storage;
     this.host = host;
     for (const rule of storage.rules()) {
-      if (rule.schedule.kind === 'webhook') continue;
       if (rule.paused) {
         this.keepPaused(rule);
         continue;
       }
+      if (rule.schedule.kind === 'webhook') continue;
       if (rule.schedule.kind === 'folder') {
         this.restoreFolder(rule, rule.schedule);
         continue;

@@ -30,7 +30,7 @@ Select **+ → New workflow** to create a graph. Use **Next node** or **Parallel
 
 Use **Edit → Run parameters** to add text, numeric, checkbox, choice, path or secret fields. Click **Run** to review the command. Secrets are sent once through the environment and exact matches are masked in output.
 
-This release contains no samples. The separate **Bashboard Test** extension includes 33 example scripts and eleven editable workflows and connects to the test desktop library. Run workflow 09, select the second node, choose a color with the arrows and press Enter.
+This release contains no samples. The separate **Bashboard Test** extension includes 62 example scripts and 19 editable workflows and connects to the test desktop library. Choose **Settings → Add examples** in an existing test profile. Automatic runs start paused. Set a trusted SSH host or container name before running remote samples. Run workflow 09, select the second node, choose a color with the arrows and press Enter.
 
 Use **+ → Export library** to include settings. Select **Include automatic runs** to transfer schedules and file or folder watchers. Review and select each option again on import. Imported rules are paused until enabled. Webhooks, profile secret values and logs stay on the original host.
 

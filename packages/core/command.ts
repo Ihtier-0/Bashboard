@@ -98,6 +98,8 @@ export function invocation(
       : (s.project ?? base);
   if (isRemoteShell(shell)) {
     const target = remoteOptions(s).destination!;
+    if (target.toLowerCase() === 'bashboard-example.invalid')
+      throw Error('Open Edit and set a trusted SSH host or a running container name first.');
     const script = ['sh', '-s', '--', ...s.args];
     return shell === 'ssh-sh'
       ? {

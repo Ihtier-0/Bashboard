@@ -9,9 +9,15 @@ import { AgentClient } from '../../packages/agent/client.ts';
 import { locate } from '../../packages/agent/endpoint.ts';
 import { loadScripts, saveScripts } from '../../packages/core/config.ts';
 import { Storage } from '../../packages/core/storage.ts';
-import type { Snapshot } from '../../packages/core/model.ts';
+import { durationTrend, type Snapshot } from '../../packages/core/model.ts';
+import type { FolderFile } from '../../packages/core/folder.ts';
+import { location } from '../../packages/ui/logs.ts';
+const scriptCount = 62,
+  workflowCount = 19;
 
-const dir = mkdtempSync(join(tmpdir(), 'bashboard-editions-'));
+const dir = mkdtempSync(join(tmpdir(), 'bashboard editions-'));
+// Keep reports created by workflow 17 inside the disposable profile.
+process.env.TMPDIR = process.env.TEMP = process.env.TMP = dir;
 // Older test builds stored the six Bash demos inline under random IDs.
 const originals = loadScripts('tests/scripts.json').map((s) => ({
   ...s,
@@ -44,10 +50,92 @@ async function check(entry: string, name: string, expected: number, remove = fal
   const app = new AgentClient({ config, entry: resolve(entry), runtimeDir, idleMs: 150 });
   try {
     const snapshot = async () => (await app.request({ action: 'snapshot' })) as Snapshot;
-    const { scripts, workflows, preferences } = await snapshot();
+    const { scripts, workflows, preferences, rules, profiles } = await snapshot();
+    if (expected >= scriptCount - 1) {
+      assert.deepEqual(
+        new Set(rules?.map((r) => r.schedule.kind)),
+        new Set(['interval', 'daily', 'weekly', 'file', 'folder', 'webhook']),
+      );
+      for (const rule of rules!) {
+        assert(rule.paused && !rule.url && !rule.lastAt && !rule.nextAt);
+        if ('path' in rule.schedule) assert(existsSync(rule.schedule.path));
+      }
+      assert.equal(profiles?.length, 3);
+      assert.deepEqual(profiles?.find((p) => p.id === 'demo-profile-secret')?.missing, [
+        'DEMO_TOKEN',
+      ]);
+    } else if (name === 'release') {
+      assert.deepEqual(profiles, []);
+      assert.deepEqual(rules, []);
+    }
     assert.equal(preferences.theme, 'system');
     assert.equal(preferences.vscodeTheme, 'system');
-    if (name === 'extension') assert.equal(workflows.length, 11);
+    if (name === 'extension') {
+      assert.equal(workflows.length, workflowCount);
+      for (const id of ['demo-ssh', 'demo-ssh-pty', 'demo-docker', 'demo-docker-pty']) {
+        const row = scripts.find((s) => s.id === id)!;
+        assert.equal(row.destination, 'bashboard-example.invalid');
+        assert.equal(!!row.pty, id.endsWith('-pty'));
+        await assert.rejects(
+          app.request({ action: 'preview', id, previous: row }),
+          /set a trusted SSH host/,
+        );
+      }
+      const rule = rules!.find((r) => r.schedule.kind === 'webhook')!;
+      const issued = (await app.request({
+        action: 'automation',
+        target: rule.target,
+        schedule: rule.schedule,
+        previous: rule.revision,
+      })) as { url: string; token: string; revision: string };
+      assert(issued.url && issued.token);
+      await app.request({
+        action: 'automation',
+        target: rule.target,
+        schedule: null,
+        previous: issued.revision,
+      });
+      const folder = (await app.request({
+        action: 'folderData',
+        target: { category: 'Import & export' },
+      })) as FolderFile;
+      assert.equal(folder.items.filter((i) => i.kind === 'script' && i.dependency).length, 3);
+      assert.equal(
+        await app.request({ action: 'importFolder', folder, category: 'Copy' }),
+        folder.items.length,
+      );
+      const copy = await snapshot();
+      const imported = copy.workflows.find((w) => w.category === 'Copy')!;
+      assert(
+        imported.steps.every((s) =>
+          copy.scripts.some((row) => row.id === s.script && row.category === 'Copy'),
+        ),
+      );
+      const previous = scripts.find((s) => s.id === 'demo-validate')!;
+      const values = { label: 'Invoice', copies: '2', token: 'demo-123' };
+      const request = { action: 'run' as const, id: previous.id, previous };
+      await assert.rejects(
+        app.request({ ...request, values: { ...values, copies: '6' } }),
+        /outside/,
+      );
+      await assert.rejects(app.request({ ...request, values: { ...values, label: '' } }));
+      const runId = (await app.request({ ...request, values })) as string;
+      for (
+        let i = 0;
+        i < 200 && (await snapshot()).scripts.find((row) => row.id === previous.id)?.runId;
+        i++
+      )
+        await delay(40);
+      const log = String(await app.request({ action: 'runLog', id: previous.id, runId }));
+      assert(log.includes('[redacted]') && !log.includes(values.token));
+      const id = 'demo-rotation';
+      const large = (await app.request({ action: 'run', id })) as string;
+      for (let i = 0; i < 120 && (await snapshot()).scripts.find((s) => s.id === id)?.runId; i++)
+        await delay(100);
+      const history = String(await app.request({ action: 'runLog', id, runId: large }));
+      assert(!history.includes('INFO row 1 ') && history.includes('INFO row 15000 '));
+      assert(history.length > 500_000 && history.length <= 1_500_000);
+    }
     if (name === 'release') {
       assert.deepEqual(workflows, []);
       await assert.rejects(app.request({ action: 'addExamples' }), /only available/);
@@ -60,12 +148,14 @@ async function check(entry: string, name: string, expected: number, remove = fal
       }
       assert.equal(await app.request({ action: 'addExamples' }), 'present');
       const restored = await snapshot();
-      assert.equal(restored.scripts.length, 33);
+      assert.equal(restored.scripts.length, scriptCount);
+      assert.equal(restored.rules?.filter((r) => r.paused).length, 6);
+      assert.equal(restored.profiles?.length, 3);
       assert.equal(
         restored.scripts.find((s) => s.id === 'demo-port-check')?.portCheck?.port,
         43127,
       );
-      assert.equal(restored.workflows.length, 11);
+      assert.equal(restored.workflows.length, workflowCount);
       const byId = new Map(restored.scripts.map((s) => [s.id, s]));
       for (const w of restored.workflows)
         for (const step of w.steps) assert.ok(byId.has(step.script), w.name);
@@ -81,13 +171,13 @@ async function check(entry: string, name: string, expected: number, remove = fal
       const bundle = (await app.request({ action: 'folderData', target: 'library' })) as {
         items: unknown[];
       };
-      assert.equal(bundle.items.length, 44);
+      assert.equal(bundle.items.length, scriptCount + workflowCount);
       assert.deepEqual(scripts.find((s) => s.id === 'demo-port-check')?.portCheck, {
         protocol: 'TCP',
         port: 43127,
         graceSeconds: 5,
       });
-      assert.equal(workflows.length, 11);
+      assert.equal(workflows.length, workflowCount);
       const form = scripts.find((s) => s.id === 'demo-inputs')!;
       assert.deepEqual(
         form.parameters?.map((f) => f.type),
@@ -110,6 +200,8 @@ async function check(entry: string, name: string, expected: number, remove = fal
           'npm',
           'task',
           'make',
+          'ssh-sh',
+          'docker-sh',
         ]),
       );
       for (const row of scripts) assert.ok(await app.request({ action: 'readSource', id: row.id }));
@@ -119,21 +211,32 @@ async function check(entry: string, name: string, expected: number, remove = fal
           assert.equal(scripts.filter((s) => s.category === workflow.category).length, 2);
         }
         const formRun = workflow.id === 'demo-flow-form';
+        const envRun = workflow.id === 'demo-flow-environment';
         const id = await app.request({
           action: 'runWorkflow',
           id: workflow.id,
           revision: workflow.revision,
-          ...(formRun
+          ...(envRun
             ? {
                 inputs: [
                   {
                     step: 1,
-                    previous: form,
-                    values: { name: 'Example Person', token: 'sample-only-secret' },
+                    previous: scripts.find((s) => s.id === 'demo-environment')!,
+                    values: { stage: 'Production' },
                   },
                 ],
               }
-            : {}),
+            : formRun
+              ? {
+                  inputs: [
+                    {
+                      step: 1,
+                      previous: form,
+                      values: { name: 'Example Person', token: 'sample-only-secret' },
+                    },
+                  ],
+                }
+              : {}),
         });
         let sent = false;
         const limit = Date.now() + 15000;
@@ -142,7 +245,11 @@ async function check(entry: string, name: string, expected: number, remove = fal
           if (run.finishedAt) {
             assert.equal(
               run.status,
-              workflow.name.includes('expected failure') ? 'failed' : 'success',
+              workflow.id === 'demo-flow-cancel'
+                ? 'cancelled'
+                : workflow.name.includes('expected failure')
+                  ? 'failed'
+                  : 'success',
               workflow.name + JSON.stringify(run.steps),
             );
             assert.equal(run.revision, workflow.revision);
@@ -154,6 +261,37 @@ async function check(entry: string, name: string, expected: number, remove = fal
               await app.request({ action: 'workflowRun', id: workflow.id, runId: run.id }),
               run,
             );
+            const rows = (await snapshot()).scripts;
+            const logOf = (id: string) => rows.find((s) => s.id === 'demo-' + id)!.log;
+            if (workflow.id === 'demo-flow-parallel-input') {
+              assert.match(logOf('join'), /Hello, Ada!/);
+              assert.match(logOf('join'), /City: Oslo/);
+            }
+            if (workflow.id === 'demo-flow-exhausted') {
+              assert.equal(run.steps[0].attempts, 3);
+              assert.equal(run.steps[1].status, 'skipped');
+            }
+            if (workflow.id === 'demo-flow-cancel')
+              assert.deepEqual(
+                run.steps.map((s) => s.status),
+                ['cancelled', 'cancelled', 'skipped'],
+              );
+            if (workflow.id === 'demo-flow-deploy' || envRun)
+              assert(
+                logOf('deploy').includes(
+                  'Simulated deployment of sample-app.zip to ' + (envRun ? 'Production' : 'Dev'),
+                ),
+              );
+            if (workflow.id === 'demo-flow-pipeline') {
+              const filename = location(logOf('save-report'))?.path;
+              assert(filename && filename.startsWith(dir));
+              assert.equal(JSON.parse(readFileSync(filename, 'utf8')).total, 36);
+            }
+            if (workflow.id === 'demo-flow-slow') {
+              const history = rows.find((s) => s.id === 'demo-slow')!.history;
+              assert.equal(history.length, 6);
+              assert(durationTrend(history)?.regression);
+            }
             if (workflow.id === 'demo-flow-timeline') {
               const timing = run.steps.map((s) => s.intervals?.map((i) => i.kind));
               assert.deepEqual(timing, [
@@ -201,6 +339,35 @@ async function check(entry: string, name: string, expected: number, remove = fal
             break;
           }
           if (Date.now() > limit) throw Error('Timeout ' + workflow.name);
+          if (
+            !sent &&
+            workflow.id === 'demo-flow-cancel' &&
+            run.steps.slice(0, 2).every((s) => s.status === 'running')
+          ) {
+            await app.request({ action: 'stopWorkflow', id: run.id });
+            sent = true;
+          }
+          if (!sent && workflow.id === 'demo-flow-parallel-input') {
+            const rows = (await snapshot()).scripts;
+            if (
+              run.steps
+                .slice(0, 2)
+                .every(
+                  (s) =>
+                    s.runId &&
+                    rows.find((row) => row.runId === s.runId)?.log.includes('press Enter'),
+                )
+            ) {
+              for (const [i, value] of ['Ada', 'Oslo'].entries())
+                await app.request({
+                  action: 'input',
+                  id: run.steps[i].script,
+                  runId: run.steps[i].runId!,
+                  value,
+                });
+              sent = true;
+            }
+          }
           if (!sent && workflow.id === 'demo-flow-stdin' && run.steps[1].runId) {
             const current = (await snapshot()).scripts.find((s) => s.id === 'demo-ask')!;
             if (current.log.includes('press Enter')) {
@@ -232,7 +399,16 @@ async function check(entry: string, name: string, expected: number, remove = fal
           await delay(50);
         }
       }
-      for (const key of ['demo-direct', 'demo-task', 'demo-file', 'demo-npm', 'demo-inputs']) {
+      for (const key of [
+        'demo-direct',
+        'demo-task',
+        'demo-file',
+        'demo-npm',
+        'demo-inputs',
+        'demo-profile-dev',
+        'demo-profile-prod',
+        'demo-links',
+      ]) {
         const runId = await app.request({ action: 'run', id: key });
         const end = Date.now() + 12000;
         while ((await snapshot()).scripts.find((s) => s.id === key)!.runId === runId) {
@@ -241,6 +417,12 @@ async function check(entry: string, name: string, expected: number, remove = fal
         }
         const item = (await snapshot()).scripts.find((s) => s.id === key)!;
         assert.equal(item.status, 'success', item.log);
+        if (key === 'demo-profile-dev') assert.match(item.log, /Dev/);
+        if (key === 'demo-profile-prod') assert.match(item.log, /Production/);
+        if (key === 'demo-links') {
+          const link = location(item.log);
+          assert(link && link.line === 2 && existsSync(link.path));
+        }
       }
       assert.equal(await app.request({ action: 'addExamples' }), 'present');
       assert.match(
@@ -266,7 +448,7 @@ async function check(entry: string, name: string, expected: number, remove = fal
         await app.request({ action: 'readSource', id: 'demo-node' }),
         "console.log('edited')",
       );
-      assert.equal((await snapshot()).workflows.length, 11);
+      assert.equal((await snapshot()).workflows.length, workflowCount);
     }
   } catch (error) {
     // This profile belongs only to the fixture. Release a pending stdin or approval on failure.
@@ -303,6 +485,7 @@ try {
   assert(!readFileSync(release, 'utf8').includes('Background loop started'));
   assert(!readFileSync(release, 'utf8').includes('Retry and recover'));
   assert(!readFileSync(release, 'utf8').includes('demo-flow-folder'));
+  assert(!readFileSync(release, 'utf8').includes('demo-flow-pipeline'));
   assert.deepEqual(readFileSync(test), readFileSync(extension));
   const version = JSON.parse(readFileSync('package.json', 'utf8')).version;
   for (const entry of [
@@ -320,16 +503,16 @@ try {
     );
   }
   await check(release, 'release', 0);
-  await check(extension, 'extension', 33);
-  await check(test, 'test', 33, true);
-  await check(extension, 'test', 32);
+  await check(extension, 'extension', scriptCount);
+  await check(test, 'test', scriptCount, true);
+  await check(extension, 'test', scriptCount - 1);
   writeFileSync(join(dir, 'existing.json'), '[]');
   await check(extension, 'existing', 0);
   createLegacyProfile();
   await check(extension, 'legacy', 6);
-  await check(test, 'legacy', 33);
+  await check(test, 'legacy', scriptCount);
   console.log(
-    'Empty release, all interpreters and project demos, eleven workflows with interactive input and run forms, legacy profile restore without overwrite OK',
+    'Empty release, all interpreters and project demos, nineteen workflows, paused rules, profiles and guarded remote templates, legacy profile restore without overwrite OK',
   );
 } finally {
   rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
