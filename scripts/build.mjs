@@ -1,7 +1,7 @@
 import { build } from 'esbuild';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { mkdir, copyFile, writeFile, readFile, cp } from 'node:fs/promises';
+import { chmod, mkdir, copyFile, writeFile, readFile, cp } from 'node:fs/promises';
 const test = process.argv.includes('--test-edition');
 const desktop = test ? 'dist/test/desktop' : 'dist/desktop',
   vscode = test ? 'dist/test/vscode' : 'apps/vscode',
@@ -49,6 +49,12 @@ for (const base of [desktop, extension]) {
       return !(await readFile(from)).equals(await readFile(to));
     },
   });
+  // node-pty 1.1.0 ships its macOS spawn helpers without the executable bit.
+  if (process.platform !== 'win32') {
+    for (const arch of ['x64', 'arm64']) {
+      await chmod(join(prebuilds, 'darwin-' + arch, 'spawn-helper'), 0o755);
+    }
+  }
   for (const name of ['linux-x64', 'linux-arm64']) {
     const binary = [
       name === localTarget ? join(pty, 'build/Release/pty.node') : '',

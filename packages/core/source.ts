@@ -9,10 +9,10 @@ import {
   statSync,
   writeFileSync,
   unlinkSync,
-  realpathSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import type { Storage } from './storage.ts';
+import { canonicalPath } from './paths.ts';
 import { dirname, relative, resolve, isAbsolute, join, basename } from 'node:path';
 import type { Script, SourceEdit } from './model.ts';
 
@@ -31,7 +31,7 @@ export function readText(file: string) {
 export function sourcePath(config: string, path: string, privateDir?: string) {
   const file = resolve(dirname(config), path);
   if (!path.trim()) throw new Error('Specify a file path or type the script content.');
-  const actual = existsSync(file) ? realpathSync.native(file) : file;
+  const actual = canonicalPath(file);
   if (privateDir) {
     const rel = relative(privateDir, actual);
     if (!rel.startsWith('..') && !isAbsolute(rel))

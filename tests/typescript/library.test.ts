@@ -1,6 +1,14 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  readFileSync,
+  writeFileSync,
+  mkdtempSync,
+  mkdirSync,
+  symlinkSync,
+  rmSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -121,6 +129,25 @@ test('file edits resolve against the config and do not overwrite concurrent edit
   e.request({ action: 'delete', id });
   assert.equal(readFileSync(file, 'utf8'), 'external');
   assert.throws(() => e.save({ ...s, path: 'scripts.json.sqlite' }), /Bashboard/);
+});
+test('a library reached through a directory alias protects existing and future data files', (t) => {
+  const { dir } = fixture(t);
+  const folder = join(dir, 'library');
+  const alias = join(dir, 'alias');
+  mkdirSync(folder);
+  symlinkSync(folder, alias, process.platform === 'win32' ? 'junction' : 'dir');
+  const engine = new Engine(join(alias, 'scripts.json'));
+  try {
+    for (const root of [folder, alias]) {
+      for (const suffix of ['', '.sqlite', '.sqlite-journal']) {
+        const path = join(root, 'scripts.json' + suffix);
+        assert.throws(() => engine.save({ ...sample, path }), /Bashboard data/);
+      }
+    }
+    assert.equal(engine.snapshot().scripts.length, 0);
+  } finally {
+    engine.close();
+  }
 });
 test('tree gestures create, rename, move and dissolve groups without losing row order', (t) => {
   const e = fixture(t).start();

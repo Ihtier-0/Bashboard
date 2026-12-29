@@ -1,15 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
-import {
-  lstatSync,
-  linkSync,
-  mkdirSync,
-  readFileSync,
-  realpathSync,
-  unlinkSync,
-  writeFileSync,
-} from 'node:fs';
+import { lstatSync, linkSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
+import { join } from 'node:path';
+import { canonicalPath } from '../core/paths.ts';
 import type { Server } from 'node:net';
 import { HOST, isNonce, nonce } from './protocol.ts';
 
@@ -22,14 +15,6 @@ export interface Location {
   file: string;
 }
 
-function canonical(path: string): string {
-  try {
-    return realpathSync.native(path);
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== 'ENOENT' || dirname(path) === path) throw e;
-    return join(canonical(dirname(path)), basename(path));
-  }
-}
 function runtimeDir() {
   const home = homedir();
   if (process.platform === 'win32')
@@ -48,7 +33,7 @@ function checkPrivate(path: string, directory = false) {
 }
 
 export function locate(path: string, dir = runtimeDir()): Location {
-  const config = canonical(resolve(path));
+  const config = canonicalPath(path);
   const identity = process.platform === 'win32' ? config.toLowerCase() : config;
   const hash = createHash('sha256').update(identity).digest('hex');
   mkdirSync(dir, { recursive: true, mode: 0o700 });

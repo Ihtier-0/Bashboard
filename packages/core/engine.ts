@@ -14,7 +14,8 @@ import { isDeepStrictEqual } from 'node:util';
 import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { readFileSync, readlinkSync, existsSync, writeFileSync, realpathSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { dirname } from 'node:path';
+import { canonicalPath } from './paths.ts';
 import { StringDecoder } from 'node:string_decoder';
 import { configPath, loadScripts, saveScripts } from './config.ts';
 import { definition, MAX_LOG, durationTrend } from './model.ts';
@@ -74,8 +75,8 @@ export class Engine extends EventEmitter {
   private privateDir?: string;
   constructor(path = configPath(), privateDir?: string, store?: Store) {
     super();
-    this.path = resolve(path);
-    this.privateDir = privateDir;
+    this.path = canonicalPath(path);
+    this.privateDir = privateDir && canonicalPath(privateDir);
     this.scripts = ordered(loadScripts(this.path));
     const seed = hasExamples && !existsSync(this.path) && !existsSync(this.path + '.sqlite');
     this.storage = new Storage(this.path);
