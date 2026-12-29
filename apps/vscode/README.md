@@ -28,7 +28,9 @@ Select **+ → New workflow** to create a graph. Use **Next node** or **Parallel
 
 Use **Edit → Run parameters** to add text, numeric, checkbox, choice, path or secret fields. Click **Run** to review the command. Secrets are sent once through the environment and exact matches are masked in output.
 
-This release contains no samples. The separate **Bashboard Test** extension includes 33 example scripts and ten editable workflows and connects to the test desktop library. Run workflow 09, select the second node, choose a color with the arrows and press Enter.
+This release contains no samples. The separate **Bashboard Test** extension includes 33 example scripts and eleven editable workflows and connects to the test desktop library. Run workflow 09, select the second node, choose a color with the arrows and press Enter.
+
+Use **+ → Export library** to include settings. Select **Include automatic runs** to transfer schedules and file or folder watchers. Review and select each option again on import. Imported rules are paused until enabled. Webhooks, profile secret values and logs stay on the original host.
 
 To share processes with desktop, set `bashboard.configPath` to the same absolute local path and reload VS Code. Otherwise the extension uses `BASHBOARD_CONFIG` or the platform default. The first client supplies the process environment. A remote extension host has its own files and processes.
 
