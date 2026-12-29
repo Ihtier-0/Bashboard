@@ -1,5 +1,7 @@
 # Bashboard for VS Code
 
+Version 1.0.0 uses Agent protocol 13. Sessions on 0.16.0 or 0.17.0 can finish while you work in the new client. On a shared machine, use the same release of Desktop and the extension. Keep a backup of the library files together before updating. For rollback, close the clients, wait for the Agent to exit and restore both files with the previous version.
+
 Open **Bashboard** in the activity bar or run **Bashboard: Open Dashboard**. Select a script or workflow in the sidebar to open it in a reusable tab. The tab includes the library only while the sidebar is hidden. The extension includes the local Agent and works without the desktop app. Use a trusted workspace with the interpreters you need installed on the extension host. Older VS Code builds may need Node.js 24 on PATH.
 
 - Add a name and code with **+ → Add script**. Leave **File** empty to store the source in SQLite. Choose an existing file to edit it in place.

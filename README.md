@@ -4,6 +4,18 @@
 
 Run local scripts from a desktop app or VS Code. Either client works independently. Open the same configuration on the same host to share one Agent. Start a script in desktop, answer a prompt in VS Code and see the result in both windows.
 
+## Release notes for 1.0.0
+
+- Desktop, CLI and VS Code use Agent protocol 13. A new client can follow a running workflow and send input to a 0.16.0 or 0.17.0 Agent. After all clients close and the idle Agent exits, the next client starts its bundled version.
+- Windows x64 has a setup program and portable EXE. Linux x64 has AppImage and deb builds. The CLI ZIP for Windows and tar.gz for Linux include native terminal and secret store modules. Run `node bashboard.cjs --version` with Node.js 24 to check the extracted version offline.
+- Install `bashboard-1.0.0.vsix` from a local file on the same host as your scripts. Both extensions require VS Code 1.90 or later. The VSIX includes native modules for Windows x64 and Linux x64. macOS remains unverified.
+
+### Upgrade and rollback
+
+1. Pause automatic runs, finish tasks and close all clients. Wait for the Agent to exit. Back up `scripts.json` and `scripts.json.sqlite` together. Keep separate copies of linked files and the previous installers.
+2. Check SHA-256 against a trusted copy of the checksums. Install the matching edition, open the same configuration and check a script’s source, the last run and a workflow graph before resuming automation.
+3. To roll back, first stop the Agent as above and save the current files in a separate folder. Reinstall the previous version and restore the matching pair of backup files at their original path. Restore linked files and check secrets in the system keychain. Changes made after the backup remain in the newer copy.
+
 ## Choose a build
 
 - **Bashboard** starts with an empty library on a fresh install and keeps existing libraries intact.

@@ -21,7 +21,7 @@ npm run package:cli
 - The Electron check starts a script from the real renderer, sends stdin from a second client using the extension bundle and checks the output in History. It also exercises inline console input, sidebar navigation, scrolling, search, language, theme, the Monaco editor, favorites and drag and drop.
 - The VS Code check installs the generated VSIX into a disposable profile, opens the dashboard and waits for an authenticated connection to the test Agent. Set `VSCODE_EXECUTABLE_PATH` to an existing VS Code executable or let the test download a stable build. On headless Linux prefix the two smoke commands with `xvfb-run -a`.
 - Run desktop from source with `npm run desktop`. Use a temporary `BASHBOARD_CONFIG` when testing. The fixtures in `tests/scripts.json` require the adjacent `tests/scripts/` folder. Copy both to a scratch directory before changing the library.
-- Install a local extension build with `code --install-extension apps/vscode/bashboard-0.16.0.vsix`. Its Agent uses the host runtime with a Node.js fallback. The runtime must support `node:sqlite`. Install Node.js 24 on PATH if the editor's runtime is too old.
+- Install a local extension build with `code --install-extension apps/vscode/bashboard-1.0.0.vsix`. Its Agent uses the host runtime with a Node.js fallback. The runtime must support `node:sqlite`. Install Node.js 24 on PATH if the editor's runtime is too old.
 - Windows packages are NSIS and portable executables. Linux targets AppImage and deb. macOS targets DMG. Desktop packages go into `release/`. The build script disables automatic publishing. The CI matrix builds and tests both clients on each OS.
 - Use `npm run format` before committing source changes.
 
@@ -29,7 +29,7 @@ npm run package:cli
 
 Build first. These checks use a temporary library. Set `BASHBOARD_TEST_AGENT` to an absolute bundled `agent.cjs` to check a package instead of `dist/desktop`.
 
-To check an upgrade between trusted release bundles, run `node --experimental-strip-types tests/smoke/upgrade.ts /path/to/0.15.0/agent.cjs 12 /path/to/0.16.0/agent.cjs`. The middle argument is the old protocol number. The test inspects a live workflow, lets it finish, waits for automatic replacement and checks a restored copy of the JSON and SQLite files.
+To check an upgrade between trusted release bundles, run `node --experimental-strip-types tests/smoke/upgrade.ts /path/to/0.15.0/agent.cjs 12 /path/to/1.0.0/agent.cjs`. The middle argument is the old protocol number. Use 13 for a compatible 0.16.0 Agent to check input from the new client during the live workflow. The test inspects a live workflow, lets it finish, waits for automatic replacement and checks a restored copy of the JSON and SQLite files.
 
 - `npm run smoke:native -- --keychain` creates one random profile secret, restarts the Agent, verifies the value in a child, checks redaction and deletes the profile. On Linux, `bash tests/smoke/secret-service.sh` runs this with a disposable D-Bus session and GNOME Keyring.
 - `npm run smoke:native -- --pty` requires a POSIX host. For a trusted disposable target, use `--ssh ALIAS` or `--docker CONTAINER` in place of `--pty`. The test runs a short interactive shell script and checks quoted arguments and Unicode input. `bash tests/smoke/ssh.sh` starts a loopback-only OpenSSH fixture on Linux under a regular user with ephemeral keys. It requires sshd, ssh, ssh-keygen and a private runtime directory.
@@ -37,13 +37,42 @@ To check an upgrade between trusted release bundles, run `node --experimental-st
 - For VS Code Remote use a disposable trusted project. Install the VSIX on the remote extension host. Set the configuration on that host to a test library, open the sidebar and run Open Dashboard twice. Expect a single tab connected to the same Agent as a CLI using the same remote configuration. A remote extension host may translate the workspace URI to a local `file:` URI. Check the actual host, path and Agent connection.
 - `npm run package:cli` includes the CLI, Agent, PTY, keyring, license and both READMEs. It checks a fresh extraction and writes a per-platform archive and SHA-256 file in `release/`. Windows uses tar.exe to create ZIP files. Unix uses tar and gzip to preserve executable permissions.
 
+## Installer and release checks
+
+The build fails on a version mismatch between the root manifest, npm lockfile and VS Code manifest. `node dist/desktop/bashboard.cjs --version` and `node dist/desktop/agent.cjs --version` print the product version offline. Protocol 13 also works with clients from 0.16.0 and 0.17.0.
+
+Run from the repository root with Node.js 24. Use only trusted, locally built packages. Check OS installers in disposable environments. They install software, create launchers and invoke the platform uninstaller. Both checks use a synthetic library, run a workflow in the installed version, inspect the upgraded Agent and compare library checksums after uninstall.
+
+- Windows PowerShell with a clean installation slot and no running Bashboard instance, using the current user's registry and a unique temporary install directory
+  ```powershell
+  .\tests\smoke\installer-windows.ps1 -Previous 'release\Bashboard Setup 0.16.0.exe' -Current 'release\Bashboard Setup 1.0.0.exe'
+  ```
+- Disposable Debian or Ubuntu root with dependencies installed, no existing Bashboard package and both trusted DEBs in the example paths
+  ```sh
+  bash tests/smoke/installer-linux.sh /fixture/old.deb /fixture/new.deb
+  ```
+- Run `npm run smoke:packaged -- "PATH_TO_RELEASE_EXECUTABLE" "PATH_TO_TEST_EXECUTABLE"` against the unpacked programs. Use a graphical session or Xvfb on Linux. Each executable must connect to its own disposable profile.
+
+### Check the Windows x64 and Linux x64 package set
+
+Stage the current set in a **new directory** outside the builder's output tree. Keep the matching build directories in the checkout for byte comparisons. The full QA set contains the NSIS installer, two Windows portable executables, two AppImages, deb, both VSIX files and both CLI archives. For a release-only set omit all three test packages and add `--public` to both commands. This flag checks local filenames and content only.
+
+```sh
+npm run release:verify -- STAGING_DIRECTORY --write
+npm run release:verify -- STAGING_DIRECTORY
+```
+
+The first command refuses to overwrite a checksum manifest. The second requires the same file set and SHA-256 digests. Both check extension identity, version, bundled code and native modules. They require Windows tar.exe or Unix tar and unzip. On Windows they also check EXE product metadata and report Authenticode status. To require signatures on the release-only set run `npm run release:verify -- STAGING_DIRECTORY --public --require-signed` on Windows. Local unsigned packages fail this last check.
+
+When a signing identity is available, supply it through the release environment. Build again with signing enabled, confirm Authenticode, rerun the installer check and calculate fresh checksums. Keep signing keys and passwords out of the repository. No verification command uploads packages.
+
 ## Test builds
 
 | Command | Result |
 | --- | --- |
 | `npm run desktop:test` | Run Electron from the test bundle |
 | `npm run package:desktop:test` | Build Windows portable, Linux AppImage or macOS DMG under `release/test/` |
-| `npm run package:vscode:test` | Package `dist/test/vscode/bashboard-test-0.16.0.vsix` |
+| `npm run package:vscode:test` | Package `dist/test/vscode/bashboard-test-1.0.0.vsix` |
 | `npm run smoke:editions` | Rebuild both editions, check release isolation and ensure deleted samples stay deleted |
 | `npm run smoke:vscode:test` | Test the packaged test extension with a disposable VS Code profile |
 
