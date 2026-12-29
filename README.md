@@ -7,7 +7,7 @@ Run local scripts from a desktop app or VS Code. Either client works independent
 ## Choose a build
 
 - **Bashboard** starts with an empty library on a fresh install and keeps existing libraries intact.
-- **Bashboard Test** has a separate library in the `Bashboard Test` folder. A new profile includes 30 scripts and nine editable workflows. The scripts cover the six original Bash demos, local interpreters, project tasks and run parameters. Use **Settings → Add examples** in an existing test profile to add missing samples while keeping your edits. Project files go into a new Bashboard-samples directory beside the configuration. Install the matching interpreter or tool to run a sample. Windows PowerShell, CMD and BAT target Windows. Workflow examples require Node.js on PATH. Examples 05 and 06 fail intentionally. In 07 type a name into the second node’s output and press Enter. In 08 fill in the launch form and inspect the next node’s output. The desktop and VS Code test builds share this library. Use **Bashboard Test: Open Dashboard** in the editor. Deleted samples stay deleted until you add examples again.
+- **Bashboard Test** has a separate library in the `Bashboard Test` folder. A new profile includes 32 scripts and ten editable workflows. The scripts cover the six original Bash demos, local interpreters, project tasks and run parameters. Use **Settings → Add examples** in an existing test profile to add missing samples while keeping your edits. Project files go into a new Bashboard-samples directory beside the configuration. Install the matching interpreter or tool to run a sample. Windows PowerShell, CMD and BAT target Windows. Workflow examples require Node.js on PATH. Examples 05 and 06 fail intentionally. In 07 type a name into the second node’s output and press Enter. In 08 fill in the launch form and inspect the next node’s output. The desktop and VS Code test builds share this library. Use **Bashboard Test: Open Dashboard** in the editor. Deleted samples stay deleted until you add examples again.
 
 ## First run
 
@@ -62,7 +62,7 @@ Open **Edit → Run parameters → Add parameter**. Choose a unique key, a label
 - **Text**, **Number**, **Checkbox**, **Choice**, **Path** and **Secret** are available. Numbers support minimum and maximum values. Put each choice on its own line. A path can be entered manually or selected with the file or folder picker. A checkbox passes `true` or `false`.
 - **Argument** appends one value after the fixed arguments. Spaces and quotes stay in that value. An empty optional argument preserves its position. **Environment variable** maps the key `region` to `BASHBOARD_PARAM_REGION`. CMD, batch files, npm, Make and VS Code tasks use the environment for parameters. Read these values as data in your scripts. Copied commands exclude the environment.
 - **Secret** uses a one-time environment value. No default, preview value or clipboard copy is stored. The Agent masks exact matches in new stdout and stderr. Avoid printing transformed secrets. Other defaults are saved in plain text with the script.
-- Desktop and VS Code collect parameters for each configured step before starting any workflow process. A retry reuses that step’s values. The CLI uses defaults. A missing required value prevents an unattended launch. Category runs skip scripts that need input. Stop and run a parameterized script again to supply new values.
+- Desktop and VS Code collect all script and step parameters before starting a workflow or folder selection. Cancel any form to cancel the entire launch. Retries reuse their step’s values. Choose **Processes → Restart** to enter fresh values while the original process continues running. Automatic runs need defaults for all required fields.
 
 In **Bashboard Test**, open **Run form · All field types** to try all six fields. This example reports only whether a demo token was supplied.
 
@@ -106,7 +106,9 @@ Click a node to open the script pane below the graph. **Output** follows the sel
 - **Require approval** pauses a step when its dependencies succeed. Approve once per step in any connected client within 30 minutes. Retries reuse that approval.
 - **Pass output** gives a step the redacted stdout of each direct dependency in `BASHBOARD_STEP_1`, `BASHBOARD_STEP_2`, etc. Numbers match the editor. The Agent strips one trailing line break. Limits are 4 KiB per result and 16 KiB combined. Oversized values or null bytes fail the receiving step before launch. Read values as data and keep secrets out of stdout.
 - The Agent reserves all scripts in the plan until the workflow ends. Close a window or CLI without stopping it. Use **Stop workflow** to cancel all its steps. A workflow supports up to 64 steps, six running at once. SQLite keeps completed workflow runs, their graphs and individual attempt IDs across Agent restarts. Duration includes approvals and retries. Output size includes all attempts. Each attempt uses the script’s own history limit, so an older log may expire while its graph remains. Deleting a workflow removes its stored workflow history and keeps the scripts and their logs. Interrupted work does not resume automatically.
-- The **⋯** menu beside a category previews all its scripts, including hidden ones. **Run** starts idle scripts and **Stop** targets the listed active runs. Both skip scripts reserved by workflows.
+- Start a new workflow with three sequential steps, two parallel branches and a join, or a check followed by approval. Assign a script to each node. On a saved workflow, **⋯ → Use as template** creates an independent graph referencing the same scripts. History and automatic rules stay with the original.
+- Use the **⋯** menu on a folder to choose scripts and workflows in the selected project. Available and independently running scripts start checked. Select a workflow explicitly to include all its steps, even those outside the folder. If two selections share a script, the latest selection wins. **Run** starts idle selections. **Stop** cancels the selected active runs, including pending approvals. **Export folder** includes the whole folder and dependencies regardless of checkboxes.
+- In Bashboard Test open **Folder runs → ⋯** and check **10 · Review a preview**. **Choose a target** is deselected automatically. Leave **Runtime details** checked, run both items, choose a target and approve the second step in the graph.
 
 ## Command line
 
@@ -126,7 +128,13 @@ node bashboard.cjs workflow --name "Release" --detach
 node bashboard.cjs workflow --status
 node bashboard.cjs workflow --approve RUN_ID 3
 node bashboard.cjs workflow --stop RUN_ID
+node bashboard.cjs run "Build" --describe
+node bashboard.cjs workflow --name "Release" --describe
+node bashboard.cjs workflow --history "Release"
+node bashboard.cjs workflow --history "Release" --run RUN_ID
 ```
+
+Use `--describe` to see fields without starting a run. With `run`, `restart` or `workflow`, pass `--params-stdin` and pipe a UTF-8 JSON object up to 1 MiB. Use `{"name":"Ada"}` for one script and `{"2":{"name":"Ada"}}` for step 2 of a saved workflow or inline sequence. Omitted values use defaults. Pipe secrets from a protected source to keep them out of shell history and command arguments. Use `--history` to read retained workflow runs from SQLite.
 
 Identify scripts by ID or unique exact name. Use `--config FILE` for another library. Add `--wait` to run for the exit status, or `--run RUN_ID` to logs for saved output. An inline sequence checks all names and stops on the first failure. Use `--name` for the dependencies of a saved workflow. With `--detach`, the command prints a run ID and exits. Use the run ID for approval and cancellation.
 
@@ -144,7 +152,7 @@ Set `BASHBOARD_CONFIG` or pass `-c PATH` or `--config PATH` to desktop to use a 
 
 - Bashboard reads legacy categories and argument strings. The first library change backs up an existing configuration to `.bak` unless one already exists. Arguments are saved as arrays. Use the original copy to return to the Python client, available in Git at `bde3a06`.
 - On database initialization the Agent imports existing sibling `scripts.json.runs.json` and `settings.json` files once. Both remain on disk.
-- Desktop and VS Code automatically replace an incompatible older Agent when it is idle. With protocols v4–v8 you can inspect active scripts, workflow steps and their latest output. Wait for them to finish, or choose **Stop and update** and confirm the list. This stops the displayed runs and cancels their workflows, including pending approvals and retries. If the task list changes, review it again. With earlier protocols, finish work in the previous version and click **Reconnect**. If the Agent is newer, update your client.
+- Desktop and VS Code automatically replace an incompatible older Agent when it is idle. With protocols v4–v9 you can inspect active scripts, workflow steps and their latest output. Wait for them to finish, or choose **Stop and update** and confirm the list. This stops the displayed runs and cancels their workflows, including pending approvals and retries. If the task list changes, review it again. With earlier protocols, finish work in the previous version and click **Reconnect**. If the Agent is newer, update your client.
 - Agents shipped through 0.6.0 lack the immediate restart command. When upgrading across incompatible protocols from those releases, close old clients for that library and leave the new dashboard open. It reconnects automatically after the old Agent exits following five idle minutes. Versions 0.6.0 and 0.6.1 both use protocol v6 and can share an Agent.
 - Relative file paths resolve from the configuration folder. Relative working directories resolve from the project or the configuration folder. The default working directory is the file's parent for linked files and the project or configuration folder for inline scripts. Running, copying a command or externally editing an inline script creates a temporary file. Save changes while the Agent is running. Normal shutdown removes the temporary file.
 - Copy command targets PowerShell on Windows and POSIX shells on Linux and macOS. It omits per-script environment values. Select `wsl` for Bash on Windows. The System32 `bash.exe` launcher uses WSL automatically. CMD rejects arguments containing double quotes or newlines.

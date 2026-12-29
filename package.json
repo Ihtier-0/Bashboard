@@ -3,7 +3,7 @@
   "private": true,
   "license": "MIT",
   "desktopName": "bashboard-next.desktop",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "type": "module",
   "main": "dist/desktop/main.cjs",
   "scripts": {

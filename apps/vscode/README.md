@@ -27,11 +27,11 @@ Select **+ → New workflow** to create a graph. Use **Next node** or **Parallel
 
 Use **Edit → Run parameters** to add text, numeric, checkbox, choice, path or secret fields. Click **Run** to review the command. Secrets are sent once through the environment and exact matches are masked in output.
 
-This release contains no samples. The separate **Bashboard Test** extension includes 30 example scripts and nine editable workflows and connects to the test desktop library. Run workflow 09, select the second node, choose a color with the arrows and press Enter.
+This release contains no samples. The separate **Bashboard Test** extension includes 32 example scripts and ten editable workflows and connects to the test desktop library. Run workflow 09, select the second node, choose a color with the arrows and press Enter.
 
 To share processes with desktop, set `bashboard.configPath` to the same absolute local path and reload VS Code. Otherwise the extension uses `BASHBOARD_CONFIG` or the platform default. The first client supplies the process environment. A remote extension host has its own files and processes.
 
-Select a workflow to open the graph. Use Undo and Redo when editing the graph. Select a node for the full script pane and type directly into its running console. The Statistics and History tabs above the graph cover the workflow. Completed runs and graphs survive Agent restarts. Use **Workflows** to save sequences or parallel branches, choose retries, pass redacted stdout to dependent steps, and approve or stop a run started from any client. Use the menu beside a category to start idle scripts or stop running ones. Steps reserved by a workflow are excluded.
+Select a workflow to open the graph. Use Undo and Redo when editing the graph. Select a node for the full script pane and type directly into its running console. The Statistics and History tabs above the graph cover the workflow. Completed runs and graphs survive Agent restarts. Use **Workflows** to save sequences or parallel branches, choose retries, pass redacted stdout to dependent steps, and approve or stop a run started from any client. Start a new graph from a built-in template or use **⋯ → Use as template** on a saved workflow to reuse its scripts. The folder menu lets you select scripts and workflows together. Checking a workflow deselects overlapping items. Review all parameter forms before the first task starts. Use **Processes → Restart** to enter fresh values for a running script.
 
 Closing a window leaves scripts and workflows running. **Stop all** asks for confirmation and affects all clients of this configuration. A disconnected Agent exits after five minutes without active scripts or automatic rules.
 
