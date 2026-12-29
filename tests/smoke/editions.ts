@@ -46,7 +46,7 @@ async function check(entry: string, name: string, expected: number, remove = fal
     const { scripts, workflows, preferences } = await snapshot();
     assert.equal(preferences.theme, 'system');
     assert.equal(preferences.vscodeTheme, 'system');
-    if (name === 'extension') assert.equal(workflows.length, 8);
+    if (name === 'extension') assert.equal(workflows.length, 9);
     if (name === 'release') {
       assert.deepEqual(workflows, []);
       await assert.rejects(app.request({ action: 'addExamples' }), /only available/);
@@ -59,8 +59,8 @@ async function check(entry: string, name: string, expected: number, remove = fal
       }
       assert.equal(await app.request({ action: 'addExamples' }), 'present');
       const restored = await snapshot();
-      assert.equal(restored.scripts.length, 29);
-      assert.equal(restored.workflows.length, 8);
+      assert.equal(restored.scripts.length, 30);
+      assert.equal(restored.workflows.length, 9);
       const byId = new Map(restored.scripts.map((s) => [s.id, s]));
       for (const w of restored.workflows)
         for (const step of w.steps) assert.ok(byId.has(step.script), w.name);
@@ -72,12 +72,12 @@ async function check(entry: string, name: string, expected: number, remove = fal
     }
     if (remove) {
       assert.equal(scripts.filter((s) => s.category === 'Quick demos').length, 2);
-      assert.equal(scripts.filter((s) => s.category === 'Test').length, 2);
+      assert.equal(scripts.filter((s) => s.category === 'Test').length, 3);
       const bundle = (await app.request({ action: 'folderData', target: 'library' })) as {
         items: unknown[];
       };
-      assert.equal(bundle.items.length, 37);
-      assert.equal(workflows.length, 8);
+      assert.equal(bundle.items.length, 39);
+      assert.equal(workflows.length, 9);
       const form = scripts.find((s) => s.id === 'demo-inputs')!;
       assert.deepEqual(
         form.parameters?.map((f) => f.type),
@@ -145,6 +145,13 @@ async function check(entry: string, name: string, expected: number, remove = fal
               assert.match(output, formRun ? /Example Person/ : /Hello, Мир!/);
               assert.doesNotMatch(JSON.stringify(await snapshot()), /sample-only-secret/);
             }
+            if (workflow.id === 'demo-flow-terminal') {
+              assert(sent);
+              assert.match(
+                (await snapshot()).scripts.find((s) => s.id === 'demo-terminal')!.log,
+                /Selected: Sky/,
+              );
+            }
             if (workflow.id === 'demo-flow-retry') {
               const step = run.steps[0];
               assert.equal(step.attempts, 2);
@@ -174,6 +181,19 @@ async function check(entry: string, name: string, expected: number, remove = fal
                 id: current.id,
                 runId: run.steps[1].runId,
                 value: 'Мир',
+              });
+              sent = true;
+            }
+          }
+          if (!sent && workflow.id === 'demo-flow-terminal' && run.steps[1].runId) {
+            const row = (await snapshot()).scripts.find((s) => s.id === 'demo-terminal')!;
+            if (row.log.includes('arrow keys')) {
+              assert(row.pty);
+              await app.request({
+                action: 'terminalInput',
+                id: row.id,
+                runId: run.steps[1].runId,
+                value: '\x1b[B\r',
               });
               sent = true;
             }
@@ -217,7 +237,7 @@ async function check(entry: string, name: string, expected: number, remove = fal
         await app.request({ action: 'readSource', id: 'demo-node' }),
         "console.log('edited')",
       );
-      assert.equal((await snapshot()).workflows.length, 8);
+      assert.equal((await snapshot()).workflows.length, 9);
     }
   } catch (error) {
     // This profile belongs only to the fixture. Release a pending stdin or approval on failure.
@@ -237,16 +257,16 @@ try {
   assert(!readFileSync(release, 'utf8').includes('Retry and recover'));
   assert.deepEqual(readFileSync(test), readFileSync(extension));
   await check(release, 'release', 0);
-  await check(extension, 'extension', 29);
-  await check(test, 'test', 29, true);
-  await check(extension, 'test', 28);
+  await check(extension, 'extension', 30);
+  await check(test, 'test', 30, true);
+  await check(extension, 'test', 29);
   writeFileSync(join(dir, 'existing.json'), '[]');
   await check(extension, 'existing', 0);
   createLegacyProfile();
   await check(extension, 'legacy', 6);
-  await check(test, 'legacy', 29);
+  await check(test, 'legacy', 30);
   console.log(
-    'Empty release, all interpreters and project demos, eight workflows with interactive input and run forms, legacy profile restore without overwrite OK',
+    'Empty release, all interpreters and project demos, nine workflows with interactive input and run forms, legacy profile restore without overwrite OK',
   );
 } finally {
   rmSync(dir, { recursive: true, force: true, maxRetries: 5 });

@@ -28,6 +28,48 @@ export async function examples() {
     }
   }
 
+  add(
+    'terminal',
+    'Interactive terminal · PTY',
+    'Test',
+    'node',
+    `const {stdin, stdout} = process;
+if (!stdin.isTTY || !stdout.isTTY) {
+  console.error('Enable Interactive terminal (PTY) in Edit.');
+  process.exit(1);
+}
+const readline = require('node:readline');
+const colors = ['Mint', 'Sky', 'Coral'];
+let choice = 0;
+function draw() {
+  const size = stdout.columns + 'x' + stdout.rows;
+  stdout.write('\\r\\x1b[2K' + size + '  ' +
+    colors.map((color, i) => i === choice ? '\\x1b[7m '+color+' \\x1b[0m' : ' '+color+' ').join(' '));
+}
+console.log('Choose a color with the arrow keys. Press Enter to confirm.');
+readline.emitKeypressEvents(stdin);
+stdin.setRawMode(true);
+stdout.on('resize', draw);
+stdin.on('keypress', (_, key) => {
+  if (key.ctrl && key.name === 'c') {
+    stdin.setRawMode(false);
+    process.exit(130);
+  }
+  if (key.name === 'return' || key.name === 'enter') {
+    stdin.setRawMode(false);
+    stdin.pause();
+    stdout.off('resize', draw);
+    console.log('\\r\\nSelected: ' + colors[choice]);
+    return;
+  }
+  if (['left', 'up'].includes(key.name)) choice = (choice+2)%3;
+  if (['right', 'down'].includes(key.name)) choice = (choice+1)%3;
+  draw();
+});
+draw();`,
+    { pty: true },
+  );
+
   const shells = 'Shells';
   add(
     'sh',
@@ -281,6 +323,11 @@ lines.question('', answer => {
   flow('form', '08 · Run with parameters', [
     step('inputs'),
     step('join', [1], { passOutput: true }),
+  ]);
+  flow('terminal', '09 · Interactive terminal (PTY)', [
+    step('check'),
+    step('terminal', [1]),
+    step('finish', [2]),
   ]);
   return { scripts, workflows };
 }

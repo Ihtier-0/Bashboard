@@ -64,6 +64,7 @@ export function addExamples(
         id,
         name,
         ...(item.parameters ? { parameters: item.parameters } : {}),
+        ...(item.pty ? { pty: true } : {}),
         shell,
         category,
         args,
