@@ -8,12 +8,12 @@ import {
   type ScriptView,
   type Snapshot,
   type ProcessInfo,
-  type Change,
   type RunSummary,
 } from '../../packages/core/model.ts';
 import type { WorkflowRun, StepInput } from '../../packages/core/workflow.ts';
 import type { Values } from '../../packages/core/parameters.ts';
-import { plain } from '../../packages/ui/logs.ts';
+import { plain, levels, type LevelFilter } from '../../packages/ui/logs.ts';
+import { showLogs, type LogOptions } from './logs.ts';
 
 const help = `Bashboard · local script runner
 
@@ -22,7 +22,9 @@ const help = `Bashboard · local script runner
   bashboard run SCRIPT [--wait] [--params-stdin | --describe]
   bashboard stop SCRIPT
   bashboard restart SCRIPT [--params-stdin | --describe]
-  bashboard logs SCRIPT [--run RUN_ID | --follow]
+  bashboard logs SCRIPT [SCRIPT ...] [--follow] [--tail N] [--level INFO|WARN|ERROR|JSON] [--contains TEXT]
+  bashboard logs SCRIPT --history [--tail N]
+  bashboard logs SCRIPT --run RUN_ID [--tail N] [--level LEVEL] [--contains TEXT]
   bashboard stats SCRIPT
   bashboard workflow SCRIPT [SCRIPT ...] [--detach] [--params-stdin | --describe]
   bashboard workflow --list
@@ -37,10 +39,13 @@ Saved workflows use their own dependencies and failure policy. Steps are numbere
 --describe prints parameter definitions and exits without launching anything.
 --params-stdin reads one JSON object from a pipe. Use {"name":"Ada"} for scripts
 and {"2":{"name":"Ada"}} for workflow steps. Use a protected input source for secrets.
+--tail counts matching lines per script. --contains is a case-insensitive literal.
+--follow ends when the selected active runs finish. Use --tail 0 to see new lines only.
 --config (-c) and --json apply to every command. --follow writes plain text only.`;
 
 function parse(args: string[]) {
   const positional: string[] = [];
+  const logs: LogOptions = {};
   let describe = false,
     params = false,
     mode = '',
@@ -57,7 +62,24 @@ function parse(args: string[]) {
       break;
     }
     if (a === '--json') json = true;
-    else if (a === '--detach') detach = true;
+    else if (a === '--level' || a === '--tail' || a === '--contains') {
+      const value = args[++i];
+      if (!value || value.startsWith('--')) throw Error('Missing option value');
+      if (a === '--level') {
+        const level = value.toUpperCase() as LevelFilter;
+        if (logs.level || !levels.includes(level))
+          throw Error('Choose one log level: INFO, WARN, ERROR or JSON.');
+        logs.level = level;
+      } else if (a === '--tail') {
+        if (logs.tail !== undefined || !/^\d+$/.test(value) || !Number.isSafeInteger(+value))
+          throw Error('Use a nonnegative integer for --tail.');
+        logs.tail = Number(value);
+      } else {
+        if (logs.contains || value.length > 512 || /[\r\n]/.test(value))
+          throw Error('Use one search term of up to 512 characters.');
+        logs.contains = value.toLowerCase();
+      }
+    } else if (a === '--detach') detach = true;
     else if (a === '--params-stdin') params = true;
     else if (a === '--describe') describe = true;
     else if (['--list', '--name', '--history', '--status', '--approve', '--stop'].includes(a)) {
@@ -76,7 +98,14 @@ function parse(args: string[]) {
   const [action, ...targets] = positional;
   if (!['list', 'status', 'stats', 'logs', 'run', 'restart', 'stop', 'workflow'].includes(action))
     throw Error(help);
-  if ((mode || detach) && action !== 'workflow') throw Error(help);
+  const logHistory = action === 'logs' && mode === '--history';
+  if ((mode || detach) && action !== 'workflow' && !logHistory) throw Error(help);
+  if (
+    logHistory &&
+    (detach || follow || run || targets.length !== 1 || logs.level || logs.contains)
+  )
+    throw Error(help);
+  if (Object.keys(logs).length && action !== 'logs') throw Error(help);
   if (detach && mode && mode !== '--name') throw Error(help);
   if (
     (params || describe) &&
@@ -101,9 +130,11 @@ function parse(args: string[]) {
       ? targets.length === 0
       : action === 'status'
         ? targets.length <= 1
-        : action === 'workflow'
-          ? workflowArgs
-          : targets.length === 1;
+        : action === 'logs'
+          ? targets.length > 0 && (!run || targets.length === 1)
+          : action === 'workflow'
+            ? workflowArgs
+            : targets.length === 1;
   if (
     !valid ||
     (wait && action !== 'run') ||
@@ -112,7 +143,7 @@ function parse(args: string[]) {
     (follow && (run || json))
   )
     throw Error(help);
-  return { action, targets, config, json, run, follow, wait, mode, detach, params, describe };
+  return { action, targets, config, json, run, follow, wait, mode, detach, params, describe, logs };
 }
 
 function object(value: unknown): value is Record<string, unknown> {
@@ -188,7 +219,7 @@ async function main(args: string[]) {
     console.log(help);
     return;
   }
-  const { action, targets, config, json, run, follow, wait, mode, detach, params, describe } =
+  const { action, targets, config, json, run, follow, wait, mode, detach, params, describe, logs } =
     parse(args);
   const input = params ? await readParams() : undefined;
   const print = (value: unknown) => console.log(JSON.stringify(value, null, json ? 0 : 2));
@@ -343,23 +374,8 @@ async function main(args: string[]) {
       return;
     }
     if (action === 'logs') {
-      const text = run
-        ? String(await client.request({ action: 'runLog', id: s.id, runId: run }))
-        : s.log;
-      if (json) print({ id: s.id, log: text });
-      else process.stdout.write(plain(text));
-      if (follow && s.runId) {
-        const append = (change: Change) => {
-          if (change.kind === 'output' && change.id === s.id)
-            process.stdout.write(plain(change.text));
-        };
-        client.on('change', append);
-        try {
-          await completion(s.id, s.runId);
-        } finally {
-          client.off('change', append);
-        }
-      }
+      if (mode === '--history') return print(s.history.slice(0, logs.tail ?? s.history.length));
+      await showLogs(client, selected, { ...logs, follow, run, json });
       return;
     }
     if (describe) return print({ id: s.id, name: s.name, parameters: s.parameters ?? [] });

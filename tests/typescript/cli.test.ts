@@ -98,6 +98,75 @@ test('CLI controls the existing Agent, reads one history and stops a workflow on
       const history = await cli('workflow', '--history', 'Check');
       assert.equal(history.length, 2);
       assert.equal((await cli('workflow', '--history', 'Check', '--run', runId)).status, 'success');
+      const kept = await cli('logs', 'Good', '--history', '--tail', '2');
+      assert.equal(kept.length, 2);
+      assert.ok(kept.every((r: { id: string }) => !!r.id && !('log' in r)));
+      assert.ok(kept[0].startedAt >= kept[1].startedAt);
+      assert.ok((await cli('logs', 'Good', '--run', kept[0].id)).log.includes('hello Good'));
+      await assert.rejects(cli('logs', 'Good', 'Bad', '--history'));
+      await assert.rejects(cli('logs', 'Good', '--history', '--level', 'INFO'));
+      const combined = await cli('logs', 'Good', 'Bad', '--contains', 'HELLO', '--tail', '1');
+      assert.deepEqual(
+        combined.map((s: { log: string }) => s.log),
+        ['hello Good\n', 'hello Bad\n'],
+      );
+      assert.equal((await cli('logs', 'Good', '--tail', '0')).log, '');
+      assert.equal(
+        (await cli('logs', 'Good', '--run', completed.result.id, '--contains', 'HELLO')).log,
+        'hello Good\n',
+      );
+      await assert.rejects(cli('logs', 'Good', 'Bad', '--run', completed.result.id));
+      await assert.rejects(cli('logs', 's0', 'Good'), /only once/);
+      await assert.rejects(cli('logs', 'Good', '--tail', '-1'));
+      await assert.rejects(cli('stats', 'Good', '--contains', 'ok'));
+      await assert.rejects(cli('logs', 'Good', '--level', 'invalid'));
+      for (const id of ['left', 'right']) {
+        await c.request({
+          action: 'save',
+          script: { ...scripts[0], id, name: id, path: '', args: [] },
+          content: {
+            original: null,
+            value:
+              "console.log('WARN initial');process.stdout.write('WA');process.stdin.once('data',()=>{console.log('RN finished');process.exit(0)});setTimeout(()=>process.exit(1),10000)",
+          },
+        });
+        await c.request({ action: 'run', id });
+      }
+      const watching = promisify(execFile)(
+        process.execPath,
+        [
+          resolve('dist/desktop/bashboard.cjs'),
+          '--config',
+          config,
+          'logs',
+          'left',
+          'right',
+          '--follow',
+          '--level',
+          'warn',
+        ],
+        { env: { ...process.env, HOME: dir, LOCALAPPDATA: dir }, timeout: 15000 },
+      );
+      let received = '';
+      watching.child.stdout!.on('data', (data) => {
+        received += data;
+      });
+      for (
+        let i = 0;
+        i < 200 &&
+        (!received.includes('[left] WARN initial') || !received.includes('[right] WARN initial'));
+        i++
+      )
+        await new Promise((r) => setTimeout(r, 25));
+      await c.request({ action: 'input', id: 'left', value: 'done' });
+      await c.request({ action: 'input', id: 'right', value: 'done' });
+      const lines = (await watching).stdout.trim().split('\n').sort();
+      assert.deepEqual(lines, [
+        '[left] WARN finished',
+        '[left] WARN initial',
+        '[right] WARN finished',
+        '[right] WARN initial',
+      ]);
       const form = {
         ...scripts[0],
         id: 'form',
