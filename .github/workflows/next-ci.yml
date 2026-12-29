@@ -38,6 +38,12 @@ jobs:
       - run: npm run package:cli
       - run: npm run package:desktop
       - run: npm run package:desktop:test
+      - name: Launch both packaged desktops (Windows)
+        if: runner.os == 'Windows'
+        run: npm run smoke:packaged -- "release/win-unpacked/Bashboard.exe" "release/test/win-unpacked/Bashboard Test.exe"
+      - name: Launch both packaged desktops (Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run smoke:packaged -- release/linux-unpacked/bashboard-next release/test/linux-unpacked/bashboard-test
       - name: Verify both disk images and test their Agents
         if: runner.os == 'macOS'
         run: bash tests/smoke/dmg.sh
