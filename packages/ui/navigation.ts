@@ -11,6 +11,7 @@ export type FlowSelection = {
   plan?: string;
   run?: string;
   node?: number;
+  timeline?: boolean;
   create?: boolean;
   template?: string;
 };

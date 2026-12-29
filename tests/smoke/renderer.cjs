@@ -163,6 +163,9 @@ async function run() {
   await click('.wf-start');
   await waitFor("!!document.querySelector('.wf-approve')");
   await capture('workflow-approval');
+  await click('.wf-tabs [data-view=Timeline]');
+  await waitFor("!!document.querySelector('.time-approval.time-span')");
+  await click('.wf-tabs [data-view=Graph]');
   await click('.script:not(.flow-entry) .script-label');
   await waitFor("!!document.querySelector('.flow-icon.approval')");
   await waitFor(
@@ -199,11 +202,19 @@ async function run() {
   await waitFor(
     "document.querySelector('.script-pane .view-lines')?.textContent.includes('waiting')",
   );
-  await click('.wf-tabs button:nth-child(2)');
+  await click('.wf-tabs [data-view=Statistics]');
   await waitFor(
     "document.querySelectorAll('.workflows .bar-slot').length===1 && !document.querySelector('.script-pane')",
   );
   await capture('workflow-statistics');
+  await contents.executeJavaScript(
+    "const chartMetric=key=>{const el=document.querySelector('.chart-head select');el.value=key;el.dispatchEvent(new Event('change',{bubbles:true}))};chartMetric('Peak parallelism')",
+  );
+  await waitFor("document.querySelector('.metric:nth-child(3) strong')?.textContent==='1'");
+  await contents.executeJavaScript("chartMetric('Approval wait')");
+  await waitFor(
+    "document.querySelector('.metric:nth-child(3) strong')?.textContent!=='—' && document.querySelector('.scale')?.textContent.includes('s')",
+  );
   await click('.workflows .bar-slot');
   await waitFor(
     "document.querySelector('.script-pane .xterm-rows')?.textContent.includes('received:from-extension')",
@@ -236,6 +247,11 @@ async function run() {
   await waitFor("document.querySelector('.compare-table').textContent.includes('190 ms')");
   await contents.executeJavaScript("choose('.chart-head select','Peak RAM')");
   await waitFor("document.querySelector('.scale')?.textContent.includes('MiB')");
+  await waitFor(
+    "document.querySelector('.metric:nth-child(3) strong')?.textContent.includes('MiB') && document.querySelector('.run-extras b')?.textContent.includes('MiB')",
+  );
+  await contents.executeJavaScript("document.querySelector('.insights').scrollTop=0");
+  await capture('memory-statistics');
   await contents.executeJavaScript("choose('.run-filters select:nth-child(2)','failed')");
   await waitFor("document.querySelectorAll('.bar-slot').length===2");
   await click('.run-filters .reset');
@@ -1017,6 +1033,68 @@ async function run() {
   await waitFor(
     "document.body.dataset.theme==='light' && background('body')==='rgb(255, 228, 239)'",
   );
+  const timedSteps = [];
+  for (const [name, value] of [
+    ['Build assets', "setTimeout(()=>console.log('Assets ready'),380)"],
+    [
+      'Check service',
+      "const n=Number(process.env.BASHBOARD_ATTEMPT);console.log('Try '+n);setTimeout(()=>process.exit(n===1?1:0),230)",
+    ],
+    ['Publish preview', "setTimeout(()=>console.log('Preview ready'),220)"],
+  ]) {
+    const script = await rpc({
+      action: 'save',
+      script: { ...item, id: '', name, parameters: [] },
+      content: { original: null, value },
+    });
+    const index = timedSteps.length;
+    timedSteps.push({
+      script,
+      after: index === 2 ? [1, 2] : [],
+      retries: index === 1 ? 1 : 0,
+      confirm: index === 2,
+      passOutput: false,
+    });
+  }
+  const timedPlan = await rpc({
+    action: 'saveWorkflow',
+    plan: { name: 'Preview pipeline', steps: timedSteps, failFast: true },
+  });
+  await rpc({ action: 'runWorkflow', id: timedPlan, revision: 1 });
+  await waitFor(
+    "[...document.querySelectorAll('.flow-entry .script-label')].some(el=>el.textContent.includes('Preview pipeline'))",
+  );
+  await contents.executeJavaScript(
+    "[...document.querySelectorAll('.flow-entry .script-label')].find(el=>el.textContent.includes('Preview pipeline')).click()",
+  );
+  await click('.wf-tabs [data-view=Timeline]');
+  await waitFor(
+    "!!document.querySelector('.time-span.time-retry')&&!!document.querySelector('.wf-approve')",
+  );
+  await delay(350);
+  await click('.wf-approve');
+  await waitFor(
+    "!!document.querySelector('.wf-run.success') && document.querySelector('.time-peak b')?.textContent==='2'",
+  );
+  await click('.time-row[data-node="2"] [data-attempt="1"]');
+  await waitFor(
+    "document.querySelector('.wf-attempt')?.value==='1'&&document.querySelector('.wf-inspector .xterm-rows')?.textContent.includes('Try 1')",
+  );
+  await waitFor("!!document.querySelector('.node-head .status.failed')");
+  await capture('workflow-timeline');
+  await click('.time-row[data-node="2"] [data-attempt="2"]');
+  await waitFor(
+    "document.querySelector('.wf-attempt')?.value==='2'&&document.querySelector('.wf-inspector .xterm-rows')?.textContent.includes('Try 2')",
+  );
+  await contents.executeJavaScript("pickOption('.wf-attempt','1')");
+  await waitFor(
+    "document.querySelector('.time-row[data-node=\"2\"] [data-attempt=\"1\"]')?.getAttribute('aria-pressed')==='true'",
+  );
+  await click('.wf-tabs [data-view=Graph]');
+  await waitFor(
+    "document.querySelector('.wf-inspector .xterm-rows')?.textContent.includes('Try 1')",
+  );
+  console.log('Timeline, parallel work, approval, retry, attempt picker and node logs OK');
   const searchId = await rpc({
     action: 'save',
     script: { ...item, id: '', name: 'Build events', parameters: [] },
@@ -1326,6 +1404,23 @@ async function checkWebviews(snapshot) {
     );
     await check(output + ".includes('second log')");
     snapshot.workflows = [];
+    await evaluate("document.querySelector('.wf-tabs [data-view=Timeline]').click()");
+    await check("document.querySelector('.time-key')?.textContent.includes('Partial timeline')");
+    await evaluate(
+      "window.historyRows=Array.from({length:34},(_,i)=>({...window.historyRows[0],id:'batch-'+i,finishedAt:200-i,peakParallel:i<31?2:undefined}));document.querySelector('.wf-tabs [data-view=Statistics]').click()",
+    );
+    await check("document.querySelectorAll('.bar-slot').length===30");
+    await evaluate(
+      "const series=document.querySelector('.chart-head select');series.value='Peak parallelism';series.dispatchEvent(new Event('change',{bubbles:true}))",
+    );
+    await check("document.querySelector('.readout')?.textContent.includes('31 / 34')");
+    await evaluate("document.querySelector('.chart-pages button:first-child').click()");
+    await check(
+      "document.querySelectorAll('.bar-slot').length===4&&document.querySelectorAll('.bar.unmeasured').length===3",
+    );
+    await check("document.querySelector('.metric:nth-child(3) strong')?.textContent==='2'");
+    await evaluate("document.querySelector('.chart-pages button:last-child').click()");
+    await check("document.querySelectorAll('.bar-slot').length===30");
     await publish();
     await evaluate(
       "const filterInput=document.querySelector('.search input');filterInput.focus();document.execCommand('insertText',false,'Retry twice')",

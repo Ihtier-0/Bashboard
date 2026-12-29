@@ -29,6 +29,8 @@ export function ScriptPane({
   current,
   node,
   step,
+  pinned,
+  setPinned,
   snap,
   t,
   clock,
@@ -42,15 +44,31 @@ export function ScriptPane({
   allowDiscard,
   edit,
   command: dispatch,
-}: ScriptContext & { current: ScriptView; node?: number; step?: StepRun }) {
+}: ScriptContext & {
+  current: ScriptView;
+  node?: number;
+  step?: StepRun;
+  pinned?: number;
+  setPinned?: (value: number | undefined) => void;
+}) {
   const [tab, setTab] = useState('Output'),
-    [pinned, setPinned] = useState<number>(),
     [past, setPast] = useState(''),
     [source, setSource] = useState<string | null>(null);
   const { scripts, preferences: pref } = snap;
   const isRunning = (s: ScriptView) => s.status === 'running' || s.status === 'waiting';
   const command = (action: Parameters<typeof dispatch>[0]) => dispatch(action, current.id);
   const selectedRun = current?.history.find((r) => r.id === past);
+  const previousAttempt =
+    tab === 'Output' && step && pinned && pinned < step.attempts ? pinned : undefined;
+  const shown = previousAttempt
+    ? step?.intervals?.find((s) => s.kind === 'attempt' && s.attempt === previousAttempt)
+    : undefined;
+  const status = previousAttempt
+    ? ((shown?.kind === 'attempt'
+        ? shown.status
+        : current.history.find((r) => r.id === step?.attemptIds?.[previousAttempt - 1])?.status) ??
+      'failed')
+    : (step?.status ?? current.status);
 
   const original = useRef<string | undefined>(undefined);
 
@@ -172,13 +190,14 @@ export function ScriptPane({
               </p>
             )}
           </div>
-          <span className={'status ' + (step?.status ?? current.status)}>
+          <span className={'status ' + status}>
+            {previousAttempt && t('Attempt') + ' ' + previousAttempt + ' · '}
             {t(
-              step?.status === 'running' && current.status === 'waiting'
+              status === 'running' && current.status === 'waiting'
                 ? 'waiting'
-                : step?.status === 'approval'
+                : status === 'approval'
                   ? 'Approval needed'
-                  : (step?.status ?? current.status),
+                  : status,
             )}
           </span>
         </header>
@@ -242,7 +261,7 @@ export function ScriptPane({
       </nav>
 
       {tab === 'Output' &&
-        (step ? (
+        (step && setPinned ? (
           <NodeLog
             {...{ step, script: current, t, output, pinned, setPinned, clock }}
             clear={() => command('clear')}

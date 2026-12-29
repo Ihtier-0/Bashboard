@@ -1,0 +1,284 @@
+.wf-timeline {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 160px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  --labels: clamp(158px, 25cqw, 248px);
+  --amber: #e6ad4f;
+  --ok: #38b88b;
+}
+body[data-theme='light'] .wf-timeline {
+  --amber: #996400;
+  --ok: #168262;
+}
+.time-key,
+.time-readout {
+  padding: 8px 13px;
+  background: var(--panel);
+  color: var(--muted);
+}
+.time-key {
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 4px 17px;
+  flex-wrap: wrap;
+}
+.time-key span,
+.time-label small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.time-key b {
+  color: var(--text);
+  font-weight: 600;
+}
+.time-key i {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: var(--phase);
+}
+.time-peak {
+  margin-left: auto;
+}
+.time-readout {
+  border-top: 1px solid var(--border);
+  font-size: 11px;
+}
+.time-viewport {
+  container: timeline / size;
+  flex: 1;
+  overflow: auto;
+  min-height: 0;
+  scrollbar-color: var(--border) transparent;
+}
+.time-grid {
+  min-width: 460px;
+}
+.time-axis,
+.time-row {
+  display: grid;
+  grid-template-columns: var(--labels) minmax(0, 1fr);
+  padding-right: 15px;
+}
+.time-axis {
+  font-size: 11px;
+  color: var(--muted);
+  padding-block: 6px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  position: sticky;
+  top: 0;
+  z-index: 4;
+}
+.time-axis > span {
+  padding-left: 12px;
+}
+.time-axis > div {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+}
+.time-axis > div span:not(:first-child, :last-child) {
+  position: absolute;
+  transform: translateX(-50%);
+}
+.time-axis > div span:nth-child(2) {
+  left: 25%;
+}
+.time-axis > div span:nth-child(3) {
+  left: 50%;
+}
+.time-axis > div span:nth-child(4) {
+  left: 75%;
+}
+.time-row {
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+}
+.time-row.chosen {
+  background: color-mix(in srgb, var(--accent) 7%, var(--bg));
+  box-shadow: inset 3px 0 var(--accent);
+}
+.time-row:hover {
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg));
+}
+.time-label {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 8px;
+  border: 0;
+  padding: 7px 12px;
+  background: none;
+  color: inherit;
+  min-width: 0;
+}
+.time-label > span {
+  min-width: 0;
+}
+.time-label strong,
+.time-label small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.time-label strong {
+  display: block;
+  font-weight: 600;
+}
+.time-label small,
+.time-number {
+  font-size: 11px;
+  color: var(--muted);
+}
+.time-number {
+  flex: none;
+}
+.time-row.chosen .time-number {
+  color: var(--accent);
+}
+.time-label .dot {
+  width: 6px;
+  height: 6px;
+}
+.time-track {
+  position: relative;
+  border-right: 1px solid var(--border);
+  background: linear-gradient(to right, var(--border) 1px, transparent 1px) left top/25% 100%;
+}
+.time-active,
+.time-success {
+  --phase: var(--ok);
+}
+.time-running {
+  --phase: var(--accent);
+}
+.time-failed {
+  --phase: var(--danger);
+}
+.time-cancelled {
+  --phase: var(--muted);
+}
+.time-approval {
+  --phase: var(--amber);
+}
+.time-retry {
+  --phase: var(--blue);
+}
+.time-track .time-span {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  height: 23px;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 0;
+  min-width: 5px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--phase) 30%, var(--bg));
+  color: var(--text);
+  border: 1px solid var(--phase);
+  font-size: 11px;
+  container-type: inline-size;
+}
+.time-span span,
+.time-span small {
+  display: none;
+  pointer-events: none;
+  white-space: nowrap;
+  font-size: inherit;
+}
+@container (32px <= width < 105px) {
+  .time-span small {
+    display: block;
+  }
+}
+@container (min-width:105px) {
+  .time-span[data-kind='attempt'] span {
+    display: block;
+  }
+}
+@container (min-width:212px) {
+  .time-span:not([data-kind='attempt']) span {
+    display: block;
+  }
+}
+.time-track .time-span:not([data-kind='attempt']) {
+  background:
+    repeating-linear-gradient(
+      120deg,
+      transparent 0px 4px,
+      color-mix(in srgb, var(--phase) 13%, transparent) 4px 7px
+    ),
+    color-mix(in srgb, var(--phase) 10%, var(--bg));
+  border-style: dashed;
+  height: 19px;
+}
+.time-track .time-span[aria-pressed='true'],
+.time-track .time-span:is(:hover, :focus-visible) {
+  outline: 1px solid var(--phase);
+  outline-offset: 2px;
+  z-index: 1;
+}
+.time-track .time-span:is(:hover, :focus-visible) {
+  outline-color: var(--text);
+  z-index: 2;
+}
+@container (max-width:620px) {
+  .time-key {
+    font-size: 11px;
+    gap: 2px 9px;
+    padding: 5px 8px;
+  }
+  .time-key span {
+    gap: 4px;
+  }
+  .time-readout {
+    padding: 5px 8px;
+  }
+  .wf-bar .wf-history {
+    flex: 1;
+    min-width: 100px;
+  }
+  .time-peak {
+    margin-left: 0;
+  }
+}
+
+@container timeline (max-height:179px) {
+  .time-label {
+    padding-block: 3px;
+    line-height: 1.35;
+  }
+  .time-axis {
+    padding-block: 3px;
+  }
+}
+@container timeline (max-height:130px) {
+  .time-label {
+    padding-block: 2px;
+    line-height: 1.2;
+  }
+  .time-axis {
+    padding-block: 2px;
+  }
+}
+@container (max-width:540px) {
+  .wf-tabs {
+    flex-wrap: wrap;
+    gap: 2px;
+  }
+  .wf-tabs button {
+    font-size: 12px;
+    padding: 5px 6px;
+  }
+}

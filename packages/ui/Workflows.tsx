@@ -16,6 +16,7 @@ import {
 import type { Snapshot } from '../core/model.ts';
 import type { FlowSelection } from './navigation.ts';
 import { WorkflowGraph } from './WorkflowGraph.tsx';
+import { Timeline } from './Timeline.tsx';
 import { ScriptPane, type ScriptContext } from './ScriptPane.tsx';
 import { FlowIcon } from './WorkflowList.tsx';
 import { removeNode, toggleParent } from './workflow-layout.ts';
@@ -66,13 +67,16 @@ export function Workflows({
   const records = snap.workflowRuns.filter((r) =>
     flow.plan ? r.workflowId === flow.plan : r.id === flow.run,
   );
-  const [page, setPage] = useState<'Graph' | 'Statistics' | 'History'>('Graph');
+  const [page, setPage] = useState<'Graph' | 'Timeline' | 'Statistics' | 'History'>(
+    flow.timeline && flow.run ? 'Timeline' : 'Graph',
+  );
+  const showingRun = page === 'Graph' || page === 'Timeline';
   const [history, setHistory] = useState<WorkflowSummary[]>();
   const [archive, setArchive] = useState<WorkflowRun | null>();
   const recent = records.find((r) => r.id === flow.run);
   const completed = records.find((r) => r.finishedAt)?.id;
   useEffect(() => {
-    if (page === 'Graph' || !saved) return;
+    if (showingRun || !saved) return;
     let stale = false;
     void execute({ action: 'workflowHistory', id: saved.id }).then((result) => {
       if (!stale) setHistory(Array.isArray(result) ? result : []);
@@ -98,6 +102,8 @@ export function Workflows({
     flow.create ? newDraft(snap, flow.template, t) : undefined,
   );
   const [focus, setFocus] = useState(flow.node);
+  const [pinned, setPinned] = useState<{ node: number; attempt: number }>();
+  const [outputKey, setOutputKey] = useState(0);
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState('');
   const [confirm, setConfirm] = useState<'delete' | 'discard'>();
@@ -152,6 +158,15 @@ export function Workflows({
           ? steps.length - 1
           : 0);
   const index = focus !== undefined && steps[focus] ? focus : fallback;
+  const attempt = pinned?.node === index ? pinned.attempt : undefined;
+  function inspect(node: number, attempt?: number) {
+    void guard(() => {
+      setFocus(node);
+      setPinned(attempt ? { node, attempt } : undefined);
+      // Selecting a timed attempt always returns to its Output tab.
+      setOutputKey((k) => k + 1);
+    });
+  }
   const step = steps[index],
     result = results?.[index];
   const script = (id: string) => scripts.find((s) => s.id === id);
@@ -376,22 +391,27 @@ export function Workflows({
           {prompt}
         </div>
       )}
-      {!draft && saved && (
+      {!draft && (saved || run) && (
         <nav className="wf-tabs" aria-label={t('Workflows')}>
-          {(['Graph', 'Statistics', 'History'] as const).map((item) => (
-            <button
-              key={item}
-              className={page === item ? 'active' : ''}
-              onClick={() => {
-                if (page !== item) void guard(() => setPage(item));
-              }}
-            >
-              {t(item)}
-            </button>
-          ))}
+          {(['Graph', 'Timeline', 'Statistics', 'History'] as const)
+            .filter((item) => item === 'Graph' || (item === 'Timeline' ? !!run : !!saved))
+            .map((item) => (
+              <button
+                key={item}
+                data-view={item}
+                className={page === item ? 'active' : ''}
+                onClick={() => {
+                  if (page === item) return;
+                  if (showingRun && (item === 'Graph' || item === 'Timeline')) setPage(item);
+                  else void guard(() => setPage(item));
+                }}
+              >
+                {t(item)}
+              </button>
+            ))}
         </nav>
       )}
-      {page !== 'Graph' && saved && !draft ? (
+      {!showingRun && saved && !draft ? (
         history ? (
           <Runs
             workflow
@@ -481,14 +501,21 @@ export function Workflows({
                     value={run?.id ?? ''}
                     onChange={(e) => {
                       const id = e.target.value;
-                      void guard(() => select({ plan: flow.plan, run: id || undefined }));
+                      void guard(() =>
+                        select({
+                          plan: flow.plan,
+                          run: id || undefined,
+                          ...(id && page === 'Timeline' ? { timeline: true } : {}),
+                        }),
+                      );
                     }}
                   >
                     {saved && <option value="">{t('Definition')}</option>}
                     <optgroup label={t('Workflow history')}>
                       {records.map((r) => (
                         <option key={r.id} value={r.id}>
-                          {t('Run')} · {new Date(r.startedAt).toLocaleTimeString()} ·{' '}
+                          {t('Started')} ·{' '}
+                          {new Date(r.startedAt).toLocaleString(snap.preferences.language)} ·{' '}
                           {r.status === 'stopping' ? t('Stopping') : t(r.status)}
                         </option>
                       ))}
@@ -521,19 +548,32 @@ export function Workflows({
               </>
             )}
           </div>
-          <WorkflowGraph
-            waiting={waiting}
-            t={t}
-            steps={steps}
-            names={names}
-            results={results}
-            selected={index}
-            select={(node) => {
-              if (draft || node === index) setFocus(node);
-              else void guard(() => setFocus(node));
-            }}
-            connect={draft ? connect : undefined}
-          />
+          {page === 'Timeline' && run && !draft ? (
+            <Timeline
+              {...{ run, scripts, t, clock, waiting }}
+              selected={index}
+              pinned={attempt}
+              select={inspect}
+            />
+          ) : (
+            <WorkflowGraph
+              waiting={waiting}
+              t={t}
+              steps={steps}
+              names={names}
+              results={results}
+              selected={index}
+              select={(node) => {
+                if (draft || node === index) setFocus(node);
+                else
+                  void guard(() => {
+                    setPinned(undefined);
+                    setFocus(node);
+                  });
+              }}
+              connect={draft ? connect : undefined}
+            />
+          )}
           <div
             className="wf-resize"
             role="separator"
@@ -662,8 +702,12 @@ export function Workflows({
               </div>
             ) : current ? (
               <ScriptPane
-                key={reset + ':' + index + ':' + current.id}
+                key={reset + ':' + index + ':' + current.id + ':' + outputKey}
                 {...context}
+                pinned={attempt}
+                setPinned={(value) =>
+                  setPinned(value ? { node: index, attempt: value } : undefined)
+                }
                 current={current}
                 node={index + 1}
                 step={result}
