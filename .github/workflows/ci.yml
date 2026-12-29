@@ -1,5 +1,10 @@
 name: Bashboard CI
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -20,11 +25,20 @@ jobs:
         with:
           node-version: '24'
           cache: npm
+      - name: Check that the release tag matches the package version
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          [[ "$GITHUB_REF_NAME" == "v$version" ]] || { echo "Expected v$version"; exit 1; }
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
-      - run: xvfb-run -a npm run smoke:desktop
+      - name: Run desktop with the runner's installed Chromium sandbox
         if: runner.os == 'Linux'
+        run: |
+          test -u /opt/google/chrome/chrome-sandbox
+          ln -sf /opt/google/chrome/chrome-sandbox node_modules/electron/dist/chrome-sandbox
+          xvfb-run -a npm run smoke:desktop
       - run: npm run smoke:desktop
         if: runner.os != 'Linux'
       - run: npm run smoke:editions
@@ -49,7 +63,11 @@ jobs:
         run: npm run smoke:packaged -- "release/win-unpacked/Bashboard.exe" "release/test/win-unpacked/Bashboard Test.exe"
       - name: Launch both packaged desktops (Linux)
         if: runner.os == 'Linux'
-        run: xvfb-run -a npm run smoke:packaged -- release/linux-unpacked/bashboard-next release/test/linux-unpacked/bashboard-test
+        run: |
+          for app in release/linux-unpacked release/test/linux-unpacked; do
+            ln -sf /opt/google/chrome/chrome-sandbox "$app/chrome-sandbox"
+          done
+          xvfb-run -a npm run smoke:packaged -- release/linux-unpacked/bashboard-next release/test/linux-unpacked/bashboard-test
       - name: Verify both disk images and test their Agents
         if: runner.os == 'macOS'
         run: bash tests/smoke/dmg.sh
@@ -58,22 +76,47 @@ jobs:
         if: runner.os == 'Linux'
       - run: npm run smoke:vscode:test
         if: runner.os != 'Linux'
-      - run: npm run package:vscode
+      - name: Package the VSIX for this runner's native PTY and keyring
+        run: |
+          target=$(node -p 'process.platform + "-" + process.arch')
+          npm run package:vscode -- --target "$target"
+          echo "BASHBOARD_VSIX_TARGET=$target" >> "$GITHUB_ENV"
       - run: xvfb-run -a npm run smoke:vscode
         if: runner.os == 'Linux'
       - run: npm run smoke:vscode
         if: runner.os != 'Linux'
+      - name: Check release file set
+        run: bash .github/stage-release.sh
       - uses: actions/upload-artifact@v7
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
         with:
-          retention-days: 1
           name: bashboard-${{ runner.os }}
-          path: |
-            release/Bashboard-CLI-*.zip
-            release/Bashboard-CLI-*.tar.gz
-            release/Bashboard-CLI-*.sha256
-            release/*.exe
-            release/*.dmg
-            release/*.AppImage
-            release/*.deb
-            apps/vscode/*.vsix
+          path: dist/release-assets/
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  release:
+    if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
+    needs: test-build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: bashboard-*
+          merge-multiple: true
+          path: assets
+      - name: Publish verified builds and generated release notes
+        working-directory: assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # Windows and Linux each supply four packages, macOS supplies three.
+          files=(*)
+          [[ ${#files[@]} == 11 ]]
+          sha256sum "${files[@]}" > "Bashboard-${GITHUB_REF_NAME#v}-SHA256.txt"
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
+            --title "Bashboard $GITHUB_REF_NAME" ./*

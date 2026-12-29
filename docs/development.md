@@ -67,7 +67,15 @@ On Debian or Ubuntu run as root with dependencies installed.
 bash tests/smoke/installer-linux.sh release/upgrade/bashboard-next_0.16.0_amd64.deb release/bashboard-next_1.0.0_amd64.deb
 ```
 
-## Verify a Windows and Linux x64 release
+## GitHub Releases
+
+Pushes to branches, pull requests and manual runs build and test both editions on Windows, Linux and macOS. These runs check the release file set locally on each runner and upload no artifacts.
+
+Only a pushed `v*` tag that matches the version in the manifests can publish. For example, `v1.0.0` requires version `1.0.0`. After all three jobs pass, the release job attaches the production desktop packages, CLI archives, platform-specific VSIX files and a combined SHA-256 manifest to the existing tag with generated notes. Each VSIX targets the runner's OS and architecture because the Agent uses native modules. The intermediate Actions artifacts for tag builds expire after one day.
+
+This workflow never creates a tag or publishes to the VS Code Marketplace. Test packages stay on the runners.
+
+## Verify a local Windows and Linux x64 release
 
 Stage the NSIS installer, two portable executables, two AppImages, DEB, both VSIX files and both CLI archives in a fresh directory. Keep the matching build directories for byte comparisons.
 

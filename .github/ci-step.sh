@@ -9,7 +9,7 @@ else
   status=$?
 fi
 # Escape workflow command data, including newlines in assertion diffs.
-message=$(tail -n 40 "$log" | tail -c 4000)
+message=$(tail -n 110 "$log" | tail -c 10000)
 message=${message//'%'/'%25'}
 message=${message//$'\r'/'%0D'}
 message=${message//$'\n'/'%0A'}
