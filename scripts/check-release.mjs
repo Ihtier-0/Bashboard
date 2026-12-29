@@ -46,7 +46,7 @@ assert.deepEqual(
 function member(file, entry) {
   const posixZip = !windows && /\.(vsix|zip)$/.test(file);
   return execFileSync(
-    posixZip ? 'unzip' : windows ? 'tar.exe' : 'tar',
+    posixZip ? 'unzip' : windows ? join(process.env.SystemRoot, 'System32', 'tar.exe') : 'tar',
     [posixZip ? '-p' : '-xOf', file, entry],
     { maxBuffer: 24 * 1024 * 1024, windowsHide: true },
   );

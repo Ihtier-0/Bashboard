@@ -9,6 +9,7 @@ permissions:
   contents: read
 jobs:
   test-build:
+    timeout-minutes: 20
     defaults:
       run:
         shell: bash .github/ci-step.sh {0}

@@ -3,11 +3,15 @@
 set -euo pipefail
 log=$(mktemp)
 trap 'rm -f -- "$log"' EXIT
-if bash --noprofile --norc -eo pipefail "$1" 2>&1 | tee "$log"; then
+# A detached Electron helper may inherit stdout after the step exits. A file
+# keeps the command's exit status independent of when that helper closes a pipe.
+if bash --noprofile --norc -eo pipefail "$1" >"$log" 2>&1; then
+  cat "$log"
   exit 0
 else
   status=$?
 fi
+cat "$log"
 # Escape workflow command data, including newlines in assertion diffs.
 # GitHub truncates long annotations. Keep the error and stack instead of the
 # last passing tests. Print a useful failure even for a silent shell assertion.

@@ -31,6 +31,9 @@ async function run() {
   const win = BrowserWindow.getAllWindows()[0];
   const contents = win.webContents;
   const click = async (selector) => {
+    await waitFor(
+      `document.querySelector(${JSON.stringify(selector)})?.matches(':not(:disabled)')`,
+    );
     await contents.executeJavaScript(`document.querySelector(${JSON.stringify(selector)}).click()`);
     await delay(80);
   };
@@ -244,7 +247,7 @@ async function run() {
   await contents.executeJavaScript(
     `const choose=(sel,value)=>{const el=document.querySelector(sel);el.value=value;el.dispatchEvent(new Event('change',{bubbles:true}))};choose('.compare-picks select','past-1')`,
   );
-  await waitFor("document.querySelector('.compare-table').textContent.includes('190 ms')");
+  await waitFor("document.querySelector('.compare-table')?.textContent.includes('190 ms')");
   await contents.executeJavaScript("choose('.chart-head select','Peak RAM')");
   await waitFor("document.querySelector('.scale')?.textContent.includes('MiB')");
   await waitFor(
@@ -334,8 +337,9 @@ async function run() {
   }
   await contents.executeJavaScript("enterLimit('1')");
   await click('.settings .bare');
+  await waitFor("!document.querySelector('.settings')");
   await click('.settings-button');
-  await waitFor("document.querySelector('#retention').value==='100'");
+  await waitFor("document.querySelector('#retention')?.value==='100'");
   await contents.executeJavaScript("enterLimit('136')");
   await waitFor(
     "document.querySelector('#retention').value==='136' && !document.querySelector('.settings .primary').disabled",
@@ -344,8 +348,9 @@ async function run() {
   contents.sendInputEvent({ type: 'keyUp', keyCode: 'Up' });
   await waitFor("document.querySelector('#retention').value==='137'");
   await click('.settings .primary');
+  await waitFor("!document.querySelector('.settings')");
   await click('.settings-button');
-  await waitFor("document.querySelector('#retention').value==='137'");
+  await waitFor("document.querySelector('#retention')?.value==='137'");
   await contents.executeJavaScript(
     `const lang=document.querySelector('#language');lang.value='ru';lang.dispatchEvent(new Event('change',{bubbles:true}));`,
   );
@@ -363,10 +368,11 @@ async function run() {
   contents.sendInputEvent({ type: 'keyUp', keyCode: 'Enter' });
   await waitFor("!document.querySelector('.settings')");
   await click('.settings-button');
-  await waitFor("document.querySelector('#retention').value==='38'");
+  await waitFor("document.querySelector('#retention')?.value==='38'");
   await click('.theme-option.light');
   await waitFor("document.documentElement.lang==='ru'&&document.body.dataset.theme==='light'");
   await click('.settings .primary');
+  await waitFor("!document.querySelector('.settings')");
   await click('.add');
   await click('.new-script');
   await waitFor("!!document.querySelector('dialog[open] .monaco-editor .view-line')");

@@ -12,6 +12,7 @@ import { locate } from '../../packages/agent/endpoint.ts';
 import { startAgent } from '../../packages/agent/server.ts';
 
 const vscodeExecutablePath = process.env.VSCODE_EXECUTABLE_PATH || (await downloadAndUnzipVSCode());
+assert(existsSync(vscodeExecutablePath), 'Missing VS Code executable: ' + vscodeExecutablePath);
 const cli = resolveCliPathFromVSCodeExecutablePath(vscodeExecutablePath);
 const test = process.argv.includes('--test-edition');
 const folder = test ? 'dist/test/vscode' : 'apps/vscode';
@@ -34,6 +35,7 @@ let agent, timer;
 try {
   // Use VS Code's bundled CLI directly on Windows to avoid cmd.exe parsing paths.
   const args = [...profile, '--install-extension', vsix, '--force'];
+  console.log('Installing', vsix);
   const cliEntry = win && /"%~dp0([^"]+cli\.js)"/i.exec(readFileSync(cli, 'utf8'))?.[1];
   if (win) assert(cliEntry, 'VS Code CLI entry not found');
   const install = win
@@ -41,8 +43,9 @@ try {
         env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
         windowsHide: true,
         stdio: 'inherit',
+        timeout: 60000,
       })
-    : spawnSync(cli, args, { stdio: 'inherit' });
+    : spawnSync(cli, args, { stdio: 'inherit', timeout: 60000 });
   if (install.error) throw install.error;
   assert.equal(install.status, 0, 'VSIX installation failed');
   agent = await startAgent(locate(config));
@@ -53,6 +56,11 @@ try {
       clearInterval(timer);
     }
   }, 50);
+  console.log('Starting isolated VS Code extension host');
+  const watchdog = setTimeout(() => {
+    console.error('VS Code did not exit within 90s. Agent connected:', existsSync(ready));
+    process.exit(1);
+  }, 90000);
   await runTests({
     vscodeExecutablePath,
     enableWorkspaceTrust: true,
@@ -65,8 +73,14 @@ try {
       BASHBOARD_TEST_READY: ready,
       BASHBOARD_TEST_VERSION: version,
     },
-    launchArgs: [...profile, '--new-window', '--disable-gpu'],
-  });
+    launchArgs: [
+      ...profile,
+      '--new-window',
+      '--disable-gpu',
+      '--use-inmemory-secretstorage',
+      ...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []),
+    ],
+  }).finally(() => clearTimeout(watchdog));
   assert(existsSync(ready));
   console.log('Installed VSIX → dashboard webview → shared Agent OK');
 } finally {

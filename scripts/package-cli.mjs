@@ -22,7 +22,9 @@ const archive = folder + '-' + target + (win ? '.zip' : '.tar.gz');
 const temp = mkdtempSync(join(tmpdir(), 'bashboard-cli-'));
 const src = join(temp, folder);
 const out = resolve('release', archive);
-const tar = win ? 'tar.exe' : 'tar';
+// Git Bash can put GNU tar before Windows bsdtar. Only bsdtar creates ZIPs
+// with -a and accepts drive-letter paths without treating them as hosts.
+const tar = win ? join(process.env.SystemRoot, 'System32', 'tar.exe') : 'tar';
 try {
   mkdirSync(src);
   for (const name of ['agent.cjs', 'bashboard.cjs', 'keyring', 'pty']) {
