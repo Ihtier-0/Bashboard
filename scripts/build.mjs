@@ -191,6 +191,6 @@ if (test) {
   await copyFile('apps/vscode/icon.svg', vscode + '/icon.svg');
   await writeFile(
     vscode + '/README.md',
-    '# Bashboard Test\n\nRun **Bashboard Test: Open Dashboard**. This separate library includes shell, runtime and project examples plus ten workflows including PTY keyboard input, line input and the Folder runs example. Use Settings → Add examples to populate an existing test profile. Install the matching runtimes. Workflow samples use Node.js.\n',
+    '# Bashboard Test\n\nRun **Bashboard Test: Open Dashboard**. This separate library includes shell, runtime and project examples plus eleven workflows including PTY keyboard input, line input and the Folder runs example. Use Settings → Add examples to populate an existing test profile. Install the matching runtimes. Workflow samples use Node.js.\n',
   );
 }

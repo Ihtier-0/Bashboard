@@ -388,5 +388,11 @@ lines.question('', answer => {
     failFast: true,
     steps: [step('target'), step('join', [1], { passOutput: true, confirm: true })],
   });
+  flow('timeline', '11 · Timeline and retries', [
+    step('check'),
+    step('retry', [], { retries: 1 }),
+    step('join', [1, 2], { confirm: true, passOutput: true }),
+    step('finish', [3]),
+  ]);
   return { scripts, workflows };
 }

@@ -46,7 +46,7 @@ async function check(entry: string, name: string, expected: number, remove = fal
     const { scripts, workflows, preferences } = await snapshot();
     assert.equal(preferences.theme, 'system');
     assert.equal(preferences.vscodeTheme, 'system');
-    if (name === 'extension') assert.equal(workflows.length, 10);
+    if (name === 'extension') assert.equal(workflows.length, 11);
     if (name === 'release') {
       assert.deepEqual(workflows, []);
       await assert.rejects(app.request({ action: 'addExamples' }), /only available/);
@@ -64,7 +64,7 @@ async function check(entry: string, name: string, expected: number, remove = fal
         restored.scripts.find((s) => s.id === 'demo-port-check')?.portCheck?.port,
         43127,
       );
-      assert.equal(restored.workflows.length, 10);
+      assert.equal(restored.workflows.length, 11);
       const byId = new Map(restored.scripts.map((s) => [s.id, s]));
       for (const w of restored.workflows)
         for (const step of w.steps) assert.ok(byId.has(step.script), w.name);
@@ -80,13 +80,13 @@ async function check(entry: string, name: string, expected: number, remove = fal
       const bundle = (await app.request({ action: 'folderData', target: 'library' })) as {
         items: unknown[];
       };
-      assert.equal(bundle.items.length, 43);
+      assert.equal(bundle.items.length, 44);
       assert.deepEqual(scripts.find((s) => s.id === 'demo-port-check')?.portCheck, {
         protocol: 'TCP',
         port: 43127,
         graceSeconds: 5,
       });
-      assert.equal(workflows.length, 10);
+      assert.equal(workflows.length, 11);
       const form = scripts.find((s) => s.id === 'demo-inputs')!;
       assert.deepEqual(
         form.parameters?.map((f) => f.type),
@@ -153,6 +153,16 @@ async function check(entry: string, name: string, expected: number, remove = fal
               await app.request({ action: 'workflowRun', id: workflow.id, runId: run.id }),
               run,
             );
+            if (workflow.id === 'demo-flow-timeline') {
+              const timing = run.steps.map((s) => s.intervals?.map((i) => i.kind));
+              assert.deepEqual(timing, [
+                ['attempt'],
+                ['attempt', 'retry', 'attempt'],
+                ['approval', 'attempt'],
+                ['attempt'],
+              ]);
+              assert.ok(run.steps[2].intervals?.every((i) => i.finishedAt !== undefined));
+            }
             if (workflow.id === 'demo-flow-stdin' || formRun) {
               const output = (await snapshot()).scripts.find((s) => s.id === 'demo-join')!.log;
               assert.match(output, formRun ? /Example Person/ : /Hello, Мир!/);
@@ -255,7 +265,7 @@ async function check(entry: string, name: string, expected: number, remove = fal
         await app.request({ action: 'readSource', id: 'demo-node' }),
         "console.log('edited')",
       );
-      assert.equal((await snapshot()).workflows.length, 10);
+      assert.equal((await snapshot()).workflows.length, 11);
     }
   } catch (error) {
     // This profile belongs only to the fixture. Release a pending stdin or approval on failure.
@@ -285,7 +295,7 @@ try {
   await check(extension, 'legacy', 6);
   await check(test, 'legacy', 33);
   console.log(
-    'Empty release, all interpreters and project demos, ten workflows with interactive input and run forms, legacy profile restore without overwrite OK',
+    'Empty release, all interpreters and project demos, eleven workflows with interactive input and run forms, legacy profile restore without overwrite OK',
   );
 } finally {
   rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
