@@ -1,6 +1,6 @@
 # Bashboard
 
-[Русский](README.ru.md) · [Build and test](NEXT.md)
+[Русский](README.ru.md) · [Build and test](docs/development.md)
 
 Run local scripts from a desktop app or VS Code. Either client works independently. Open the same configuration on the same host to share one Agent. Start a script in desktop, answer a prompt in VS Code and see the result in both windows.
 

@@ -1,8 +1,16 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import assert from 'node:assert/strict';
 
 const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
@@ -20,7 +28,8 @@ try {
   for (const name of ['agent.cjs', 'bashboard.cjs', 'keyring', 'pty']) {
     cpSync(join('dist/desktop', name), join(src, name), { recursive: true });
   }
-  for (const name of ['README.md', 'README.ru.md', 'LICENSE']) cpSync(name, join(src, name));
+  const guides = ['README.md', 'README.ru.md', 'docs/development.md'];
+  for (const name of [...guides, 'LICENSE']) cpSync(name, join(src, name));
   mkdirSync('release', { recursive: true });
   execFileSync(tar, [win ? '-acf' : '-czf', out, '-C', temp, folder]);
 
@@ -36,8 +45,16 @@ try {
     'pty/prebuilds/' + target + '/' + (win ? 'conpty.node' : 'pty.node'),
   ];
   if (process.platform === 'darwin') binaries.push('pty/prebuilds/' + target + '/spawn-helper');
-  for (const name of binaries) {
+  for (const name of [...binaries, ...guides, 'LICENSE']) {
     assert(readFileSync(join(src, name)).equals(readFileSync(join(cwd, name))), name);
+  }
+  for (const name of guides) {
+    const file = join(cwd, name);
+    for (const [, target] of readFileSync(file, 'utf8').matchAll(/\]\(([^)#]+)(?:#[^)]*)?\)/g)) {
+      if (/^[a-z][a-z0-9+.-]*:/i.test(target)) continue;
+      const linked = statSync(resolve(dirname(file), target), { throwIfNoEntry: false });
+      assert(linked?.isFile(), `${name} links to missing ${target}`);
+    }
   }
   const help = execFileSync(process.execPath, ['bashboard.cjs', '--help'], {
     cwd,
