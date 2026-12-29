@@ -1245,6 +1245,73 @@ async function run() {
     await click('.settings .primary');
     console.log('Close to tray and restore preferences OK');
   }
+  await rpc({
+    action: 'automation',
+    target: { id: searchId },
+    schedule: { kind: 'interval', minutes: 35 },
+  });
+  const beforeTransfer = await rpc({ action: 'snapshot' });
+  const originalRule = beforeTransfer.rules.find((r) => r.target.id === searchId);
+  const chooseTransferOptions = async () => {
+    await waitFor(
+      "!!document.querySelector('.transfer-settings') && !!document.querySelector('.transfer-rules')",
+    );
+    if (
+      await contents.executeJavaScript(
+        "!!document.querySelector('.transfer-options input:checked')",
+      )
+    )
+      throw Error('Settings and automation must be opt-in');
+    await click('.transfer-settings');
+    await click('.transfer-rules');
+    await waitFor(
+      "!!document.querySelector('.transfer-settings-preview') && !!document.querySelector('.transfer-rule-preview') && !!document.querySelector('.folder-confirm:enabled')",
+    );
+  };
+  await click('.add');
+  await click('.export-library');
+  await chooseTransferOptions();
+  await capture('library-transfer');
+  await click('.folder-confirm');
+  await waitFor("!document.querySelector('.folder-dialog')");
+  const bundle = JSON.parse(require('node:fs').readFileSync(folderPath, 'utf8'));
+  if (
+    bundle.version !== 5 ||
+    !bundle.rules.some((r) => r.target.id === searchId) ||
+    bundle.preferences.retention !== beforeTransfer.preferences.retention
+  )
+    throw Error('Incomplete library export');
+  await rpc({
+    action: 'automation',
+    target: { id: searchId },
+    previous: originalRule.revision,
+    schedule: null,
+  });
+  const changedLimit = beforeTransfer.preferences.retention === 44 ? 45 : 44;
+  await rpc({ action: 'preferences', change: { retention: changedLimit } });
+  await waitFor(
+    "window.bashboard.request({action:'snapshot'}).then(({value})=>value.preferences.retention===" +
+      changedLimit +
+      ')',
+  );
+  await click('.add');
+  await click('.import-library');
+  await chooseTransferOptions();
+  await click('.folder-confirm');
+  await waitFor("!document.querySelector('.folder-dialog')");
+  const restored = await rpc({ action: 'snapshot' });
+  const importedRule = restored.rules.find(
+    (r) => r.schedule.minutes === 35 && r.target.id !== searchId,
+  );
+  if (
+    !importedRule?.paused ||
+    !restored.scripts.some(
+      (s) => s.id === importedRule.target.id && s.name.startsWith('Build events'),
+    ) ||
+    restored.preferences.retention !== beforeTransfer.preferences.retention
+  )
+    throw Error('Failed to restore settings or remap a paused rule');
+  console.log('Opt-in library settings and paused automation OK');
 }
 
 async function checkWebviews(snapshot) {

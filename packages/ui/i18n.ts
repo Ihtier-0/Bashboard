@@ -236,6 +236,15 @@ export const ru = {
   'Add or transfer': 'Добавить или перенести',
   'Import from file': 'Импорт из файла',
   'Export library': 'Экспорт библиотеки',
+  'Include settings': 'Включить настройки',
+  'Replace current settings': 'Заменить текущие настройки',
+  'Include automatic runs': 'Включить правила запуска',
+  'Import paused rules': 'Добавить правила на паузе',
+  'A lower history limit can remove older runs.':
+    'При меньшем лимите истории старые записи могут быть удалены.',
+  'Rules start paused. Check paths before enabling them. Webhooks are excluded.':
+    'Правила добавляются на паузе. Перед включением проверьте пути. Вебхуки не переносятся.',
+  'Settings changed. Review the import again.': 'Настройки изменились. Откройте импорт заново.',
   Workflow: 'Сценарий',
   Dependency: 'Зависимость',
   Exported: 'Экспорт завершён',
