@@ -28,6 +28,7 @@ export interface Script {
   args: string[];
   cwd: string;
   shell: string;
+  pty?: boolean;
   destination?: string;
   sendEnv?: boolean;
   category: string;
@@ -60,6 +61,8 @@ export interface ScriptView extends Script {
   bytes?: number;
   startedAt?: number;
   log: string;
+  // Client-side position of the rolling buffer in the current terminal stream.
+  logOffset?: number;
   history: RunSummary[];
 }
 export const historyLimit = { min: 1, max: 250, default: 100 } as const;
@@ -190,6 +193,8 @@ export type Request =
   | { action: 'run' | 'copy'; id: string; values?: Values; previous?: Script }
   | { action: 'preview'; id: string; previous: Script }
   | { action: 'input'; id: string; value: string; runId?: string }
+  | { action: 'terminalInput'; id: string; runId: string; value: string }
+  | { action: 'terminalResize'; id: string; runId: string; cols: number; rows: number }
   | { action: 'readSource'; id: string }
   | { action: 'writeSource'; id: string; value: string; previous?: string }
   | { action: 'runLog'; id: string; runId: string }
@@ -257,10 +262,14 @@ export function applyChange(previous: Snapshot | null, change: Change): Snapshot
   if (change.kind === 'disconnected') return null;
   if (change.kind === 'snapshot') return change.snapshot;
   if (change.kind === 'state') {
-    const logs = new Map(previous?.scripts.map((s) => [s.id, s.log]));
+    const logs = new Map(previous?.scripts.map((s) => [s.id, s]));
     return {
       ...change.state,
-      scripts: change.state.scripts.map((s) => ({ ...s, log: logs.get(s.id) ?? '' })),
+      scripts: change.state.scripts.map((s) => ({
+        ...s,
+        log: logs.get(s.id)?.log ?? '',
+        logOffset: logs.get(s.id)?.logOffset,
+      })),
     };
   }
   if (!previous) return null;
@@ -272,6 +281,9 @@ export function applyChange(previous: Snapshot | null, change: Change): Snapshot
         : {
             ...s,
             bytes: change.bytes ?? s.bytes,
+            logOffset: change.reset
+              ? 0
+              : (s.logOffset ?? 0) + Math.max(0, s.log.length + change.text.length - MAX_LOG),
             log: ((change.reset ? '' : s.log) + change.text).slice(-MAX_LOG),
           },
     ),
@@ -302,6 +314,7 @@ export function definition({
   args,
   cwd,
   shell,
+  pty,
   destination,
   sendEnv,
   category,
@@ -318,6 +331,7 @@ export function definition({
     args,
     cwd,
     shell,
+    ...(pty === true ? { pty: true } : {}),
     ...remoteOptions({ shell, destination, sendEnv }),
     category,
     ...(project ? { project } : {}),

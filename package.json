@@ -44,6 +44,7 @@
     "esbuild": "^0.25.0",
     "jsonc-parser": "^3.3.1",
     "monaco-editor": "^0.55.1",
+    "node-pty": "1.1.0",
     "prettier": "^3.5.0",
     "typescript": "^5.8.0"
   },
@@ -55,6 +56,7 @@
       "package.json",
       "!dist/desktop/agent.cjs",
       "!dist/desktop/bashboard.cjs",
+      "!dist/desktop/pty/**",
       "!dist/desktop/keyring/**"
     ],
     "directories": {
@@ -81,7 +83,11 @@
       ]
     },
     "extraResources": [
-      { "from": "dist/desktop/keyring", "to": "keyring" },
+      { "from": "dist/desktop/pty", "to": "pty" },
+      {
+        "from": "dist/desktop/keyring",
+        "to": "keyring"
+      },
       {
         "from": "dist/desktop/bashboard.cjs",
         "to": "bashboard.cjs"

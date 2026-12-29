@@ -1,4 +1,5 @@
 import { Automation } from './automation.ts';
+import { TerminalSession } from './terminal.ts';
 import type { RuleTarget } from './model.ts';
 import { bind, definitions, type Values } from './parameters.ts';
 import { WorkflowRunner, type StepExecution } from './workflow-runner.ts';
@@ -35,7 +36,7 @@ import { WorkingFiles, sourcePath, checkContent, saveContent, readText } from '.
 import { addExamples, hasExamples } from './examples.ts';
 import { prepareImport, exportFolder } from './folder.ts';
 type Active = {
-  child: ChildProcessWithoutNullStreams;
+  child: ChildProcessWithoutNullStreams | TerminalSession;
   startedAt: number;
   log: LogBuffer;
   bytes: number;
@@ -333,7 +334,9 @@ export class Engine extends EventEmitter {
   private launch(id: string, step?: StepExecution, values?: Values) {
     if (this.active.has(id)) throw new Error('Already running');
     const input = bind(this.script(id), values);
-    const { executable, args, cwd, batch, wsl, inputFile } = this.invocation(id, input.args);
+    const script = this.script(id);
+    const command = this.invocation(id, input.args);
+    const { executable, args, cwd, batch, wsl, inputFile } = command;
     const { env, secrets } = this.profiles.resolve(this.script(id));
     Object.assign(env, input.env);
     secrets.push(...input.secrets);
@@ -351,14 +354,17 @@ export class Engine extends EventEmitter {
     const stream = inputFile
       ? shellInput(readText(inputFile), env, this.script(id).sendEnv)
       : undefined;
-    const child = spawn(executable, args, {
-      cwd,
-      env: inputFile ? process.env : { ...process.env, ...env, ...batch },
-      windowsVerbatimArguments: !!batch,
-      stdio: 'pipe',
-      windowsHide: true,
-      detached: process.platform !== 'win32',
-    });
+    const environment = inputFile ? process.env : { ...process.env, ...env, ...batch };
+    const child = script.pty
+      ? new TerminalSession({ ...script, args: input.args }, command, environment, stream)
+      : spawn(executable, args, {
+          cwd,
+          env: environment,
+          windowsVerbatimArguments: !!batch,
+          stdio: 'pipe',
+          windowsHide: true,
+          detached: process.platform !== 'win32',
+        });
     const a: Active = {
       child,
       runId: randomUUID(),
@@ -386,36 +392,49 @@ export class Engine extends EventEmitter {
           };
         })
       : undefined;
-    this.append(id, a, `\n--- Run ${new Date(a.startedAt).toISOString()} ---\n`);
+    const eol = script.pty ? '\r\n' : '\n';
+    if (script.pty) {
+      // Old control sequences must never be replayed into a new session.
+      this.logs.set(id, '');
+      this.emit('output', id, '', true);
+    }
+    this.append(id, a, eol + '--- Run ' + new Date(a.startedAt).toISOString() + ' ---' + eol);
     const decoders = [new StringDecoder('utf8'), new StringDecoder('utf8')];
     const capture = (i: number, text: string) => {
       if (i === 0) step?.stdout(text);
       this.append(id, a, text);
     };
-    [child.stdout, child.stderr].forEach((stream, i) =>
-      stream.on('data', (b: Buffer) => {
-        a.bytes += b.length;
-        capture(i, filters[i](decoders[i].write(b)));
-      }),
-    );
-    child.stdin.on('error', () => {});
-    if (stream !== undefined) child.stdin.end(stream);
-    child.on('error', (e) => {
+    if (child instanceof TerminalSession) {
+      child.on('data', (text: string) => {
+        a.bytes += Buffer.byteLength(text);
+        capture(0, filters[0](text));
+      });
+    } else {
+      [child.stdout, child.stderr].forEach((stream, i) =>
+        stream.on('data', (b: Buffer) => {
+          a.bytes += b.length;
+          capture(i, filters[i](decoders[i].write(b)));
+        }),
+      );
+      child.stdin.on('error', () => {});
+      if (stream !== undefined) child.stdin.end(stream);
+    }
+    child.on('error', (e: Error) => {
       a.error = true;
-      this.append(id, a, `\n[error: ${e.message}]\n`);
+      this.append(id, a, eol + '[error: ' + e.message + ']' + eol);
     });
-    child.once('close', (code) => {
+    child.once('close', (code: number | null) => {
       clearInterval(a.timer);
       unwatch?.();
       const finishedAt = Date.now();
       if (a.waitSince !== undefined) a.waitMs += Math.max(0, finishedAt - a.waitSince);
       decoders.forEach((d, i) => capture(i, filters[i](d.end(), true)));
-      this.append(id, a, `\n[exit code: ${code ?? 'none'}]\n`);
+      this.append(id, a, eol + '[exit code: ' + (code ?? 'none') + ']' + eol);
       const run: Run = {
         id: a.runId,
         startedAt: a.startedAt,
         finishedAt,
-        waitMs: process.platform === 'linux' ? a.waitMs : null,
+        waitMs: !script.pty && process.platform === 'linux' ? a.waitMs : null,
         cpuMs: a.sample?.cpuMs ?? null,
         peakRssBytes: a.sample?.peakRssBytes ?? null,
         exitCode: code,
@@ -455,7 +474,7 @@ export class Engine extends EventEmitter {
       }
       this.update();
     });
-    if (process.platform === 'linux')
+    if (!script.pty && process.platform === 'linux')
       a.timer = setInterval(() => {
         const status = child.pid && waiting(child.pid) ? 'waiting' : 'running';
         if (a.status !== status) {
@@ -543,10 +562,14 @@ export class Engine extends EventEmitter {
         stdio: 'ignore',
       });
       k.on('error', fallback);
-      k.on('close', fallback);
+      k.on('close', (code) => {
+        if (code !== 0) fallback();
+      });
       const timer = setTimeout(() => {
-        fallback();
-        if (k.exitCode === null) k.kill();
+        if (k.exitCode === null) {
+          fallback();
+          k.kill();
+        }
       }, 1500);
       timer.unref();
     } else {
@@ -793,10 +816,24 @@ export class Engine extends EventEmitter {
         this.logs.delete(id);
         this.update();
         break;
+      case 'terminalResize':
+      case 'terminalInput': {
+        const a = this.active.get(id);
+        if (!a || a.runId !== req.runId || a.cancelled) throw Error('The run changed. Try again.');
+        if (!(a.child instanceof TerminalSession)) throw Error('This run does not use a PTY.');
+        if (req.action === 'terminalResize') a.child.resize(req.cols, req.rows);
+        else a.child.write(req.value);
+        break;
+      }
       case 'input': {
         const a = this.active.get(id);
         if (req.runId !== undefined && req.runId !== a?.runId)
           throw new Error('The run changed. Try again.');
+        if (a?.child instanceof TerminalSession) {
+          if (!req.runId || a.cancelled) throw Error('The run changed. Try again.');
+          a.child.write(req.value.replace(/\r?\n$/, '') + '\r');
+          break;
+        }
         if (!a || !a.child.stdin.writable) throw new Error('Not running');
         if (a.child.stdin.writableNeedDrain) throw new Error('Input buffer is full');
         a.child.stdin.write(req.value.endsWith('\n') ? req.value : req.value + '\n');

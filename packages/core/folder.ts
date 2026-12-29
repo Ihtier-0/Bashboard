@@ -13,7 +13,7 @@ type FolderItem =
   | (Plan & { kind: 'workflow'; id: string; category: string; favorite?: boolean });
 export interface FolderFile {
   format: 'bashboard';
-  version: 1 | 2;
+  version: 1 | 2 | 3;
   profiles?: (ProfileFields & { id: string })[];
   scope: 'folder' | 'library' | 'workflow' | 'script';
   name: string;
@@ -38,7 +38,7 @@ export function readFolder(data: unknown): FolderFile {
   if (
     !file ||
     file.format !== 'bashboard' ||
-    (file.version !== 1 && file.version !== 2) ||
+    (file.version !== 1 && file.version !== 2 && file.version !== 3) ||
     !['library', 'folder', 'workflow', 'script'].includes(file.scope) ||
     !nameOK(file.name) ||
     !Array.isArray(file.items) ||
@@ -47,7 +47,7 @@ export function readFolder(data: unknown): FolderFile {
   )
     throw Error(invalid);
   if (
-    file.version === 2
+    file.version >= 2
       ? !Array.isArray(file.profiles) || file.profiles.length > profileLimit
       : file.profiles !== undefined
   )
@@ -75,6 +75,7 @@ export function readFolder(data: unknown): FolderFile {
     if (row.kind === 'workflow') return { ...common, kind: 'workflow', ...validatePlan(row) };
     if (
       row.kind !== 'script' ||
+      (row.pty !== undefined && (file.version !== 3 || typeof row.pty !== 'boolean')) ||
       !text(row.name) ||
       !row.name.trim() ||
       !text(row.shell) ||
@@ -107,6 +108,7 @@ export function readFolder(data: unknown): FolderFile {
     return {
       ...common,
       kind: 'script',
+      ...(row.pty ? { pty: true } : {}),
       // Consent to send configured variables belongs to this machine.
       ...remoteOptions({ shell, destination: row.destination }),
       ...(project ? { project } : {}),
@@ -126,7 +128,7 @@ export function readFolder(data: unknown): FolderFile {
   const result: FolderFile = {
     format: 'bashboard',
     version: file.version,
-    ...(file.version === 2 ? { profiles } : {}),
+    ...(file.version >= 2 ? { profiles } : {}),
     scope: file.scope,
     name: file.name.trim(),
     items,
@@ -187,12 +189,14 @@ export function exportFolder(
   const profiles = available
     .filter((p) => target === 'library' || refs.has(p.id))
     .map((p) => ({ id: p.id, ...fields(p) }));
+  const terminal = items.some((s) => s.kind === 'script' && s.pty);
   const extended =
+    terminal ||
     profiles.length ||
     items.some((s) => s.kind === 'script' && (s.project || isRemoteShell(s.shell)));
   return readFolder({
     format: 'bashboard',
-    version: extended ? 2 : 1,
+    version: terminal ? 3 : extended ? 2 : 1,
     ...(extended ? { profiles } : {}),
     name: name.slice(0, 512),
     scope,

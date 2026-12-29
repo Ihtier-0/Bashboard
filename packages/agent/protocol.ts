@@ -4,8 +4,8 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Socket } from 'node:net';
 import type { AgentRequest, Change, Reply, Script } from '../core/model.ts';
 
-// v8 adds project scope and shared environment profiles.
-export const VERSION = 8;
+// v9 adds run-scoped raw terminal input and resize events.
+export const VERSION = 9;
 export const HOST = '127.0.0.1';
 export const REQUEST_LIMIT = 4 * 1024 * 1024;
 const FRAME_LIMIT = 16 * 1024 * 1024;
@@ -99,6 +99,7 @@ function validScript(s: Script): boolean {
     !!s &&
     (s.parameters === undefined || Array.isArray(s.parameters)) &&
     (s.profile === undefined || id(s.profile)) &&
+    (s.pty === undefined || typeof s.pty === 'boolean') &&
     (s.destination === undefined || field(s.destination)) &&
     (s.sendEnv === undefined || typeof s.sendEnv === 'boolean') &&
     (s.project === undefined ||
@@ -288,6 +289,20 @@ export function validRequest(r: AgentRequest): boolean {
       return id(r.runId);
     case 'input':
       return typeof r.value === 'string' && (r.runId === undefined || id(r.runId));
+    case 'terminalInput':
+      return (
+        id(r.runId) && typeof r.value === 'string' && r.value.length > 0 && r.value.length <= 65536
+      );
+    case 'terminalResize':
+      return (
+        id(r.runId) &&
+        Number.isInteger(r.cols) &&
+        Number.isInteger(r.rows) &&
+        r.cols >= 2 &&
+        r.cols <= 1000 &&
+        r.rows >= 1 &&
+        r.rows <= 500
+      );
     case 'writeSource':
       return (
         typeof r.value === 'string' && (r.previous === undefined || typeof r.previous === 'string')

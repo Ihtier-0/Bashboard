@@ -9,9 +9,11 @@ module.exports = {
     'package.json',
     '!dist/test/desktop/agent.cjs',
     '!dist/test/desktop/bashboard.cjs',
+    '!dist/test/desktop/pty/**',
     '!dist/test/desktop/keyring/**',
   ],
   extraResources: [
+    { from: 'dist/test/desktop/pty', to: 'pty' },
     { from: 'dist/test/desktop/keyring', to: 'keyring' },
     { from: 'dist/test/desktop/bashboard.cjs', to: 'bashboard.cjs' },
     { from: 'dist/test/desktop/agent.cjs', to: 'agent.cjs' },

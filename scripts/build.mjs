@@ -1,13 +1,52 @@
 import { build } from 'esbuild';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { mkdir, copyFile, writeFile, readFile } from 'node:fs/promises';
+import { mkdir, copyFile, writeFile, readFile, cp } from 'node:fs/promises';
 const test = process.argv.includes('--test-edition');
 const desktop = test ? 'dist/test/desktop' : 'dist/desktop',
   vscode = test ? 'dist/test/vscode' : 'apps/vscode',
   extension = vscode + '/dist';
 const define = { __TEST_EDITION__: JSON.stringify(test) };
 const demos = test ? await (await import('./examples.mjs')).examples() : null;
+
+// Keep node-pty's relative native module and ConPTY worker paths intact.
+// Linux npm builds compile locally. Cross-builders can supply <platform>-<arch>/pty.node.
+const pty = 'node_modules/node-pty';
+const localTarget = process.platform + '-' + process.arch;
+for (const base of [desktop, extension]) {
+  const dir = join(base, 'pty');
+  await mkdir(dir, { recursive: true });
+  await writeFile(
+    join(dir, 'package.json'),
+    JSON.stringify({ type: 'commonjs', main: 'lib/index.js' }),
+  );
+  await copyFile(join(pty, 'LICENSE'), join(dir, 'LICENSE'));
+  await cp(join(pty, 'lib'), join(dir, 'lib'), {
+    recursive: true,
+    filter: (f) => !f.endsWith('.map') && !f.endsWith('.test.js'),
+  });
+  const prebuilds = join(dir, 'prebuilds');
+  await cp(join(pty, 'prebuilds'), prebuilds, {
+    recursive: true,
+    // Windows locks loaded native DLLs. Rebuilds can share identical files.
+    filter: async (from, to) => {
+      if (from.endsWith('.pdb')) return false;
+      if (!existsSync(to) || !from.match(/\.(node|dll|exe)$/i)) return true;
+      return !(await readFile(from)).equals(await readFile(to));
+    },
+  });
+  for (const name of ['linux-x64', 'linux-arm64']) {
+    const binary = [
+      name === localTarget ? join(pty, 'build/Release/pty.node') : '',
+      process.env.BASHBOARD_PTY_DIR ? join(process.env.BASHBOARD_PTY_DIR, name, 'pty.node') : '',
+    ].find((f) => f && existsSync(f));
+    if (!binary) continue;
+    await mkdir(join(prebuilds, name), { recursive: true });
+    await copyFile(binary, join(prebuilds, name, 'pty.node'));
+  }
+  if (!existsSync(join(prebuilds, localTarget, 'pty.node')))
+    throw Error('Missing native PTY for ' + localTarget);
+}
 
 await Promise.all([mkdir(desktop, { recursive: true }), mkdir(extension, { recursive: true })]);
 // Keep native modules next to the standalone Agent, outside Electron's ASAR.
@@ -139,6 +178,6 @@ if (test) {
   await copyFile('apps/vscode/icon.svg', vscode + '/icon.svg');
   await writeFile(
     vscode + '/README.md',
-    '# Bashboard Test\n\nRun **Bashboard Test: Open Dashboard**. This separate library includes shell, runtime and project examples plus eight workflows including interactive input and run forms. Use Settings → Add examples to populate an existing test profile. Install the matching runtimes. Workflow samples use Node.js.\n',
+    '# Bashboard Test\n\nRun **Bashboard Test: Open Dashboard**. This separate library includes shell, runtime and project examples plus nine workflows including PTY keyboard input, line input and run forms. Use Settings → Add examples to populate an existing test profile. Install the matching runtimes. Workflow samples use Node.js.\n',
   );
 }

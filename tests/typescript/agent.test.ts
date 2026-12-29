@@ -337,6 +337,77 @@ test('desktop and extension upgrade a shared Agent only after scripts and approv
   }
 });
 
+test('desktop and extension share PTY keystrokes, resize, history and guarded restarts', async (t) => {
+  const f = fixture(t);
+  const a = f.client(extension),
+    b = f.client(desktop);
+  const id = sample.id;
+  writeFileSync(
+    join(f.dir, sample.path),
+    `
+    if(!process.stdin.isTTY || !process.stdout.isTTY) process.exit(41);
+    process.stdin.setRawMode(true);
+    process.stdin.setEncoding('utf8');
+    console.log("PTY-READY");
+    let received="";
+    process.stdin.on("data",chunk=>{
+      received+=chunk;
+      if(received.includes("?")){
+        console.log("SIZE="+process.stdout.columns+"x"+process.stdout.rows);
+        received="";
+      }else if(received.includes("!")){
+        console.log("HEX="+Buffer.from(received).toString("hex"));
+        setTimeout(()=>process.exit(0),100);
+      }
+    });
+    setTimeout(()=>process.exit(42),25000);
+  `,
+  );
+  await a.request({ action: 'save', script: { ...sample, pty: true } });
+  await a.request({ action: 'run', id });
+  await until(async () => (await first(b)).log.includes('PTY-READY'), 'PTY not ready');
+  const current = await first(b),
+    runId = current.runId!;
+  assert(current.pty && current.pid && runId);
+  const resize = { action: 'terminalResize' as const, id, runId, cols: 93, rows: 24 };
+  await assert.rejects(a.request({ ...resize, cols: 0 }), /Invalid/);
+  await assert.rejects(a.request({ ...resize, runId: 'stale' }), /changed/);
+  await a.request(resize);
+  const raw = { action: 'terminalInput' as const, id, runId, value: '?' };
+  await assert.rejects(a.request({ ...raw, runId: 'stale' }), /changed/);
+  await assert.rejects(a.request({ ...raw, value: 'X'.repeat(65537) }), /Invalid/);
+  await delay(250);
+  await b.request(raw);
+  await until(async () => (await first(a)).log.includes('SIZE=93x24'), 'PTY resize');
+  a.close();
+  const c = f.client(extension);
+  await until(async () => (await first(c)).log.includes('SIZE=93x24'));
+  await c.request({ ...raw, value: 'a' });
+  await b.request({ ...raw, value: '!' });
+  await until(async () => (await first(c)).status === 'success', 'PTY finish');
+  const result = await first(b);
+  assert.match(result.log, /HEX=6121/);
+  assert.equal(result.history[0].waitMs, null);
+  assert.equal(result.history[0].exitCode, 0);
+  await c.request({ action: 'run', id });
+  await until(async () => (await first(c)).log.includes('PTY-READY'));
+  await assert.rejects(c.request(raw), /changed/);
+  await c.request({ action: 'stop', id });
+  await until(async () => (await first(b)).status === 'cancelled', 'PTY cancellation');
+  assert.match(String(await c.request({ action: 'runLog', id, runId })), /HEX=6121/);
+  const pid = c.pid!;
+  b.close();
+  c.close();
+  await until(() => {
+    try {
+      process.kill(pid, 0);
+      return false;
+    } catch (error) {
+      return (error as NodeJS.ErrnoException).code === 'ESRCH';
+    }
+  }, 'PTY handles kept the idle Agent alive');
+});
+
 test('a configured rule keeps the Agent alive until disabled by the other client', async (t) => {
   const f = fixture(t);
   const ext = f.client(extension),

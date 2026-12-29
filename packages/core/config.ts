@@ -64,6 +64,7 @@ export function loadScripts(path: string): Script[] {
       (row.profile !== undefined &&
         (typeof row.profile !== 'string' || !row.profile.trim() || row.profile.length > 128)) ||
       (row.shell !== undefined && typeof row.shell !== 'string') ||
+      (row.pty !== undefined && typeof row.pty !== 'boolean') ||
       (row.cwd !== undefined && typeof row.cwd !== 'string') ||
       (row.env !== undefined &&
         (!row.env ||
@@ -91,6 +92,7 @@ export function loadScripts(path: string): Script[] {
       cwd: row.cwd || '',
       shell: row.shell || 'bash',
       category,
+      ...(row.pty ? { pty: true } : {}),
       ...remoteOptions(row),
       ...(row.project ? { project: row.project } : {}),
       ...(row.profile ? { profile: row.profile } : {}),
