@@ -4,38 +4,46 @@ import { AgentClient } from '../../packages/agent/client.ts';
 import {
   stats,
   durationTrend,
+  definition,
   type ScriptView,
   type Snapshot,
   type ProcessInfo,
   type Change,
   type RunSummary,
 } from '../../packages/core/model.ts';
-import type { WorkflowRun } from '../../packages/core/workflow.ts';
+import type { WorkflowRun, StepInput } from '../../packages/core/workflow.ts';
+import type { Values } from '../../packages/core/parameters.ts';
 import { plain } from '../../packages/ui/logs.ts';
 
 const help = `Bashboard · local script runner
 
   bashboard [--config FILE] [--json] list
   bashboard status [SCRIPT]
-  bashboard run SCRIPT [--wait]
+  bashboard run SCRIPT [--wait] [--params-stdin | --describe]
   bashboard stop SCRIPT
-  bashboard restart SCRIPT
+  bashboard restart SCRIPT [--params-stdin | --describe]
   bashboard logs SCRIPT [--run RUN_ID | --follow]
   bashboard stats SCRIPT
-  bashboard workflow SCRIPT [SCRIPT ...] [--detach]
+  bashboard workflow SCRIPT [SCRIPT ...] [--detach] [--params-stdin | --describe]
   bashboard workflow --list
-  bashboard workflow --name NAME_OR_ID [--detach]
+  bashboard workflow --name NAME_OR_ID [--detach] [--params-stdin | --describe]
+  bashboard workflow --history NAME_OR_ID [--run RUN_ID]
   bashboard workflow --status [RUN_ID]
   bashboard workflow --approve RUN_ID STEP
   bashboard workflow --stop RUN_ID
 
 SCRIPT is an ID or a unique exact name. An inline sequence stops on failure.
 Saved workflows use their own dependencies and failure policy. Steps are numbered from 1.
+--describe prints parameter definitions and exits without launching anything.
+--params-stdin reads one JSON object from a pipe. Use {"name":"Ada"} for scripts
+and {"2":{"name":"Ada"}} for workflow steps. Use a protected input source for secrets.
 --config (-c) and --json apply to every command. --follow writes plain text only.`;
 
 function parse(args: string[]) {
   const positional: string[] = [];
-  let mode = '',
+  let describe = false,
+    params = false,
+    mode = '',
     detach = false;
   let config: string | undefined,
     run: string | undefined,
@@ -50,7 +58,9 @@ function parse(args: string[]) {
     }
     if (a === '--json') json = true;
     else if (a === '--detach') detach = true;
-    else if (['--list', '--name', '--status', '--approve', '--stop'].includes(a)) {
+    else if (a === '--params-stdin') params = true;
+    else if (a === '--describe') describe = true;
+    else if (['--list', '--name', '--history', '--status', '--approve', '--stop'].includes(a)) {
       if (mode) throw Error(help);
       mode = a;
     } else if (a === '--wait') wait = true;
@@ -68,6 +78,14 @@ function parse(args: string[]) {
     throw Error(help);
   if ((mode || detach) && action !== 'workflow') throw Error(help);
   if (detach && mode && mode !== '--name') throw Error(help);
+  if (
+    (params || describe) &&
+    action !== 'run' &&
+    action !== 'restart' &&
+    !(action === 'workflow' && (!mode || mode === '--name'))
+  )
+    throw Error(help);
+  if (describe && (wait || detach || params)) throw Error(help);
   const workflowArgs =
     mode === '--list'
       ? targets.length === 0
@@ -89,11 +107,59 @@ function parse(args: string[]) {
   if (
     !valid ||
     (wait && action !== 'run') ||
-    ((follow || run) && action !== 'logs') ||
+    (follow && action !== 'logs') ||
+    (run && action !== 'logs' && mode !== '--history') ||
     (follow && (run || json))
   )
     throw Error(help);
-  return { action, targets, config, json, run, follow, wait, mode, detach };
+  return { action, targets, config, json, run, follow, wait, mode, detach, params, describe };
+}
+
+function object(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+async function readParams() {
+  if (process.stdin.isTTY) throw Error('Pipe a JSON object to --params-stdin.');
+  const chunks: Buffer[] = [];
+  let bytes = 0;
+  for await (const chunk of process.stdin) {
+    if ((bytes += chunk.length) > 1024 * 1024) throw Error('Parameter input exceeds 1 MiB.');
+    chunks.push(chunk);
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)));
+  } catch {
+    // Parser exceptions may include fragments of credentials.
+    throw Error('Expected UTF-8 JSON on stdin.');
+  }
+  if (!object(parsed)) throw Error('Expected a JSON object on stdin.');
+  return parsed;
+}
+function valuesFor(script: ScriptView, raw: unknown): Values {
+  if (!object(raw)) throw Error('Expected an object of parameter values.');
+  return Object.fromEntries(
+    Object.entries(raw).map(([key, value]) => {
+      const field = script.parameters?.find((f) => f.key === key);
+      if (!field) throw Error('Unknown run parameter. Use --describe to list the fields.');
+      if (
+        typeof value === 'string' ||
+        (field.type === 'boolean' && typeof value === 'boolean') ||
+        (field.type === 'number' && Number.isFinite(value))
+      )
+        return [key, String(value)];
+      throw Error('Invalid parameter type. Use --describe to list the fields.');
+    }),
+  );
+}
+function stepInputs(scripts: ScriptView[], raw: Record<string, unknown>): StepInput[] {
+  return Object.entries(raw).map(([key, fields]) => {
+    const step = Number(key);
+    if (!/^[1-9]\d*$/.test(key) || step > scripts.length)
+      throw Error('Invalid workflow step number.');
+    const script = scripts[step - 1];
+    return { step, previous: definition(script), values: valuesFor(script, fields) };
+  });
 }
 
 function lookup(scripts: ScriptView[], key: string) {
@@ -122,7 +188,9 @@ async function main(args: string[]) {
     console.log(help);
     return;
   }
-  const { action, targets, config, json, run, follow, wait, mode, detach } = parse(args);
+  const { action, targets, config, json, run, follow, wait, mode, detach, params, describe } =
+    parse(args);
+  const input = params ? await readParams() : undefined;
   const print = (value: unknown) => console.log(JSON.stringify(value, null, json ? 0 : 2));
   const client = new AgentClient({ config, entry: join(__dirname, 'agent.cjs') });
   client.on('warning', (error) => console.error(plain(String(error))));
@@ -160,17 +228,42 @@ async function main(args: string[]) {
         await client.request(request);
         return print(findRun((await snapshot()).workflowRuns, key));
       }
-      let id: string;
-      if (mode === '--name') {
-        const saved = workflows.find((w) => w.id === key) ?? workflows.find((w) => w.name === key);
-        if (!saved) throw Error('Workflow not found. Use workflow --list.');
-        id = String(
-          await client.request({ action: 'runWorkflow', id: saved.id, revision: saved.revision }),
+      const saved = mode
+        ? (workflows.find((w) => w.id === key) ?? workflows.find((w) => w.name === key))
+        : undefined;
+      if (mode && !saved) throw Error('Workflow not found. Use workflow --list.');
+      if (mode === '--history' && saved)
+        return print(
+          await client.request(
+            run
+              ? { action: 'workflowRun', id: saved.id, runId: run }
+              : { action: 'workflowHistory', id: saved.id },
+          ),
         );
-      } else {
-        const ids = targets.map((k) => lookup(scripts, k).id);
-        id = String(await client.request({ action: 'runSequence', scripts: ids }));
-      }
+      const steps = saved
+        ? saved.steps.map((step) => {
+            const row = scripts.find((s) => s.id === step.script);
+            if (!row) throw Error('Workflow references a missing script.');
+            return row;
+          })
+        : targets.map((k) => lookup(scripts, k));
+      if (describe)
+        return print(
+          steps.map((s, i) => ({
+            step: i + 1,
+            id: s.id,
+            name: s.name,
+            parameters: s.parameters ?? [],
+          })),
+        );
+      const inputs = input ? stepInputs(steps, input) : undefined;
+      const id = String(
+        await client.request(
+          saved
+            ? { action: 'runWorkflow', id: saved.id, revision: saved.revision, inputs }
+            : { action: 'runSequence', scripts: steps.map((s) => s.id), inputs },
+        ),
+      );
       if (detach) return print({ runId: id });
       const prompted = new Set<number>();
       for (;;) {
@@ -269,13 +362,23 @@ async function main(args: string[]) {
       }
       return;
     }
+    if (describe) return print({ id: s.id, name: s.name, parameters: s.parameters ?? [] });
+    const launch = {
+      id: s.id,
+      previous: definition(s),
+      values: input ? valuesFor(s, input) : undefined,
+    };
     if (action === 'stop' || action === 'restart') {
       if (s.workflowRunId)
         throw Error('Use bashboard workflow --stop ' + s.workflowRunId + ' to stop this workflow.');
       if (!s.runId && action === 'stop') throw Error('Not running');
-      if (!s.runId) await client.request({ action: 'run', id: s.id });
+      if (!s.runId) await client.request({ action: 'run', ...launch });
       else {
-        await client.request({ action, id: s.id, startedAt: s.startedAt });
+        await client.request(
+          action === 'restart'
+            ? { action, ...launch, runId: s.runId }
+            : { action, id: s.id, startedAt: s.startedAt },
+        );
         await completion(s.id, s.runId);
       }
       const updated = await current(s.id);
@@ -284,7 +387,7 @@ async function main(args: string[]) {
       print(summary(updated));
       return;
     }
-    const runId = await client.request({ action: 'run', id: s.id });
+    const runId = await client.request({ action: 'run', ...launch });
     if (!wait) return print({ id: s.id, runId });
     if (typeof runId !== 'string') throw Error('Agent did not return a run ID.');
     const result = await completion(s.id, runId);

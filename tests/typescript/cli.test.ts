@@ -39,14 +39,18 @@ test('CLI controls the existing Agent, reads one history and stops a workflow on
   );
   const agent = await startAgent(locate(config, runtimeDir), 60000);
   assert.ok(agent);
-  const cli = async (...args: string[]) => {
-    const result = await promisify(execFile)(
+  const invoke = async (input: string, ...args: string[]) => {
+    const child = promisify(execFile)(
       process.execPath,
       [resolve('dist/desktop/bashboard.cjs'), '--config', config, '--json', ...args],
       { env: { ...process.env, HOME: dir, LOCALAPPDATA: dir }, timeout: 16000 },
     );
-    return JSON.parse(result.stdout);
+    child.child.stdin?.end(input);
+    return JSON.parse((await child).stdout);
   };
+  const cli = (...args: string[]) => invoke('', ...args);
+  const withInput = (input: unknown, ...args: string[]) =>
+    invoke(JSON.stringify(input), ...args, '--params-stdin');
   try {
     assert.equal((await cli('list')).length, 5);
     await assert.rejects(cli('run', 'Same'), /Ambiguous/);
@@ -85,6 +89,78 @@ test('CLI controls the existing Agent, reads one history and stops a workflow on
       assert.equal((await cli('workflow', '--stop', next.runId)).status, 'cancelled');
       assert.equal((await cli('stats', 'Good')).count, 3);
       await assert.rejects(cli('workflow', '--approve', runId, '0'));
+      const history = await cli('workflow', '--history', 'Check');
+      assert.equal(history.length, 2);
+      assert.equal((await cli('workflow', '--history', 'Check', '--run', runId)).status, 'success');
+      const form = {
+        ...scripts[0],
+        id: 'form',
+        name: 'Form',
+        path: '',
+        args: [],
+        parameters: [
+          {
+            key: 'count',
+            type: 'number' as const,
+            target: 'arg' as const,
+            required: true,
+            min: 1,
+            max: 4,
+          },
+          { key: 'hold', type: 'boolean' as const, target: 'arg' as const, required: false },
+          { key: 'token', type: 'secret' as const, target: 'env' as const, required: true },
+        ],
+      };
+      await c.request({
+        action: 'save',
+        script: form,
+        content: {
+          original: null,
+          value:
+            "console.log('count='+process.argv[2],process.env.BASHBOARD_PARAM_TOKEN);if(process.argv[3]==='true')setTimeout(()=>{},25000);",
+        },
+      });
+      const secret = 'no-cli-echo-92';
+      const params = { count: 2, token: secret };
+      const describe = await cli('run', 'Form', '--describe');
+      assert.equal(describe.parameters[2].type, 'secret');
+      assert.equal((await cli('stats', 'Form')).count, 0);
+      await assert.rejects(
+        invoke('{"token":"' + secret + '",}', 'run', 'Form', '--params-stdin'),
+        (err: Error) => /UTF-8 JSON/.test(err.message) && !err.message.includes(secret),
+      );
+      await assert.rejects(withInput({ count: 0, token: secret }, 'run', 'Form'), /range/);
+      await assert.rejects(
+        withInput({ token: secret, extra: true }, 'run', 'Form'),
+        /Unknown run parameter/,
+      );
+      await assert.rejects(withInput({ '0': params }, 'workflow', 'Form'), /step number/);
+      await assert.rejects(withInput({ '1': params }, 'workflow', 'Form', 'Form'), /defaults/);
+      assert.equal((await cli('stats', 'Form')).count, 0);
+      const started = await withInput({ ...params, hold: true }, 'run', 'Form');
+      await assert.rejects(withInput({ count: 20, token: secret }, 'restart', 'Form'), /range/);
+      assert.equal((await cli('status', 'Form')).runId, started.runId);
+      const replacement = await withInput({ ...params, hold: true, count: 3 }, 'restart', 'Form');
+      assert.notEqual(replacement.runId, started.runId);
+      await cli('stop', 'Form');
+      assert.equal((await withInput(params, 'run', 'Form', '--wait')).result.status, 'success');
+      const input = { '1': params, '2': { ...params, count: 4 } };
+      assert.equal((await withInput(input, 'workflow', 'Form', 'Form')).length, 2);
+      await c.request({
+        action: 'saveWorkflow',
+        plan: { name: 'Twice', steps: [newStep(form.id, 0), newStep(form.id, 1)], failFast: true },
+      });
+      const steps = await cli('workflow', '--name', 'Twice', '--describe');
+      assert.equal(steps[1].step, 2);
+      const result = await withInput(input, 'workflow', '--name', 'Twice');
+      assert.equal(result.status, 'success');
+      assert.ok(!JSON.stringify(result).includes(secret));
+      for (const [i, n] of [2, 4].entries()) {
+        const { log } = await cli('logs', 'Form', '--run', result.steps[i].runId);
+        assert.ok(
+          log.includes('count=' + n) && log.includes('[redacted]') && !log.includes(secret),
+        );
+      }
     } finally {
       c.close();
     }
